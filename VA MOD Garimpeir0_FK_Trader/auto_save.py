@@ -14,8 +14,8 @@ import sys
 from datetime import datetime, timedelta
 
 # Config
-AUTH_TOKEN = "f6471683-7018-4752-ae82-da68723a5488"
-DEVICE_ID = "f2b6053c283cbc85188a146f0eef8faf"
+AUTH_TOKEN = os.getenv("BINOMO_AUTH_TOKEN", "")
+DEVICE_ID = os.getenv("BINOMO_DEVICE_ID", "")
 BINOMO_WS = "wss://as.binomo.com/"
 DATA_DIR = "data/saves"
 

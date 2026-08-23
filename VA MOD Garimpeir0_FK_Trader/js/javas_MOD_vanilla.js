@@ -21,6 +21,7 @@ let timer_glob_sec_temp = 0;
 let kotirovka = 0;
 let onetiksec_on = 0;
 let gorizontal_on = 0;
+const VAMOD_PROXY_WS = 'ws://localhost:8889/ws';
 
 let gorizontmini;
 let vremya_size;
@@ -120,6 +121,14 @@ function blindToggle(el) {
     }
 }
 
+function bindOnce(element, eventName, handler, key) {
+    const bindingKey = key || eventName;
+    if (!element.dataset['vamod' + bindingKey]) {
+        element.addEventListener(eventName, handler);
+        element.dataset['vamod' + bindingKey] = 'true';
+    }
+}
+
 // ========================================================================
 // 3. FUNÇÕES UTILITÁRIAS
 // ========================================================================
@@ -172,7 +181,7 @@ function ArrowDraw(context, direction, startX, startY, width, height, color, lin
 }
 
 function OpenMenu() {
-    document.getElementById('open_menu').addEventListener('click', function () {
+    bindOnce(document.getElementById('open_menu'), 'click', function () {
         if (this.checked) {
             document.getElementById('Menu').style.display = 'block';
             localStorage.setItem('open_menu', 'true');
@@ -184,7 +193,7 @@ function OpenMenu() {
             updateArrowSettings();
             return 0;
         }
-    });
+    }, 'openMenu');
 
     if (localStorage.getItem('open_menu') === 'true') {
         document.getElementById('open_menu').setAttribute('checked', 'checked');
@@ -197,7 +206,7 @@ function OpenMenu() {
 }
 
 function updateArrowSettings() {
-    document.getElementById('strelki_check').addEventListener('click', function () {
+    bindOnce(document.getElementById('strelki_check'), 'click', function () {
         if (this.checked) {
             if (localStorage.getItem('open_menu') === 'true') {
                 localStorage.setItem('strelki_check', 'true');
@@ -208,7 +217,7 @@ function updateArrowSettings() {
             localStorage.setItem('strelki_check', 'false');
             return 0;
         }
-    });
+    }, 'arrowSettings');
 
     if (localStorage.getItem('open_menu') === 'true') {
         if (localStorage.getItem('strelki_check') === 'true') {
@@ -228,7 +237,7 @@ function updateArrowSettings() {
 }
 
 function handleCheckbox(elementId) {
-    document.getElementById(elementId).addEventListener('click', function () {
+    bindOnce(document.getElementById(elementId), 'click', function () {
         if (this.checked) {
             localStorage.setItem(elementId, 'true');
             return 1;
@@ -236,7 +245,7 @@ function handleCheckbox(elementId) {
             localStorage.setItem(elementId, 'false');
             return 0;
         }
-    });
+    }, elementId);
 
     if (localStorage.getItem(elementId) === 'true') {
         document.getElementById(elementId).setAttribute('checked', 'checked');
@@ -247,7 +256,7 @@ function handleCheckbox(elementId) {
 }
 
 function setupFontSizes(elementId) {
-    document.getElementById(elementId).addEventListener('click', function () {
+    bindOnce(document.getElementById(elementId), 'click', function () {
         const fontSelect = document.getElementById('font');
         let selectedOption = fontSelect.options[fontSelect.selectedIndex].value;
         let targetId;
@@ -271,7 +280,7 @@ function setupFontSizes(elementId) {
         font_size = document.getElementById('font_size').value;
         localStorage.setItem(targetId, font_size);
         document.getElementById(elementId).setAttribute('value', font_size);
-    });
+    }, elementId + 'Font');
 
     vremya_size = localStorage.getItem('vremya_size') >= 1 ? localStorage.getItem('vremya_size') : 14;
     max_size = localStorage.getItem('max_size') >= 1 ? localStorage.getItem('max_size') : 14;
@@ -282,7 +291,7 @@ function setupFontSizes(elementId) {
 }
 
 function setupPatternImage(elementId) {
-    document.getElementById(elementId).addEventListener('click', function () {
+    bindOnce(document.getElementById(elementId), 'click', function () {
         if (this.checked) {
             localStorage.setItem(elementId, 'true');
             if (invert === 1) {
@@ -296,7 +305,7 @@ function setupPatternImage(elementId) {
             document.body.style.backgroundImage = 'none';
             return 0;
         }
-    });
+    }, elementId + 'Pattern');
 
     if (localStorage.getItem(elementId) === 'true') {
         document.getElementById(elementId).setAttribute('checked', 'checked');
@@ -332,7 +341,7 @@ function Menu() {
     max_obj = handleCheckbox('max_obj');
     max_obj_color = handleCheckbox('max_obj_color');
     Strelki_On = updateArrowSettings();
-    strelki_procent = 0;
+    strelki_procent = handleCheckbox('strelki_procent');
     font_size = setupFontSizes('font_size');
     blok_shema = setupPatternImage('blok_shema');
     odinak = handleCheckbox('odinak');
@@ -342,12 +351,12 @@ function Menu() {
     poc = handleCheckbox('poc');
     details = handleCheckbox('fotoprint');
 
-    document.getElementById('background').addEventListener('click', function () {
+    bindOnce(document.getElementById('background'), 'change', function () {
         var bgSelect = document.getElementById('background');
         var bgValue = bgSelect.options[bgSelect.selectedIndex].value;
         applyBackground(bgValue);
         localStorage.setItem('background', bgValue);
-    });
+    }, 'background');
 
     if (localStorage.getItem('background') > '0') {
         const bgSelect = document.querySelector('#background');
@@ -357,11 +366,11 @@ function Menu() {
         bgSelect.value = savedBg;
     }
 
-    document.getElementById('obrez').addEventListener('click', function () {
+    bindOnce(document.getElementById('obrez'), 'change', function () {
         obrez = this.value;
         this.setAttribute('value', obrez);
         localStorage.setItem('obrez', obrez);
-    });
+    }, 'obrez');
 
     if (isNaN(obrez)) obrez = 0;
 
@@ -378,11 +387,11 @@ function Menu() {
 
     pair2 = $pair.getAttribute('val');
 
-    document.getElementById('okrugl').addEventListener('click', function () {
+    bindOnce(document.getElementById('okrugl'), 'change', function () {
         okrugl = this.value;
         this.setAttribute('value', okrugl);
         localStorage.setItem('okrugl' + pair2, okrugl);
-    });
+    }, 'okrugl');
 
     okr_get_elem = document.getElementById('okrugl').value;
     local_get_elem = localStorage.getItem('okrugl' + pair2);
@@ -396,11 +405,11 @@ function Menu() {
         document.getElementById('okrugl').setAttribute('value', okrugl);
     }
 
-    document.getElementById('gorizontal').addEventListener('click', function () {
+    bindOnce(document.getElementById('gorizontal'), 'change', function () {
         gorizontal = this.value;
         this.setAttribute('value', gorizontal);
         localStorage.setItem('gorizontal' + pair2, gorizontal);
-    });
+    }, 'gorizontal');
 
     okr_get_elem = document.getElementById('gorizontal').value;
     local_get_elem = localStorage.getItem('gorizontal' + pair2);
@@ -1444,7 +1453,15 @@ const Sign = function () {
         console.log('Carregando dados...');
         showElement($preload, 'fade');
 
-        let selectedPlatform = document.getElementById($pair.getAttribute('val').replace(/[/]/g, '_')).getAttribute('data');
+        const selectedValue = $pair.getAttribute('val');
+        const selectedElement = document.getElementById(selectedValue.replace(/[/]/g, '_')) ||
+            document.querySelector('.sels[val="' + selectedValue + '"]');
+        if (!selectedElement) {
+            console.error('Ativo não encontrado:', selectedValue);
+            hideElement($preload, 'fade');
+            return;
+        }
+        let selectedPlatform = selectedElement.getAttribute('data');
 
         if (selectedPlatform !== currentPlatform || !websocket) {
             currentPlatform = selectedPlatform;
@@ -1459,8 +1476,8 @@ const Sign = function () {
                 websocket = new WebSocket('wss://blue.binaryws.com/websockets/v3?app_id=1&l=RU');
             }
             if (currentPlatform === 'Binomo') {
-                console.log('Binomo');
-                websocket = new WebSocket('wss://as.binomo.com/');
+                console.log('Binomo via proxy');
+                websocket = new WebSocket(VAMOD_PROXY_WS);
             }
 
             websocket.onopen = function () {
@@ -1472,7 +1489,7 @@ const Sign = function () {
                     websocket.send('{"ticks_history":"' + pairName + '","style":"ticks","end":"latest","count":20,"subscribe":1,"req_id":1,"passthrough":{}}');
                 }
                 if (currentPlatform === 'Binomo') {
-                    websocket.send('subscribe:' + pairName);
+                    websocket.send(JSON.stringify({ type: 'auth', token: '', deviceId: '' }));
                 }
             };
 
@@ -1487,7 +1504,19 @@ const Sign = function () {
                 let temp_data_t0, temp_data_t1;
 
                 if (currentPlatform === 'Binomo') {
+                    if (parsed.type === 'auth_ok') {
+                        websocket.send('subscribe:' + pairName);
+                        console.log('Proxy autenticado; subscribe:' + pairName);
+                        return;
+                    }
+                    if (parsed.type === 'auth_error') {
+                        console.error('Falha na autenticação Binomo:', parsed.message);
+                        return;
+                    }
+                    if (!parsed.data || !parsed.data[0] || !parsed.data[0].assets) return;
                     if (parsed.data[0].assets && parsed.data[0].assets[0].created_at) {
+                        console.log('Tick Binomo recebido:', parsed.data[0].assets[0].rate);
+                        hideElement($preload, 'fade');
                         timer_temp = parsed.data[0].assets[0].created_at;
                         timer_test = new Date(timer_temp);
                         timer_glob_sec = timer_test.getSeconds();
@@ -1502,7 +1531,12 @@ const Sign = function () {
                                 else if (prohod === 0) main.preprocessData(temp_data_t1);
                             }
                         } else {
-                            main.preprocessData(event.data);
+                            try {
+                                main.preprocessData(event.data);
+                            } catch (error) {
+                                console.error('Erro ao processar tick Binomo:', error);
+                                hideElement($preload, 'fade');
+                            }
                         }
                     }
                 } else if (currentPlatform === 'Binary') {
@@ -1556,11 +1590,11 @@ const Sign = function () {
                 if (sub_bin === 'undefined') {
                     if (websocket.readyState === WebSocket.OPEN) {
                         websocket.close();
-                        websocket = new WebSocket('wss://as.binomo.com/');
+                        websocket = new WebSocket(VAMOD_PROXY_WS);
                     }
                     websocket.onopen = function () {
-                        websocket.send('subscribe:' + pairName);
-                        console.log('subscribe:' + pairName);
+                        websocket.send(JSON.stringify({ type: 'auth', token: '', deviceId: '' }));
+                        console.log('Autenticando via proxy');
                     };
                 } else {
                     websocket.send('unsubscribe:' + main.data.pair);
@@ -1903,7 +1937,10 @@ const Sign = function () {
     });
 
     document.querySelectorAll('.sels').forEach(function (el) {
-        el.addEventListener('click', function () {
+        el.setAttribute('role', 'button');
+        el.setAttribute('tabindex', '0');
+        el.addEventListener('click', function (event) {
+            event.stopPropagation();
             if (this.getAttribute('val') !== $pair.getAttribute('val')) {
                 $pair.setAttribute('val', this.getAttribute('val'));
                 $pair.innerHTML = this.innerHTML;
@@ -1911,6 +1948,38 @@ const Sign = function () {
             }
             blindToggle($divscrol);
         });
+        el.addEventListener('keydown', function (event) {
+            if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault();
+                this.click();
+            }
+        });
+    });
+
+    $pair.setAttribute('role', 'button');
+    $pair.setAttribute('tabindex', '0');
+    $pair.setAttribute('aria-haspopup', 'listbox');
+    $divscrol.setAttribute('role', 'listbox');
+    $pair.addEventListener('keydown', function (event) {
+        if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            blindToggle($divscrol);
+        }
+    });
+
+    const menuLabels = {
+        background: 'Fundo', color: 'Cores de Valorização', invert: 'Cores de Tendência',
+        timer: 'Cronômetro Descendente', max_obj: 'Volume Máximo', poc: 'POC',
+        strelki_check: 'Mostrar Setas', strelki_procent: 'Mostrar Pequenas Setas',
+        blok_shema: 'Imagem de Padrões', max_obj_color: 'Cores no Volume Máximo',
+        odinak: 'Buscar os Mesmos Valores', onetiksec_on: 'Um Tick por Segundo',
+        fotoprint: 'Footprint', gorizontal: 'Período das Linhas', gorizontal_on: 'Linhas',
+        okrugl: 'Casas Decimais', okrugl_on: 'Arredondar', obrez: 'Cortar Início',
+        font: 'Fonte', font_size: 'Tamanho da Fonte', period: 'Período', size: 'Intervalo'
+    };
+    Object.entries(menuLabels).forEach(function ([elementId, label]) {
+        const element = document.getElementById(elementId);
+        if (element) element.setAttribute('aria-label', label);
     });
 
     $period.addEventListener('change', function () {
@@ -1937,8 +2006,12 @@ const Sign = function () {
 
     if (savedSettings) {
         if (savedSettings.pair) {
-            $pair.setAttribute('val', savedSettings.pair);
-            $pair.innerHTML = document.getElementById(savedSettings.pair.replace(/[/]/g, '_')).innerHTML;
+            const savedPairElement = document.getElementById(savedSettings.pair.replace(/[/]/g, '_')) ||
+                document.querySelector('.sels[val="' + savedSettings.pair + '"]');
+            if (savedPairElement) {
+                $pair.setAttribute('val', savedSettings.pair);
+                $pair.innerHTML = savedPairElement.innerHTML;
+            }
         }
         if (savedSettings.period) $period.value = savedSettings.period;
         if (savedSettings.size) {

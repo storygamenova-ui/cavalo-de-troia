@@ -156,8 +156,8 @@ Fomos para `Application → Cookies → https://binomo.com`:
 
 | Cookie | Valor | Descricao |
 |--------|-------|-----------|
-| `authtoken` | `f6471683-7018-4752-ae82-da68723a5488` | Token de autenticacao |
-| `device_id` | `f2b6053c283cbc85188a146f0eef8faf` | Identificador do dispositivo |
+| `authtoken` | `SEU_TOKEN_LOCAL` | Token de autenticacao |
+| `device_id` | `SEU_DEVICE_ID_LOCAL` | Identificador do dispositivo |
 | `device_type` | `web` | Tipo de dispositivo |
 | `ANON` | `A=FA17644770A58056B2D018A1FFFFFFFF` | Identificador anonimo |
 | `_ga` | `GA1.1.610163330.1787427386` | Google Analytics |
@@ -177,8 +177,8 @@ A autenticacao do WebSocket funciona via:
 ### 4.4 Codigo de Autenticacao
 
 ```python
-AUTH_TOKEN = "f6471683-7018-4752-ae82-da68723a5488"
-DEVICE_ID = "f2b6053c283cbc85188a146f0eef8faf"
+AUTH_TOKEN = os.getenv("BINOMO_AUTH_TOKEN", "")
+DEVICE_ID = os.getenv("BINOMO_DEVICE_ID", "")
 
 headers = {
     "Origin": "https://binomo.com",
@@ -286,8 +286,8 @@ import asyncio
 import json
 import websockets
 
-AUTH_TOKEN = "f6471683-7018-4752-ae82-da68723a5488"
-DEVICE_ID = "f2b6053c283cbc85188a146f0eef8faf"
+AUTH_TOKEN = os.getenv("BINOMO_AUTH_TOKEN", "")
+DEVICE_ID = os.getenv("BINOMO_DEVICE_ID", "")
 
 async def test():
     url = "wss://as.binomo.com/"

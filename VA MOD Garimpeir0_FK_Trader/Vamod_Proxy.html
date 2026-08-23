@@ -120,6 +120,10 @@
     </p>
     <input type="text" id="auth-token" placeholder="Authorization-Token">
     <input type="text" id="device-id" placeholder="Device-Id">
+    <label style="display:block; margin-top:10px; color:#aaa; font-size:12px;">
+      <input type="checkbox" id="use-server-credentials" style="width:auto; margin-right:6px;">
+      Usar credenciais do .env do servidor
+    </label>
     <button onclick="connectToBinomo()">CONECTAR</button>
     <div class="help">
       <p><strong>Como obter:</strong></p>
@@ -236,23 +240,29 @@ function log(msg, type = 'info') {
 // CONEXAO WEBSOCKET VIA PROXY
 // ========================================================================
 function connectToBinomo() {
-    const token = document.getElementById('auth-token').value.trim();
-    const deviceId = document.getElementById('device-id').value.trim();
+  const useServerCredentials = document.getElementById('use-server-credentials').checked;
+  const token = useServerCredentials ? '' : document.getElementById('auth-token').value.trim();
+  const deviceId = useServerCredentials ? '' : document.getElementById('device-id').value.trim();
     
-    if (!token || !deviceId) {
+  if (!useServerCredentials && (!token || !deviceId)) {
         alert('Preencha o token e device-id!');
         return;
     }
     
+  if (useServerCredentials) {
+    localStorage.removeItem('vamod_token');
+    localStorage.removeItem('vamod_device');
+  } else {
     localStorage.setItem('vamod_token', token);
     localStorage.setItem('vamod_device', deviceId);
+  }
     
     document.getElementById('auth-panel').classList.add('hidden');
     document.getElementById('panel').classList.remove('hidden');
     document.getElementById('controls').classList.remove('hidden');
     
     log('Conectando ao proxy WebSocket...', 'info');
-    log(`Token carregado: ${token.substring(0, 8)}...`, 'info');
+    log(useServerCredentials ? 'Usando credenciais do .env do servidor' : `Token carregado: ${token.substring(0, 8)}...`, 'info');
     doConnect(token, deviceId);
 }
 

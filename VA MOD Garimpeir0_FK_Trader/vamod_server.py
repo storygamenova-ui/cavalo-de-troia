@@ -8,6 +8,9 @@ import asyncio
 import json
 import websockets
 import os
+from datetime import datetime, timezone
+from pathlib import Path
+from urllib.parse import urlsplit
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -17,6 +20,40 @@ DEVICE_ID = os.getenv("BINOMO_DEVICE_ID", "")
 BINOMO_WS = os.getenv("BINOMO_WS_URL", "wss://as.binomo.com/")
 PORT = int(os.getenv("VAMOD_PORT", "8888"))
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+TICK_LOG_PATH = Path(os.getenv("VAMOD_TICK_LOG", os.path.join(BASE_DIR, "data", "cryptoidx_ticks.jsonl")))
+PUBLIC_FILES = {
+    "Vamod_Proxy.html",
+    "Vamod_Garimpeiro_FK_trader.html",
+    "Vamod_Direct.html",
+    "Vamod_Volume.html",
+    "icon.png",
+}
+PUBLIC_DIRECTORIES = {"css", "js", "img"}
+
+
+def log_market_message(message):
+    try:
+        payload = json.loads(message)
+        assets = payload.get("data", [{}])[0].get("assets", [])
+        if not assets:
+            return
+        TICK_LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
+        with TICK_LOG_PATH.open("a", encoding="utf-8") as log_file:
+            for asset in assets:
+                record = {
+                    "received_at": datetime.now(timezone.utc).isoformat(),
+                    "pair": asset.get("ric"),
+                    "created_at": asset.get("created_at"),
+                    "provider_time": asset.get("provider_time"),
+                    "rate": asset.get("rate"),
+                    "bid": asset.get("bid"),
+                    "ask": asset.get("ask"),
+                    "precision": asset.get("precision"),
+                    "repeat": asset.get("repeat"),
+                }
+                log_file.write(json.dumps(record, ensure_ascii=True) + "\n")
+    except (TypeError, ValueError, OSError, IndexError, KeyError):
+        pass
 
 
 # ========================================================================
@@ -30,8 +67,8 @@ async def proxy_to_binomo(client_ws):
         auth_msg = await asyncio.wait_for(client_ws.recv(), timeout=5)
         auth_data = json.loads(auth_msg)
         if auth_data.get("type") == "auth":
-            token = auth_data.get("token", AUTH_TOKEN)
-            device_id = auth_data.get("deviceId", DEVICE_ID)
+            token = auth_data.get("token") or AUTH_TOKEN
+            device_id = auth_data.get("deviceId") or DEVICE_ID
             print("[WS] Credenciais recebidas; validando na Binomo...")
     except Exception:
         print("[WS] Sem auth recebido; usando credenciais do ambiente")
@@ -56,6 +93,8 @@ async def proxy_to_binomo(client_ws):
                 try:
                     async for msg in src:
                         print(f"[WS] {label}: {str(msg)[:80]}")
+                        if label == "<-":
+                            log_market_message(msg)
                         await dst.send(msg)
                 except Exception:
                     pass
@@ -116,19 +155,26 @@ async def process_http(reader, writer):
             return
         method, path, _ = parts
         print(f"[HTTP] {method} {path}")
+        file_path_url = urlsplit(path).path
 
-        if path == "/":
-            path = "/Vamod_Proxy.html"
+        if file_path_url == "/":
+            file_path_url = "/Vamod_Proxy.html"
 
-        file_path = os.path.join(BASE_DIR, path.lstrip("/"))
+        requested_path = os.path.normpath(file_path_url.lstrip("/"))
+        path_parts = requested_path.replace("\\", "/").split("/")
+        is_public = (
+            requested_path in PUBLIC_FILES
+            or (len(path_parts) == 2 and path_parts[0] in PUBLIC_DIRECTORIES)
+        )
+        file_path = os.path.join(BASE_DIR, requested_path)
 
-        if os.path.isfile(file_path):
+        if is_public and os.path.isfile(file_path):
             with open(file_path, "rb") as f:
                 content = f.read()
-            ct = get_content_type(path)
+            ct = get_content_type(file_path_url)
             header = f"HTTP/1.1 200 OK\r\nContent-Type: {ct}\r\nContent-Length: {len(content)}\r\nConnection: close\r\nAccess-Control-Allow-Origin: *\r\n\r\n"
             writer.write(header.encode() + content)
-        elif os.path.isdir(file_path):
+        elif is_public and os.path.isdir(file_path):
             items = sorted(os.listdir(file_path))
             html = f"<html><body><h1>{path}</h1><ul>"
             for item in items:
@@ -169,13 +215,13 @@ async def main():
     print("=" * 60)
 
     # HTTP server
-    http_server = await asyncio.start_server(process_http, "0.0.0.0", PORT)
+    http_server = await asyncio.start_server(process_http, "127.0.0.1", PORT)
     print(f"[HTTP] OK em http://localhost:{PORT}")
 
     # WebSocket server com process_request para rejeitar HTTP
     ws_server = await websockets.serve(
         proxy_to_binomo,
-        "0.0.0.0",
+        "127.0.0.1",
         PORT + 1,
         process_request=process_request,
     )

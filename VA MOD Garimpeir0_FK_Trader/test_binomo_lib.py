@@ -1,12 +1,13 @@
 from binomoapi import BinomoAPI
 import time
 import logging
+import os
 
 # Configure logging
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
 
-email = "fk.cannal@gmail.com"
-password = "Fkcs953*/"
+email = os.getenv("BINOMO_EMAIL", "")
+password = os.getenv("BINOMO_PASSWORD", "")
 
 def test_connection():
     logging.info("Initializing BinomoAPI...")

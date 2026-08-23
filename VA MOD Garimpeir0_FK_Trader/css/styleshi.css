@@ -112,6 +112,12 @@ text-decoration: underline
 .sel:hover{
 	background: #1e3046;
 }
+.sel:focus-visible,
+.select:focus-visible,
+input:focus-visible{
+	outline: 2px solid #00ffff;
+	outline-offset: 2px;
+}
 .divscrol{
  position:relative;
  width:200px;

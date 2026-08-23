@@ -6,6 +6,7 @@ wss://ws.binomo.com/stream com Authorization-Token
 import asyncio
 import json
 import time
+import os
 from datetime import datetime
 
 try:
@@ -22,8 +23,8 @@ except ImportError:
 BINOMO_WS_URL = "wss://ws.binomo.com/stream"
 
 HEADERS = {
-    "Authorization-Token": "f6471683-7018-4752-ae82-da68723a5488",
-    "Device-Id": "f2b6053c283cbc85188a146f0eef8faf",
+    "Authorization-Token": os.getenv("BINOMO_AUTH_TOKEN", ""),
+    "Device-Id": os.getenv("BINOMO_DEVICE_ID", ""),
     "Device-Type": "web",
     "Origin": "https://binomo.com",
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",

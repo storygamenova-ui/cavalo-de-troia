@@ -6,12 +6,13 @@ Cookies extraidos do DevTools (Application > Cookies > binomo.com)
 import asyncio
 import json
 import websockets
+import os
 
 # ============================================================
 # COOKIES CAPTURADOS DO DEVTOOLS
 # ============================================================
-AUTH_TOKEN = "f6471683-7018-4752-ae82-da68723a5488"
-DEVICE_ID = "f2b6053c283cbc85188a146f0eef8faf"
+AUTH_TOKEN = os.getenv("BINOMO_AUTH_TOKEN", "")
+DEVICE_ID = os.getenv("BINOMO_DEVICE_ID", "")
 DEVICE_TYPE = "web"
 
 # Cookie string completa (todos os cookies do binomo.com)

@@ -18,8 +18,8 @@ except ImportError:
 # CREDENCIAIS
 # ========================================================================
 
-TOKEN = "f6471683-7018-4752-ae82-da68723a5488"
-DEVICE_ID = "f2b6053c283cbc85188a146f0eef8faf"
+TOKEN = os.getenv("BINOMO_AUTH_TOKEN", "")
+DEVICE_ID = os.getenv("BINOMO_DEVICE_ID", "")
 
 HEADERS = {
     "Authorization-Token": TOKEN,

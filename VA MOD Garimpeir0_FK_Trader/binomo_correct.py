@@ -10,9 +10,10 @@ Formato Binomo:
 import asyncio
 import json
 import websockets
+import os
 
-AUTH_TOKEN = "f6471683-7018-4752-ae82-da68723a5488"
-DEVICE_ID = "f2b6053c283cbc85188a146f0eef8faf"
+AUTH_TOKEN = os.getenv("BINOMO_AUTH_TOKEN", "")
+DEVICE_ID = os.getenv("BINOMO_DEVICE_ID", "")
 
 COOKIE_STR = (
     f"authtoken={AUTH_TOKEN}; "

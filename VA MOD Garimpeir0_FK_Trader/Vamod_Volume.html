@@ -106,6 +106,28 @@
     }
     .legend-item { display: flex; align-items: center; gap: 8px; margin: 4px 0; }
     .legend-color { width: 12px; height: 12px; border-radius: 2px; }
+    #tick-tape {
+      position: fixed;
+      top: 10px;
+      right: 10px;
+      width: 430px;
+      max-height: 330px;
+      overflow: hidden;
+      background: rgba(0,0,0,0.9);
+      border: 1px solid #333;
+      border-radius: 10px;
+      z-index: 100;
+      font: 11px monospace;
+    }
+    #tick-tape h4 { padding: 8px 10px 3px; color: #00ff88; }
+    #tick-tape .tape-note { padding: 0 10px 7px; color: #888; font-family: Arial, sans-serif; }
+    #tick-tape table { width: 100%; border-collapse: collapse; }
+    #tick-tape th, #tick-tape td { padding: 4px 6px; text-align: right; }
+    #tick-tape th { color: #888; font-weight: normal; }
+    #tick-tape td:first-child, #tick-tape th:first-child { text-align: left; }
+    #tick-tape .up { color: #00ff88; }
+    #tick-tape .down { color: #ff4444; }
+    #tick-tape .flat { color: #aaa; }
   </style>
 </head>
 <body>
@@ -149,7 +171,7 @@
       <span class="stat-value" id="spread">--</span>
     </div>
     <div class="stat">
-      <span class="stat-label">Delta:</span>
+      <span class="stat-label">Pressao de ticks:</span>
       <span class="stat-value" id="delta">--</span>
     </div>
     <div class="stat">
@@ -157,15 +179,15 @@
       <span class="stat-value" id="poc">--</span>
     </div>
     <div class="stat">
-      <span class="stat-label">Vol Total:</span>
+      <span class="stat-label">Ticks totais:</span>
       <span class="stat-value" id="voltotal">0</span>
     </div>
     <div class="stat">
-      <span class="stat-label">Vol Comp:</span>
+      <span class="stat-label">Ticks UP:</span>
       <span class="stat-value up" id="volbuy">0</span>
     </div>
     <div class="stat">
-      <span class="stat-label">Vol Vend:</span>
+      <span class="stat-label">Ticks DOWN:</span>
       <span class="stat-value down" id="volsell">0</span>
     </div>
   </div>
@@ -177,21 +199,30 @@
   <div id="volume-legend" class="hidden">
     <div class="legend-item">
       <div class="legend-color" style="background: #00ff88;"></div>
-      <span>Volume Compra</span>
+      <span>Ticks UP</span>
     </div>
     <div class="legend-item">
       <div class="legend-color" style="background: #ff4444;"></div>
-      <span>Volume Venda</span>
+      <span>Ticks DOWN</span>
     </div>
     <div class="legend-item">
       <div class="legend-color" style="background: #ffaa00;"></div>
-      <span>POC (Maior Vol)</span>
+      <span>POC (Maior concentracao)</span>
     </div>
     <div class="legend-item">
       <div class="legend-color" style="background: rgba(0,255,136,0.3);"></div>
-      <span>Volume Horizontal</span>
+      <span>Concentracao de ticks</span>
     </div>
   </div>
+
+  <section id="tick-tape" aria-label="Fita de ticks">
+    <h4>FITA DE TICKS</h4>
+    <div class="tape-note">Cotacoes observadas, nao negocios executados</div>
+    <table>
+      <thead><tr><th>Hora</th><th>Preco</th><th>Bid</th><th>Ask</th><th>Var.</th><th>ms</th></tr></thead>
+      <tbody id="tick-tape-body"><tr><td colspan="6">Aguardando ticks...</td></tr></tbody>
+    </table>
+  </section>
 
   <!-- Controles -->
   <div id="controls" class="hidden">
@@ -236,6 +267,7 @@ let buyCount = 0;
 let sellCount = 0;
 let tickCount = 0;
 let startTime = null;
+let tickTape = [];
 
 // Volume Vertical (ticks por periodo de tempo)
 let volumeBars = [];
@@ -368,6 +400,8 @@ function resetData() {
     tickCount = 0;
     lastPrice = 0;
     startTime = null;
+    tickTape = [];
+    renderTickTape();
 }
 
 function toggleVolV() { showVolV = !showVolV; document.getElementById('btnVolV').classList.toggle('active'); draw(); }
@@ -442,13 +476,19 @@ function updateData(asset) {
     
     // Determina direcao (compra/venda)
     let direction = 'neutral';
+    let delta = 0;
+    let intervalMs = null;
     if (lastPrice > 0) {
-        if (price > lastPrice) { buyCount++; direction = 'buy'; }
-        else if (price < lastPrice) { sellCount++; direction = 'sell'; }
+      delta = price - lastPrice;
+      if (price > lastPrice) { buyCount++; direction = 'up'; }
+      else if (price < lastPrice) { sellCount++; direction = 'down'; }
     }
+    if (priceHistory.length > 0) intervalMs = now - priceHistory[priceHistory.length - 1].time;
     
     // Salva no historico
     priceHistory.push({ price, bid, ask, time: now, direction });
+    tickTape.unshift({ time: now, price, bid, ask, delta, intervalMs, direction });
+    if (tickTape.length > 40) tickTape.pop();
     if (priceHistory.length > 2000) priceHistory.shift();
     
     // ===== VOLUME VERTICAL =====
@@ -472,8 +512,8 @@ function updateData(asset) {
     currentBar.low = Math.min(currentBar.low, price);
     currentBar.close = price;
     currentBar.totalVol++;
-    if (direction === 'buy') currentBar.buyVol++;
-    else if (direction === 'sell') currentBar.sellVol++;
+    if (direction === 'up') currentBar.buyVol++;
+    else if (direction === 'down') currentBar.sellVol++;
     currentBar.ticks.push(price);
     
     // Limita barras
@@ -494,19 +534,35 @@ function updateData(asset) {
                 horizontalVolume[key] = { price: levelPrice, buy: 0, sell: 0, total: 0 };
             }
             horizontalVolume[key].total++;
-            if (direction === 'buy') horizontalVolume[key].buy++;
-            else if (direction === 'sell') horizontalVolume[key].sell++;
+            if (direction === 'up') horizontalVolume[key].buy++;
+            else if (direction === 'down') horizontalVolume[key].sell++;
         }
     }
     
     // Atualiza UI
     updateStats(price, bid, ask);
+    renderTickTape();
     lastPrice = price;
     
     // Salva na nuvem automaticamente
     saveToSupabase();
     
     draw();
+}
+
+function renderTickTape() {
+  const body = document.getElementById('tick-tape-body');
+  if (!body) return;
+  if (tickTape.length === 0) {
+    body.innerHTML = '<tr><td colspan="6">Aguardando ticks...</td></tr>';
+    return;
+  }
+  body.innerHTML = tickTape.map((tick) => {
+    const time = new Date(tick.time).toLocaleTimeString();
+    const delta = tick.delta === 0 ? '0' : (tick.delta > 0 ? '+' : '') + tick.delta.toFixed(10);
+    const interval = tick.intervalMs === null ? '-' : Math.round(tick.intervalMs);
+    return `<tr class="${tick.direction}"><td>${time}</td><td>${tick.price.toFixed(10)}</td><td>${tick.bid.toFixed(10)}</td><td>${tick.ask.toFixed(10)}</td><td>${delta}</td><td>${interval}</td></tr>`;
+  }).join('');
 }
 
 function getHorizontalLevels() {

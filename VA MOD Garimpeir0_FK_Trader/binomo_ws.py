@@ -22,8 +22,8 @@ COOKIES_DO_USUARIO = """
 # ============================================================
 # OPCIONAL: Token e Device-ID (se encontrou nos Headers)
 # ============================================================
-AUTH_TOKEN = ""  # ex: f6471683-7018-4752-ae82-da68723a5488
-DEVICE_ID = ""   # ex: f2b6053c283cbc85188a146f0eef8faf
+AUTH_TOKEN = ""
+DEVICE_ID = ""
 
 # ============================================================
 # ENDPOINTS PARA TESTAR (um de cada vez)
