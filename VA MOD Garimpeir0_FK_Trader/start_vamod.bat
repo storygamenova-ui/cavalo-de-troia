@@ -8,5 +8,5 @@ echo Acesse: http://localhost:8888
 echo.
 echo Para parar: Ctrl+C
 echo ========================================
-python vamod_server.py
+vamod\Scripts\python.exe vamod_server.py
 pause

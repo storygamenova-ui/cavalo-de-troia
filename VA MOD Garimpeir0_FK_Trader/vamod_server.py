@@ -8,11 +8,14 @@ import asyncio
 import json
 import websockets
 import os
+from dotenv import load_dotenv
 
-AUTH_TOKEN = "f6471683-7018-4752-ae82-da68723a5488"
-DEVICE_ID = "f2b6053c283cbc85188a146f0eef8faf"
-BINOMO_WS = "wss://as.binomo.com/"
-PORT = 8888
+load_dotenv()
+
+AUTH_TOKEN = os.getenv("BINOMO_AUTH_TOKEN", "")
+DEVICE_ID = os.getenv("BINOMO_DEVICE_ID", "")
+BINOMO_WS = os.getenv("BINOMO_WS_URL", "wss://as.binomo.com/")
+PORT = int(os.getenv("VAMOD_PORT", "8888"))
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
 
@@ -29,10 +32,9 @@ async def proxy_to_binomo(client_ws):
         if auth_data.get("type") == "auth":
             token = auth_data.get("token", AUTH_TOKEN)
             device_id = auth_data.get("deviceId", DEVICE_ID)
-            print("[WS] Auth OK")
-            await client_ws.send(json.dumps({"type": "auth_ok"}))
+            print("[WS] Credenciais recebidas; validando na Binomo...")
     except Exception:
-        print("[WS] Sem auth, usando token padrao")
+        print("[WS] Sem auth recebido; usando credenciais do ambiente")
 
     headers = {
         "Host": "as.binomo.com",
@@ -49,6 +51,7 @@ async def proxy_to_binomo(client_ws):
         print("[WS] Conectando ao Binomo...")
         async with websockets.connect(BINOMO_WS, additional_headers=headers) as binomo_ws:
             print("[WS] Binomo conectado!")
+            await client_ws.send(json.dumps({"type": "auth_ok"}))
             async def fwd(src, dst, label):
                 try:
                     async for msg in src:
@@ -68,7 +71,7 @@ async def proxy_to_binomo(client_ws):
     except Exception as e:
         print(f"[WS] Erro: {e}")
         try:
-            await client_ws.send(json.dumps({"type": "error", "message": str(e)}))
+            await client_ws.send(json.dumps({"type": "auth_error", "message": str(e)}))
         except Exception:
             pass
 

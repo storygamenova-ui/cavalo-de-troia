@@ -236,26 +236,23 @@ function log(msg, type = 'info') {
 // CONEXAO WEBSOCKET VIA PROXY
 // ========================================================================
 function connectToBinomo() {
-    const token = document.getElementById('auth-token').value;
-    const deviceId = document.getElementById('device-id').value;
+    const token = document.getElementById('auth-token').value.trim();
+    const deviceId = document.getElementById('device-id').value.trim();
     
     if (!token || !deviceId) {
         alert('Preencha o token e device-id!');
         return;
     }
     
-    // Salva no localStorage
     localStorage.setItem('vamod_token', token);
     localStorage.setItem('vamod_device', deviceId);
     
-    // Esconde painel de auth
     document.getElementById('auth-panel').classList.add('hidden');
     document.getElementById('panel').classList.remove('hidden');
     document.getElementById('controls').classList.remove('hidden');
     
     log('Conectando ao proxy WebSocket...', 'info');
-    
-    // Conecta ao proxy local
+    log(`Token carregado: ${token.substring(0, 8)}...`, 'info');
     doConnect(token, deviceId);
 }
 
@@ -510,16 +507,16 @@ function changePair() {
 // INICIALIZACAO
 // ========================================================================
 window.onload = function() {
-    // Verifica se tem token salvo
     const savedToken = localStorage.getItem('vamod_token');
     const savedDevice = localStorage.getItem('vamod_device');
     
     if (savedToken && savedDevice) {
         document.getElementById('auth-token').value = savedToken;
         document.getElementById('device-id').value = savedDevice;
+        log('Credenciais locais carregadas do navegador.', 'success');
     }
     
-    // Desenha tela inicial
+    const showLiveUrl = `Proxy: ${WS_URL}`;
     ctx.fillStyle = '#1a1a2e';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.fillStyle = '#00ff88';

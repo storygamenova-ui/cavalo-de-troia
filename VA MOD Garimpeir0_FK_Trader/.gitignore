@@ -1,0 +1,8 @@
+# Local credentials and runtime files
+.env
+*.env
+__pycache__/
+*.pyc
+vamod/Lib/site-packages/dotenv/
+vamod/Lib/site-packages/python_dotenv-*.dist-info/
+vamod/Scripts/dotenv.exe
