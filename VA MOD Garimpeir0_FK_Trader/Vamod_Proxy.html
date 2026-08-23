@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+  <title>VAMOD - CryptoIDX (Proxy)</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { 
+      background: #1a1a2e; 
+      color: #fff; 
+      font-family: Arial, sans-serif;
+      overflow: hidden;
+    }
+    #canvas { 
+      width: 100vw; 
+      height: 100vh; 
+      display: block;
+    }
+    #panel {
+      position: fixed;
+      top: 10px;
+      left: 10px;
+      background: rgba(0,0,0,0.85);
+      padding: 15px;
+      border-radius: 10px;
+      z-index: 100;
+      min-width: 280px;
+      border: 1px solid #333;
+    }
+    #panel h3 { color: #00ff88; margin-bottom: 10px; font-size: 16px; }
+    .stat { 
+      display: flex; 
+      justify-content: space-between; 
+      margin: 6px 0;
+      font-size: 14px;
+    }
+    .stat-label { color: #888; }
+    .stat-value { color: #fff; font-weight: bold; font-family: monospace; }
+    .stat-value.up { color: #00ff88; }
+    .stat-value.down { color: #ff4444; }
+    #status {
+      position: fixed;
+      top: 10px;
+      right: 10px;
+      background: rgba(0,0,0,0.85);
+      padding: 10px 15px;
+      border-radius: 10px;
+      font-size: 12px;
+    }
+    #status.connected { border: 2px solid #00ff88; color: #00ff88; }
+    #status.disconnected { border: 2px solid #ff4444; color: #ff4444; }
+    #controls {
+      position: fixed;
+      bottom: 10px;
+      left: 10px;
+      background: rgba(0,0,0,0.85);
+      padding: 15px;
+      border-radius: 10px;
+      border: 1px solid #333;
+    }
+    select, input, button {
+      background: #2a2a4a;
+      color: #fff;
+      border: 1px solid #444;
+      padding: 8px 12px;
+      border-radius: 5px;
+      margin: 3px;
+      font-size: 14px;
+    }
+    button { 
+      background: #00ff88; 
+      color: #000; 
+      cursor: pointer;
+      font-weight: bold;
+    }
+    button:hover { background: #00cc6a; }
+    #auth-panel {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      background: rgba(0,0,0,0.95);
+      padding: 30px;
+      border-radius: 15px;
+      border: 2px solid #00ff88;
+      z-index: 200;
+      width: 400px;
+    }
+    #auth-panel h2 { color: #00ff88; margin-bottom: 20px; text-align: center; }
+    #auth-panel input { width: 100%; margin: 8px 0; padding: 10px; }
+    #auth-panel button { width: 100%; margin-top: 15px; padding: 12px; }
+    #auth-panel .help { font-size: 12px; color: #888; margin-top: 15px; }
+    #auth-panel .help ol { margin-left: 20px; }
+    #auth-panel .help li { margin: 5px 0; }
+    .hidden { display: none !important; }
+    #log {
+      position: fixed;
+      bottom: 10px;
+      right: 10px;
+      background: rgba(0,0,0,0.85);
+      padding: 10px;
+      border-radius: 10px;
+      font-size: 11px;
+      max-height: 150px;
+      overflow-y: auto;
+      width: 300px;
+      border: 1px solid #333;
+    }
+    #log div { margin: 2px 0; color: #888; }
+    #log .error { color: #ff4444; }
+    #log .success { color: #00ff88; }
+  </style>
+</head>
+<body>
+  <!-- Painel de Autenticacao -->
+  <div id="auth-panel">
+    <h2>VAMOD - CryptoIDX</h2>
+    <p style="color: #888; margin-bottom: 20px; text-align: center;">
+      Cole seus tokens do Binomo
+    </p>
+    <input type="text" id="auth-token" placeholder="Authorization-Token">
+    <input type="text" id="device-id" placeholder="Device-Id">
+    <button onclick="connectToBinomo()">CONECTAR</button>
+    <div class="help">
+      <p><strong>Como obter:</strong></p>
+      <ol>
+        <li>Abra binomo.com no Chrome</li>
+        <li>Faca login</li>
+        <li>Pressione F12</li>
+        <li>Va em <b>Application > Cookies > binomo.com</b></li>
+        <li>Copie <b>authtoken</b> e <b>device_id</b></li>
+      </ol>
+    </div>
+  </div>
+
+  <!-- Canvas -->
+  <canvas id="canvas"></canvas>
+  
+  <!-- Painel de Estatisticas -->
+  <div id="panel" class="hidden">
+    <h3>Z-CRYPTO IDX (85%)</h3>
+    <div class="stat">
+      <span class="stat-label">Preco:</span>
+      <span class="stat-value" id="price">--</span>
+    </div>
+    <div class="stat">
+      <span class="stat-label">Bid:</span>
+      <span class="stat-value" id="bid">--</span>
+    </div>
+    <div class="stat">
+      <span class="stat-label">Ask:</span>
+      <span class="stat-value" id="ask">--</span>
+    </div>
+    <div class="stat">
+      <span class="stat-label">Spread:</span>
+      <span class="stat-value" id="spread">--</span>
+    </div>
+    <div class="stat">
+      <span class="stat-label">Delta:</span>
+      <span class="stat-value" id="delta">--</span>
+    </div>
+    <div class="stat">
+      <span class="stat-label">Ticks:</span>
+      <span class="stat-value" id="ticks">0</span>
+    </div>
+    <div class="stat">
+      <span class="stat-label">Velocidade:</span>
+      <span class="stat-value" id="speed">--</span>
+    </div>
+    <div class="stat">
+      <span class="stat-label">Mudanca:</span>
+      <span class="stat-value" id="change">--</span>
+    </div>
+  </div>
+
+  <!-- Status -->
+  <div id="status" class="disconnected">
+    DESCONECTADO
+  </div>
+
+  <!-- Controles -->
+  <div id="controls" class="hidden">
+    <select id="pair-select">
+      <option value="Z-CRY/IDX">Crypto IDX</option>
+      <option value="BTCUSD">Bitcoin</option>
+      <option value="ETHUSD">Ethereum</option>
+      <option value="EURUSD">EUR/USD</option>
+      <option value="GBPUSD">GBP/USD</option>
+      <option value="USDJPY">USD/JPY</option>
+    </select>
+    <button onclick="changePair()">Trocar Par</button>
+  </div>
+
+  <!-- Log -->
+  <div id="log"></div>
+
+<script>
+// ========================================================================
+// CONFIGURACOES
+// ========================================================================
+const WS_PORT = parseInt(window.location.port) + 1;
+const WS_URL = `ws://localhost:${WS_PORT}/ws`;
+let ws = null;
+let connected = false;
+let tickCount = 0;
+let priceHistory = [];
+let lastPrice = 0;
+let buyCount = 0;
+let sellCount = 0;
+let currentPair = 'Z-CRY/IDX';
+let startTime = null;
+
+// Canvas
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+
+function resize() {
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+    drawChart();
+}
+window.addEventListener('resize', resize);
+resize();
+
+function log(msg, type = 'info') {
+    const logDiv = document.getElementById('log');
+    const div = document.createElement('div');
+    div.className = type;
+    div.textContent = `[${new Date().toLocaleTimeString()}] ${msg}`;
+    logDiv.appendChild(div);
+    logDiv.scrollTop = logDiv.scrollHeight;
+    if (logDiv.children.length > 50) logDiv.removeChild(logDiv.firstChild);
+}
+
+// ========================================================================
+// CONEXAO WEBSOCKET VIA PROXY
+// ========================================================================
+function connectToBinomo() {
+    const token = document.getElementById('auth-token').value;
+    const deviceId = document.getElementById('device-id').value;
+    
+    if (!token || !deviceId) {
+        alert('Preencha o token e device-id!');
+        return;
+    }
+    
+    // Salva no localStorage
+    localStorage.setItem('vamod_token', token);
+    localStorage.setItem('vamod_device', deviceId);
+    
+    // Esconde painel de auth
+    document.getElementById('auth-panel').classList.add('hidden');
+    document.getElementById('panel').classList.remove('hidden');
+    document.getElementById('controls').classList.remove('hidden');
+    
+    log('Conectando ao proxy WebSocket...', 'info');
+    
+    // Conecta ao proxy local
+    doConnect(token, deviceId);
+}
+
+function doConnect(token, deviceId) {
+    if (ws) {
+        ws.close();
+        ws = null;
+    }
+    
+    log(`Conectando a ${WS_URL}`, 'info');
+    
+    ws = new WebSocket(WS_URL);
+    
+    ws.onopen = function() {
+        log('Proxy conectado! Enviando auth...', 'success');
+        connected = true;
+        document.getElementById('status').className = 'connected';
+        document.getElementById('status').textContent = 'CONECTADO';
+        
+        // Envia auth para o proxy
+        ws.send(JSON.stringify({
+            type: 'auth',
+            token: token,
+            deviceId: deviceId
+        }));
+        
+        // Subscribe no par
+        setTimeout(() => {
+            subscribe(currentPair);
+        }, 500);
+    };
+    
+    ws.onmessage = function(event) {
+        try {
+            const data = JSON.parse(event.data);
+            
+            if (data.type === 'auth_ok') {
+                log('Auth OK!', 'success');
+            } else if (data.type === 'auth_error') {
+                log('Erro de auth: ' + data.message, 'error');
+            } else if (data.data && data.data[0] && data.data[0].assets) {
+                const asset = data.data[0].assets[0];
+                updateData(asset);
+            } else if (data.data && data.data[0] && data.data[0].field) {
+                log('Subscrito: ' + data.data[0].field, 'success');
+            }
+        } catch(e) {
+            log('Msg: ' + event.data.substring(0, 100), 'info');
+        }
+    };
+    
+    ws.onclose = function(event) {
+        log('Proxy desconectado! Reconectando em 3s...', 'error');
+        connected = false;
+        document.getElementById('status').className = 'disconnected';
+        document.getElementById('status').textContent = 'DESCONECTADO';
+        
+        // Reconecta
+        setTimeout(() => doConnect(token, deviceId), 3000);
+    };
+    
+    ws.onerror = function(err) {
+        log('Erro no WebSocket: ' + err.message, 'error');
+    };
+}
+
+function subscribe(pair) {
+    if (ws && ws.readyState === WebSocket.OPEN) {
+        const msg = 'subscribe:' + pair;
+        ws.send(msg);
+        log('Subscribe: ' + msg, 'info');
+    }
+}
+
+// ========================================================================
+// ATUALIZACAO DE DADOS
+// ========================================================================
+function updateData(asset) {
+    const price = asset.rate;
+    const bid = asset.bid;
+    const ask = asset.ask;
+    const spread = ask - bid;
+    
+    if (!startTime) startTime = Date.now();
+    
+    // Atualiza contadores
+    tickCount++;
+    if (lastPrice > 0) {
+        if (price > lastPrice) buyCount++;
+        else if (price < lastPrice) sellCount++;
+    }
+    
+    // Salva historico
+    priceHistory.push({
+        price: price,
+        time: Date.now(),
+        bid: bid,
+        ask: ask
+    });
+    if (priceHistory.length > 500) priceHistory.shift();
+    
+    // Calcula mudanca
+    const firstPrice = priceHistory[0].price;
+    const change = price - firstPrice;
+    const changePct = (change / firstPrice) * 100;
+    
+    // Delta
+    const delta = buyCount - sellCount;
+    const deltaPct = tickCount > 1 ? (delta / (tickCount - 1)) * 100 : 0;
+    
+    // Velocidade
+    const elapsed = (Date.now() - startTime) / 1000;
+    const speed = elapsed > 0 ? (tickCount / elapsed).toFixed(1) : 0;
+    
+    // Atualiza UI
+    document.getElementById('price').textContent = price.toFixed(10);
+    document.getElementById('bid').textContent = bid.toFixed(10);
+    document.getElementById('ask').textContent = ask.toFixed(10);
+    document.getElementById('spread').textContent = spread.toFixed(10);
+    
+    document.getElementById('delta').textContent = `${deltaPct.toFixed(1)}%`;
+    document.getElementById('delta').className = `stat-value ${deltaPct > 0 ? 'up' : 'down'}`;
+    
+    document.getElementById('ticks').textContent = tickCount;
+    document.getElementById('speed').textContent = speed + ' t/s';
+    
+    document.getElementById('change').textContent = `${change >= 0 ? '+' : ''}${changePct.toFixed(6)}%`;
+    document.getElementById('change').className = `stat-value ${change >= 0 ? 'up' : 'down'}`;
+    
+    // Desenha grafico
+    drawChart();
+    
+    lastPrice = price;
+}
+
+// ========================================================================
+// DESENHO DO GRAFICO
+// ========================================================================
+function drawChart() {
+    if (priceHistory.length < 2) return;
+    
+    // Fundo
+    ctx.fillStyle = '#1a1a2e';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    
+    const padding = 60;
+    const width = canvas.width - padding * 2;
+    const height = canvas.height - padding * 2;
+    
+    // Calcula limites
+    const prices = priceHistory.map(p => p.price);
+    const minPrice = Math.min(...prices);
+    const maxPrice = Math.max(...prices);
+    const range = maxPrice - minPrice || 1;
+    
+    // Margem
+    const margin = range * 0.1;
+    const adjustedMin = minPrice - margin;
+    const adjustedMax = maxPrice + margin;
+    const adjustedRange = adjustedMax - adjustedMin;
+    
+    // Grid
+    ctx.strokeStyle = '#222';
+    ctx.lineWidth = 1;
+    for (let i = 0; i <= 8; i++) {
+        const y = padding + (height / 8) * i;
+        ctx.beginPath();
+        ctx.moveTo(padding, y);
+        ctx.lineTo(canvas.width - padding, y);
+        ctx.stroke();
+        
+        const price = adjustedMax - (adjustedRange / 8) * i;
+        ctx.fillStyle = '#555';
+        ctx.font = '11px monospace';
+        ctx.textAlign = 'right';
+        ctx.fillText(price.toFixed(10), padding - 5, y + 4);
+    }
+    
+    // Linha de preco
+    const gradient = ctx.createLinearGradient(0, padding, 0, padding + height);
+    gradient.addColorStop(0, 'rgba(0, 255, 136, 0.3)');
+    gradient.addColorStop(1, 'rgba(0, 255, 136, 0.0)');
+    
+    ctx.beginPath();
+    ctx.strokeStyle = '#00ff88';
+    ctx.lineWidth = 2;
+    
+    for (let i = 0; i < priceHistory.length; i++) {
+        const x = padding + (width / (priceHistory.length - 1)) * i;
+        const y = padding + height - ((prices[i] - adjustedMin) / adjustedRange) * height;
+        
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+    
+    // Area
+    const lastX = padding + width;
+    const lastY = padding + height - ((prices[prices.length - 1] - adjustedMin) / adjustedRange) * height;
+    
+    ctx.lineTo(lastX, padding + height);
+    ctx.lineTo(padding, padding + height);
+    ctx.closePath();
+    ctx.fillStyle = gradient;
+    ctx.fill();
+    
+    // Ponto atual
+    ctx.beginPath();
+    ctx.arc(lastX, lastY, 8, 0, Math.PI * 2);
+    ctx.fillStyle = '#00ff88';
+    ctx.fill();
+    
+    ctx.beginPath();
+    ctx.arc(lastX, lastY, 15, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(0, 255, 136, 0.3)';
+    ctx.fill();
+    
+    // Linha horizontal do preco atual
+    ctx.setLineDash([5, 5]);
+    ctx.strokeStyle = 'rgba(0, 255, 136, 0.5)';
+    ctx.beginPath();
+    ctx.moveTo(padding, lastY);
+    ctx.lineTo(lastX, lastY);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    
+    // Titulo
+    ctx.fillStyle = '#00ff88';
+    ctx.font = 'bold 18px Arial';
+    ctx.textAlign = 'left';
+    ctx.fillText(`Z-CRY/IDX | ${prices[prices.length - 1].toFixed(10)}`, padding, 30);
+    
+    // Timestamp
+    ctx.fillStyle = '#555';
+    ctx.font = '12px monospace';
+    ctx.textAlign = 'right';
+    ctx.fillText(new Date().toLocaleTimeString(), canvas.width - padding, 30);
+}
+
+function changePair() {
+    currentPair = document.getElementById('pair-select').value;
+    priceHistory = [];
+    tickCount = 0;
+    buyCount = 0;
+    sellCount = 0;
+    lastPrice = 0;
+    startTime = null;
+    subscribe(currentPair);
+}
+
+// ========================================================================
+// INICIALIZACAO
+// ========================================================================
+window.onload = function() {
+    // Verifica se tem token salvo
+    const savedToken = localStorage.getItem('vamod_token');
+    const savedDevice = localStorage.getItem('vamod_device');
+    
+    if (savedToken && savedDevice) {
+        document.getElementById('auth-token').value = savedToken;
+        document.getElementById('device-id').value = savedDevice;
+    }
+    
+    // Desenha tela inicial
+    ctx.fillStyle = '#1a1a2e';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = '#00ff88';
+    ctx.font = 'bold 28px Arial';
+    ctx.textAlign = 'center';
+    ctx.fillText('VAMOD - CryptoIDX', canvas.width / 2, canvas.height / 2 - 40);
+    ctx.font = '16px Arial';
+    ctx.fillStyle = '#888';
+    ctx.fillText('Cole seu token para conectar', canvas.width / 2, canvas.height / 2);
+    ctx.fillText(`Proxy: ${WS_URL}`, canvas.width / 2, canvas.height / 2 + 30);
+    
+    log('VAMOD Proxy inicializado', 'success');
+    log(`Proxy URL: ${WS_URL}`, 'info');
+};
+</script>
+</body>
+</html>

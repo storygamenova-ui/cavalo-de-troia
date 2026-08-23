@@ -1,0 +1,785 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+  <title>VAMOD - CryptoIDX Volume Analysis</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { 
+      background: #1a1a2e; 
+      color: #fff; 
+      font-family: Arial, sans-serif;
+      overflow: hidden;
+    }
+    #canvas { 
+      width: 100vw; 
+      height: 100vh; 
+      display: block;
+    }
+    #panel {
+      position: fixed;
+      top: 10px;
+      left: 10px;
+      background: rgba(0,0,0,0.9);
+      padding: 15px;
+      border-radius: 10px;
+      z-index: 100;
+      min-width: 280px;
+      border: 1px solid #333;
+    }
+    #panel h3 { color: #00ff88; margin-bottom: 10px; font-size: 16px; }
+    .stat { 
+      display: flex; 
+      justify-content: space-between; 
+      margin: 6px 0;
+      font-size: 13px;
+    }
+    .stat-label { color: #888; }
+    .stat-value { color: #fff; font-weight: bold; font-family: monospace; }
+    .stat-value.up { color: #00ff88; }
+    .stat-value.down { color: #ff4444; }
+    #status {
+      position: fixed;
+      top: 10px;
+      right: 10px;
+      background: rgba(0,0,0,0.9);
+      padding: 10px 15px;
+      border-radius: 10px;
+      font-size: 12px;
+    }
+    #status.connected { border: 2px solid #00ff88; color: #00ff88; }
+    #status.disconnected { border: 2px solid #ff4444; color: #ff4444; }
+    #controls {
+      position: fixed;
+      bottom: 10px;
+      left: 10px;
+      background: rgba(0,0,0,0.9);
+      padding: 15px;
+      border-radius: 10px;
+      border: 1px solid #333;
+      display: flex;
+      gap: 10px;
+      align-items: center;
+    }
+    select, input, button {
+      background: #2a2a4a;
+      color: #fff;
+      border: 1px solid #444;
+      padding: 8px 12px;
+      border-radius: 5px;
+      font-size: 14px;
+    }
+    button { 
+      background: #00ff88; 
+      color: #000; 
+      cursor: pointer;
+      font-weight: bold;
+    }
+    button:hover { background: #00cc6a; }
+    button.active { background: #00aa55; }
+    #auth-panel {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      background: rgba(0,0,0,0.95);
+      padding: 30px;
+      border-radius: 15px;
+      border: 2px solid #00ff88;
+      z-index: 200;
+      width: 400px;
+    }
+    #auth-panel h2 { color: #00ff88; margin-bottom: 20px; text-align: center; }
+    #auth-panel input { width: 100%; margin: 8px 0; padding: 10px; }
+    #auth-panel button { width: 100%; margin-top: 15px; padding: 12px; }
+    #auth-panel .help { font-size: 12px; color: #888; margin-top: 15px; }
+    .hidden { display: none !important; }
+    #volume-legend {
+      position: fixed;
+      top: 10px;
+      right: 200px;
+      background: rgba(0,0,0,0.9);
+      padding: 10px 15px;
+      border-radius: 10px;
+      font-size: 12px;
+      border: 1px solid #333;
+    }
+    .legend-item { display: flex; align-items: center; gap: 8px; margin: 4px 0; }
+    .legend-color { width: 12px; height: 12px; border-radius: 2px; }
+  </style>
+</head>
+<body>
+  <!-- Painel de Autenticacao -->
+  <div id="auth-panel">
+    <h2>VAMOD - Volume Analysis</h2>
+    <p style="color: #888; margin-bottom: 20px; text-align: center;">
+      Cole seus tokens do Binomo
+    </p>
+    <input type="text" id="auth-token" placeholder="Authorization-Token">
+    <input type="text" id="device-id" placeholder="Device-Id">
+    <button onclick="connectToBinomo()">CONECTAR</button>
+    <div class="help">
+      <p><strong>Como obter:</strong></p>
+      <ol>
+        <li>Abra binomo.com no Chrome</li>
+        <li>Faca login</li>
+        <li>Pressione F12</li>
+        <li>Va em <b>Application > Cookies > binomo.com</b></li>
+        <li>Copie <b>authtoken</b> e <b>device_id</b></li>
+      </ol>
+    </div>
+  </div>
+
+  <!-- Canvas -->
+  <canvas id="canvas"></canvas>
+  
+  <!-- Painel de Estatisticas -->
+  <div id="panel" class="hidden">
+    <h3>Z-CRYPTO IDX (85%)</h3>
+    <div class="stat">
+      <span class="stat-label">Preco:</span>
+      <span class="stat-value" id="price">--</span>
+    </div>
+    <div class="stat">
+      <span class="stat-label">Bid/Ask:</span>
+      <span class="stat-value" id="bidask">--</span>
+    </div>
+    <div class="stat">
+      <span class="stat-label">Spread:</span>
+      <span class="stat-value" id="spread">--</span>
+    </div>
+    <div class="stat">
+      <span class="stat-label">Delta:</span>
+      <span class="stat-value" id="delta">--</span>
+    </div>
+    <div class="stat">
+      <span class="stat-label">POC:</span>
+      <span class="stat-value" id="poc">--</span>
+    </div>
+    <div class="stat">
+      <span class="stat-label">Vol Total:</span>
+      <span class="stat-value" id="voltotal">0</span>
+    </div>
+    <div class="stat">
+      <span class="stat-label">Vol Comp:</span>
+      <span class="stat-value up" id="volbuy">0</span>
+    </div>
+    <div class="stat">
+      <span class="stat-label">Vol Vend:</span>
+      <span class="stat-value down" id="volsell">0</span>
+    </div>
+  </div>
+
+  <!-- Status -->
+  <div id="status" class="disconnected">DESCONECTADO</div>
+
+  <!-- Volume Legend -->
+  <div id="volume-legend" class="hidden">
+    <div class="legend-item">
+      <div class="legend-color" style="background: #00ff88;"></div>
+      <span>Volume Compra</span>
+    </div>
+    <div class="legend-item">
+      <div class="legend-color" style="background: #ff4444;"></div>
+      <span>Volume Venda</span>
+    </div>
+    <div class="legend-item">
+      <div class="legend-color" style="background: #ffaa00;"></div>
+      <span>POC (Maior Vol)</span>
+    </div>
+    <div class="legend-item">
+      <div class="legend-color" style="background: rgba(0,255,136,0.3);"></div>
+      <span>Volume Horizontal</span>
+    </div>
+  </div>
+
+  <!-- Controles -->
+  <div id="controls" class="hidden">
+    <select id="pair-select">
+      <option value="Z-CRY/IDX">Crypto IDX</option>
+      <option value="BTCUSD">Bitcoin</option>
+      <option value="ETHUSD">Ethereum</option>
+      <option value="EURUSD">EUR/USD</option>
+      <option value="GBPUSD">GBP/USD</option>
+    </select>
+    <button onclick="changePair()">Trocar</button>
+    <button id="btnVolV" class="active" onclick="toggleVolV()">Vol Vertical</button>
+    <button id="btnVolH" class="active" onclick="toggleVolH()">Vol Horizontal</button>
+    <button id="btnPOC" class="active" onclick="togglePOC()">POC</button>
+    <button id="btnReset" onclick="resetData()">Reset</button>
+    <button id="btnSave" onclick="saveData()">Salvar JSON</button>
+    <button id="btnAutoSave" class="active" onclick="toggleAutoSave()">Cloud ON</button>
+  </div>
+
+<script>
+// ========================================================================
+// CONFIGURACOES
+// ========================================================================
+const WS_PORT = parseInt(window.location.port) + 1;
+const WS_URL = `ws://localhost:${WS_PORT}/ws`;
+
+// Supabase
+const SUPABASE_URL = 'https://pijcvbknzptiipehpiuw.supabase.co';
+const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBpamN2YmtuenB0aWlwZWhwaXV3Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODc0NDYxNDcsImV4cCI6MjEwMzAyMjE0N30.s3dEcQra7lgPH15GbWI5HNNhOo4XZbOKvbrQfwjoPzc';
+let autoSaveEnabled = true;
+let lastCloudSave = 0;
+const CLOUD_SAVE_INTERVAL = 30000; // 30 segundos
+
+let ws = null;
+let connected = false;
+let currentPair = 'Z-CRY/IDX';
+
+// Dados
+let priceHistory = [];
+let lastPrice = 0;
+let buyCount = 0;
+let sellCount = 0;
+let tickCount = 0;
+let startTime = null;
+
+// Volume Vertical (ticks por periodo de tempo)
+let volumeBars = [];
+const BAR_INTERVAL = 5000; // 5 segundos por barra
+let currentBar = null;
+
+// Volume Horizontal (ticks por nivel de preco)
+let horizontalVolume = {};
+const PRICE_LEVELS = 30; // 30 niveis de preco
+
+// Configuracoes de exibicao
+let showVolV = true;
+let showVolH = true;
+let showPOC = true;
+
+// Canvas
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+
+function resize() {
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+    draw();
+}
+window.addEventListener('resize', resize);
+resize();
+
+// ========================================================================
+// CONEXAO
+// ========================================================================
+function connectToBinomo() {
+    const token = document.getElementById('auth-token').value;
+    const deviceId = document.getElementById('device-id').value;
+    if (!token || !deviceId) { alert('Preencha os campos!'); return; }
+    localStorage.setItem('vamod_token', token);
+    localStorage.setItem('vamod_device', deviceId);
+    document.getElementById('auth-panel').classList.add('hidden');
+    document.getElementById('panel').classList.remove('hidden');
+    document.getElementById('controls').classList.remove('hidden');
+    document.getElementById('volume-legend').classList.remove('hidden');
+    doConnect(token, deviceId);
+}
+
+function doConnect(token, deviceId) {
+    if (ws) ws.close();
+    ws = new WebSocket(WS_URL);
+    ws.onopen = function() {
+        connected = true;
+        document.getElementById('status').className = 'connected';
+        document.getElementById('status').textContent = 'CONECTADO';
+        ws.send(JSON.stringify({ type: 'auth', token, deviceId }));
+        setTimeout(() => subscribe(currentPair), 500);
+    };
+    ws.onmessage = function(event) {
+        try {
+            const data = JSON.parse(event.data);
+            if (data.type === 'auth_ok') return;
+            if (data.data && data.data[0] && data.data[0].assets) {
+                updateData(data.data[0].assets[0]);
+            }
+        } catch(e) {}
+    };
+    ws.onclose = function() {
+        connected = false;
+        document.getElementById('status').className = 'disconnected';
+        document.getElementById('status').textContent = 'DESCONECTADO';
+        setTimeout(() => doConnect(token, deviceId), 3000);
+    };
+}
+
+function subscribe(pair) {
+    if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send('subscribe:' + pair);
+    }
+}
+
+function changePair() {
+    currentPair = document.getElementById('pair-select').value;
+    resetData();
+    subscribe(currentPair);
+}
+
+function saveData() {
+    const data = {
+        metadata: {
+            pair: currentPair,
+            saved_at: new Date().toISOString(),
+            total_ticks: tickCount,
+            buy_count: buyCount,
+            sell_count: sellCount,
+            delta_pct: tickCount > 1 ? ((buyCount - sellCount) / (tickCount - 1) * 100).toFixed(2) : 0,
+            duration_seconds: startTime ? ((Date.now() - startTime) / 1000).toFixed(1) : 0
+        },
+        price_history: priceHistory.slice(-500),
+        volume_bars: volumeBars,
+        horizontal_volume: horizontalVolume,
+        poc: getPoc()
+    };
+    
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `vamod_${currentPair.replace('/', '_')}_${new Date().toISOString().slice(0,19).replace(/:/g,'-')}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    
+    alert('Dados salvos! ' + tickCount + ' ticks exportados.');
+}
+
+function getPoc() {
+    let pocPrice = 0;
+    let maxVol = 0;
+    for (const key in horizontalVolume) {
+        if (horizontalVolume[key].total > maxVol) {
+            maxVol = horizontalVolume[key].total;
+            pocPrice = horizontalVolume[key].price;
+        }
+    }
+    return { price: pocPrice, volume: maxVol };
+}
+
+function resetData() {
+    priceHistory = [];
+    volumeBars = [];
+    horizontalVolume = {};
+    currentBar = null;
+    buyCount = 0;
+    sellCount = 0;
+    tickCount = 0;
+    lastPrice = 0;
+    startTime = null;
+}
+
+function toggleVolV() { showVolV = !showVolV; document.getElementById('btnVolV').classList.toggle('active'); draw(); }
+function toggleVolH() { showVolH = !showVolH; document.getElementById('btnVolH').classList.toggle('active'); draw(); }
+function togglePOC() { showPOC = !showPOC; document.getElementById('btnPOC').classList.toggle('active'); draw(); }
+function toggleAutoSave() { 
+    autoSaveEnabled = !autoSaveEnabled; 
+    document.getElementById('btnAutoSave').classList.toggle('active');
+    document.getElementById('btnAutoSave').textContent = autoSaveEnabled ? 'Cloud ON' : 'Cloud OFF';
+}
+
+// ========================================================================
+// SALVAMENTO AUTOMATICO NO SUPABASE
+// ========================================================================
+async function saveToSupabase() {
+    if (!autoSaveEnabled || tickCount < 10) return;
+    
+    const now = Date.now();
+    if (now - lastCloudSave < CLOUD_SAVE_INTERVAL) return;
+    lastCloudSave = now;
+    
+    const poc = getPoc();
+    const total = buyCount + sellCount;
+    const deltaPct = total > 0 ? ((buyCount - sellCount) / total * 100).toFixed(2) : 0;
+    
+    const data = {
+        pair: currentPair,
+        price: priceHistory[priceHistory.length - 1]?.price || 0,
+        bid: priceHistory[priceHistory.length - 1]?.bid || 0,
+        ask: priceHistory[priceHistory.length - 1]?.ask || 0,
+        spread: priceHistory[priceHistory.length - 1] ? (priceHistory[priceHistory.length - 1].ask - priceHistory[priceHistory.length - 1].bid) : 0,
+        direction: priceHistory[priceHistory.length - 1]?.direction || 'neutral',
+        poc_price: poc.price,
+        poc_volume: poc.volume,
+        delta_pct: parseFloat(deltaPct),
+        total_ticks: tickCount,
+        buy_count: buyCount,
+        sell_count: sellCount
+    };
+    
+    try {
+        const resp = await fetch(`${SUPABASE_URL}/rest/v1/crypto_ticks`, {
+            method: 'POST',
+            headers: {
+                'apikey': SUPABASE_KEY,
+                'Authorization': `Bearer ${SUPABASE_KEY}`,
+                'Content-Type': 'application/json',
+                'Prefer': 'return=minimal'
+            },
+            body: JSON.stringify(data)
+        });
+        
+        if (resp.ok) {
+            console.log('[Cloud] Dado salvo no Supabase!');
+        }
+    } catch (e) {
+        console.log('[Cloud] Erro ao salvar:', e);
+    }
+}
+
+// ========================================================================
+// ATUALIZACAO DE DADOS
+// ========================================================================
+function updateData(asset) {
+    const price = asset.rate;
+    const bid = asset.bid;
+    const ask = asset.ask;
+    const now = Date.now();
+    
+    if (!startTime) startTime = now;
+    tickCount++;
+    
+    // Determina direcao (compra/venda)
+    let direction = 'neutral';
+    if (lastPrice > 0) {
+        if (price > lastPrice) { buyCount++; direction = 'buy'; }
+        else if (price < lastPrice) { sellCount++; direction = 'sell'; }
+    }
+    
+    // Salva no historico
+    priceHistory.push({ price, bid, ask, time: now, direction });
+    if (priceHistory.length > 2000) priceHistory.shift();
+    
+    // ===== VOLUME VERTICAL =====
+    // Cria nova barra ou adiciona na atual
+    if (!currentBar || (now - currentBar.startTime) >= BAR_INTERVAL) {
+        if (currentBar) volumeBars.push(currentBar);
+        currentBar = {
+            startTime: now,
+            open: price,
+            high: price,
+            low: price,
+            close: price,
+            buyVol: 0,
+            sellVol: 0,
+            totalVol: 0,
+            ticks: []
+        };
+    }
+    
+    currentBar.high = Math.max(currentBar.high, price);
+    currentBar.low = Math.min(currentBar.low, price);
+    currentBar.close = price;
+    currentBar.totalVol++;
+    if (direction === 'buy') currentBar.buyVol++;
+    else if (direction === 'sell') currentBar.sellVol++;
+    currentBar.ticks.push(price);
+    
+    // Limita barras
+    if (volumeBars.length > 100) volumeBars.shift();
+    
+    // ===== VOLUME HORIZONTAL =====
+    // Conta ticks por nivel de preco
+    const levels = getHorizontalLevels();
+    if (levels.length > 0) {
+        const levelSize = (levels[levels.length - 1] - levels[0]) / PRICE_LEVELS;
+        if (levelSize > 0) {
+            const levelIdx = Math.floor((price - levels[0]) / levelSize);
+            const clampedIdx = Math.max(0, Math.min(levelIdx, PRICE_LEVELS - 1));
+            const levelPrice = levels[0] + (clampedIdx * levelSize);
+            const key = levelPrice.toFixed(10);
+            
+            if (!horizontalVolume[key]) {
+                horizontalVolume[key] = { price: levelPrice, buy: 0, sell: 0, total: 0 };
+            }
+            horizontalVolume[key].total++;
+            if (direction === 'buy') horizontalVolume[key].buy++;
+            else if (direction === 'sell') horizontalVolume[key].sell++;
+        }
+    }
+    
+    // Atualiza UI
+    updateStats(price, bid, ask);
+    lastPrice = price;
+    
+    // Salva na nuvem automaticamente
+    saveToSupabase();
+    
+    draw();
+}
+
+function getHorizontalLevels() {
+    if (priceHistory.length < 2) return [];
+    const prices = priceHistory.map(p => p.price);
+    return [Math.min(...prices), Math.max(...prices)];
+}
+
+function updateStats(price, bid, ask) {
+    const spread = ask - bid;
+    const delta = buyCount - sellCount;
+    const deltaPct = tickCount > 1 ? (delta / (tickCount - 1) * 100) : 0;
+    
+    // POC - nivel com maior volume
+    let pocPrice = '--';
+    let maxVol = 0;
+    for (const key in horizontalVolume) {
+        if (horizontalVolume[key].total > maxVol) {
+            maxVol = horizontalVolume[key].total;
+            pocPrice = horizontalVolume[key].price.toFixed(10);
+        }
+    }
+    
+    document.getElementById('price').textContent = price.toFixed(10);
+    document.getElementById('bidask').textContent = `${bid.toFixed(8)} / ${ask.toFixed(8)}`;
+    document.getElementById('spread').textContent = spread.toFixed(10);
+    
+    document.getElementById('delta').textContent = `${deltaPct.toFixed(1)}%`;
+    document.getElementById('delta').className = `stat-value ${deltaPct > 0 ? 'up' : 'down'}`;
+    
+    document.getElementById('poc').textContent = pocPrice;
+    document.getElementById('voltotal').textContent = tickCount;
+    document.getElementById('volbuy').textContent = buyCount;
+    document.getElementById('volsell').textContent = sellCount;
+}
+
+// ========================================================================
+// DESENHO
+// ========================================================================
+function draw() {
+    const W = canvas.width;
+    const H = canvas.height;
+    
+    // Fundo
+    ctx.fillStyle = '#1a1a2e';
+    ctx.fillRect(0, 0, W, H);
+    
+    if (priceHistory.length < 2) {
+        ctx.fillStyle = '#555';
+        ctx.font = '16px Arial';
+        ctx.textAlign = 'center';
+        ctx.fillText('Aguardando dados...', W/2, H/2);
+        return;
+    }
+    
+    // Layout: 70% grafico de preco, 15% vol vertical, 15% vol horizontal
+    const chartRight = showVolH ? W * 0.7 : W - 20;
+    const chartLeft = 80;
+    const chartTop = 50;
+    const chartBottom = showVolV ? H * 0.75 : H - 40;
+    const chartWidth = chartRight - chartLeft;
+    const chartHeight = chartBottom - chartTop;
+    
+    // Limites de preco
+    const prices = priceHistory.map(p => p.price);
+    const minPrice = Math.min(...prices);
+    const maxPrice = Math.max(...prices);
+    const priceRange = maxPrice - minPrice || 1;
+    const margin = priceRange * 0.1;
+    const adjMin = minPrice - margin;
+    const adjMax = maxPrice + margin;
+    const adjRange = adjMax - adjMin;
+    
+    // ===== GRID =====
+    ctx.strokeStyle = '#222';
+    ctx.lineWidth = 1;
+    for (let i = 0; i <= 8; i++) {
+        const y = chartTop + (chartHeight / 8) * i;
+        ctx.beginPath();
+        ctx.moveTo(chartLeft, y);
+        ctx.lineTo(chartRight, y);
+        ctx.stroke();
+        
+        const p = adjMax - (adjRange / 8) * i;
+        ctx.fillStyle = '#555';
+        ctx.font = '10px monospace';
+        ctx.textAlign = 'right';
+        ctx.fillText(p.toFixed(8), chartLeft - 5, y + 4);
+    }
+    
+    // ===== GRAFICO DE PRECO =====
+    const grad = ctx.createLinearGradient(0, chartTop, 0, chartBottom);
+    grad.addColorStop(0, 'rgba(0, 255, 136, 0.25)');
+    grad.addColorStop(1, 'rgba(0, 255, 136, 0.0)');
+    
+    ctx.beginPath();
+    ctx.strokeStyle = '#00ff88';
+    ctx.lineWidth = 2;
+    
+    for (let i = 0; i < priceHistory.length; i++) {
+        const x = chartLeft + (chartWidth / (priceHistory.length - 1)) * i;
+        const y = chartTop + chartHeight - ((prices[i] - adjMin) / adjRange) * chartHeight;
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+    
+    // Area
+    ctx.lineTo(chartLeft + chartWidth, chartBottom);
+    ctx.lineTo(chartLeft, chartBottom);
+    ctx.closePath();
+    ctx.fillStyle = grad;
+    ctx.fill();
+    
+    // Ponto atual
+    const lastX = chartLeft + chartWidth;
+    const lastY = chartTop + chartHeight - ((prices[prices.length - 1] - adjMin) / adjRange) * chartHeight;
+    ctx.beginPath();
+    ctx.arc(lastX, lastY, 6, 0, Math.PI * 2);
+    ctx.fillStyle = '#00ff88';
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(lastX, lastY, 12, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(0, 255, 136, 0.3)';
+    ctx.fill();
+    
+    // ===== VOLUME HORIZONTAL (Market Profile) =====
+    if (showVolH) {
+        const volLeft = chartRight + 10;
+        const volWidth = W - volLeft - 10;
+        const levels = Object.values(horizontalVolume).sort((a, b) => a.price - b.price);
+        
+        if (levels.length > 0) {
+            const maxHVol = Math.max(...levels.map(l => l.total));
+            
+            for (const level of levels) {
+                const y = chartTop + chartHeight - ((level.price - adjMin) / adjRange) * chartHeight;
+                const barW = (level.total / maxHVol) * volWidth * 0.8;
+                const barH = Math.max(2, chartHeight / levels.length * 0.8);
+                
+                // Barra de compra (verde)
+                const buyW = (level.buy / level.total) * barW;
+                ctx.fillStyle = 'rgba(0, 255, 136, 0.5)';
+                ctx.fillRect(volLeft, y - barH/2, buyW, barH);
+                
+                // Barra de venda (vermelha)
+                const sellW = (level.sell / level.total) * barW;
+                ctx.fillStyle = 'rgba(255, 68, 68, 0.5)';
+                ctx.fillRect(volLeft + buyW, y - barH/2, sellW, barH);
+                
+                // Barra de total (fundo)
+                ctx.strokeStyle = '#444';
+                ctx.lineWidth = 1;
+                ctx.strokeRect(volLeft, y - barH/2, barW, barH);
+            }
+            
+            // POC (nivel com maior volume)
+            if (showPOC && levels.length > 0) {
+                const pocLevel = levels.reduce((a, b) => a.total > b.total ? a : b);
+                const pocY = chartTop + chartHeight - ((pocLevel.price - adjMin) / adjRange) * chartHeight;
+                
+                ctx.strokeStyle = '#ffaa00';
+                ctx.lineWidth = 2;
+                ctx.setLineDash([5, 3]);
+                ctx.beginPath();
+                ctx.moveTo(chartLeft, pocY);
+                ctx.lineTo(chartRight, pocY);
+                ctx.stroke();
+                ctx.setLineDash([]);
+                
+                // Label POC
+                ctx.fillStyle = '#ffaa00';
+                ctx.font = 'bold 12px monospace';
+                ctx.textAlign = 'left';
+                ctx.fillText(`POC: ${pocLevel.price.toFixed(8)}`, chartLeft + 5, pocY - 8);
+            }
+        }
+    }
+    
+    // ===== VOLUME VERTICAL (Volume por Barra) =====
+    if (showVolV && volumeBars.length > 0) {
+        const volTop = chartBottom + 10;
+        const volHeight = H - volTop - 30;
+        const maxVol = Math.max(...volumeBars.map(b => b.totalVol));
+        const barWidth = Math.min(30, chartWidth / volumeBars.length * 0.8);
+        const gap = (chartWidth / volumeBars.length - barWidth) / 2;
+        
+        for (let i = 0; i < volumeBars.length; i++) {
+            const bar = volumeBars[i];
+            const x = chartLeft + (chartWidth / volumeBars.length) * i + gap;
+            const barH = (bar.totalVol / maxVol) * volHeight;
+            const y = volTop + volHeight - barH;
+            
+            // Cor da barra (verde se fechou acima, vermelho se abaixo)
+            const isUp = bar.close >= bar.open;
+            
+            // Volume de compra (verde)
+            if (bar.buyVol > 0) {
+                const buyH = (bar.buyVol / bar.totalVol) * barH;
+                ctx.fillStyle = 'rgba(0, 255, 136, 0.7)';
+                ctx.fillRect(x, y + barH - buyH, barWidth, buyH);
+            }
+            
+            // Volume de venda (vermelho)
+            if (bar.sellVol > 0) {
+                const sellH = (bar.sellVol / bar.totalVol) * barH;
+                ctx.fillStyle = 'rgba(255, 68, 68, 0.7)';
+                ctx.fillRect(x, y, barWidth, sellH);
+            }
+            
+            // Borda
+            ctx.strokeStyle = isUp ? '#00ff88' : '#ff4444';
+            ctx.lineWidth = 1;
+            ctx.strokeRect(x, y, barWidth, barH);
+            
+            // Label de volume
+            if (barWidth > 15) {
+                ctx.fillStyle = '#fff';
+                ctx.font = '9px monospace';
+                ctx.textAlign = 'center';
+                ctx.fillText(bar.totalVol, x + barWidth/2, y - 3);
+            }
+        }
+        
+        // Linha de separacao
+        ctx.strokeStyle = '#333';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(chartLeft, chartBottom + 5);
+        ctx.lineTo(chartRight, chartBottom + 5);
+        ctx.stroke();
+        
+        // Label
+        ctx.fillStyle = '#555';
+        ctx.font = '10px Arial';
+        ctx.textAlign = 'left';
+        ctx.fillText('VOLUME VERTICAL', chartLeft, volTop - 3);
+    }
+    
+    // ===== TITULO =====
+    ctx.fillStyle = '#00ff88';
+    ctx.font = 'bold 16px Arial';
+    ctx.textAlign = 'left';
+    ctx.fillText(`Z-CRY/IDX | ${prices[prices.length - 1].toFixed(10)}`, chartLeft, 30);
+    
+    // Timestamp
+    ctx.fillStyle = '#555';
+    ctx.font = '11px monospace';
+    ctx.textAlign = 'right';
+    ctx.fillText(new Date().toLocaleTimeString(), chartRight, 30);
+}
+
+// ========================================================================
+// INICIALIZACAO
+// ========================================================================
+window.onload = function() {
+    const savedToken = localStorage.getItem('vamod_token');
+    const savedDevice = localStorage.getItem('vamod_device');
+    if (savedToken && savedDevice) {
+        document.getElementById('auth-token').value = savedToken;
+        document.getElementById('device-id').value = savedDevice;
+    }
+    
+    ctx.fillStyle = '#1a1a2e';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = '#00ff88';
+    ctx.font = 'bold 28px Arial';
+    ctx.textAlign = 'center';
+    ctx.fillText('VAMOD - Volume Analysis', canvas.width/2, canvas.height/2 - 40);
+    ctx.font = '16px Arial';
+    ctx.fillStyle = '#888';
+    ctx.fillText('Volume Vertical + Horizontal + POC', canvas.width/2, canvas.height/2);
+};
+</script>
+</body>
+</html>
