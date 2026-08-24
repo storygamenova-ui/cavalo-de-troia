@@ -23,6 +23,10 @@ O proxy local esta ativo e o estudo do CryptoIDX esta na fase de coleta e valida
 - [x] Corrigir contadores UP/DOWN da Fita de Ticks.
 - [x] Criar auditoria tecnica e copia na raiz.
 - [x] Criar release `v0.2.0` com a primeira configuracao `.env`.
+- [x] Otimizar layout UI do menu e do seletor superior.
+- [x] Corrigir lógica cronológica do Cumulative Delta.
+- [x] Implementar Analíticos Avançados no Canvas (Divergência, Decay, Bid/Ask VWAP, Naked POCs).
+- [x] Documentar analíticos no `manual_institucional_order_flow.md`.
 
 ## Proxima sessao
 

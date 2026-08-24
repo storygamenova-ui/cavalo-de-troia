@@ -1,6 +1,7 @@
-<html>
+<!DOCTYPE html>
+<html lang="pt-BR">
 <head>
-  <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+  <meta charset="utf-8">
   <meta http-equiv="X-UA-Compatible" content="IE=edge" >
   <title>Análise do volume de mercado - volume horizontal e vertical</title>
   <meta name="viewport" content="width=device-width" >
@@ -19,79 +20,79 @@
 <canvas id="valx" ></canvas>
 <div class="divinp" >
   <div class="select selectdiv" >
-    <div id="pair" val="EURO" class="sel" ><img class="imgsel" src="img/Binomo.png" width="18px" height="18px" />EUR/USD</div>
+    <div id="pair" data-val="EURO" class="sel" ><img class="imgsel" src="img/Binomo.png" width="18px" height="18px" />EUR/USD</div>
     <div class="divscrol" >
-      <div title="AUD/CAD - Binomo" val="AUD/CAD" id="AUD_CAD" data="Binomo" class="sel sels" ><img class="imgsel" src="img/Binomo.png" width="18px" height="18px" />AUD/CAD</div>
-      <div title="AUD/JPY - Binomo" val="AUD/JPY" id="AUD_JPY" data="Binomo" class="sel sels" ><img class="imgsel" src="img/Binomo.png" width="18px" height="18px" />AUD/JPY</div>
-      <div title="AUD/USD - Binomo" val="AUD/USD" id="AUD_USD" data="Binomo" class="sel sels" ><img class="imgsel" src="img/Binomo.png" width="18px" height="18px" />AUD/USD</div>
-      <div title="CAD/CHF - Binomo" val="CAD/CHF" id="CAD_CHF" data="Binomo" class="sel sels" ><img class="imgsel" src="img/Binomo.png" width="18px" height="18px" />CAD/CHF</div>
-      <div title="EUR/CAD - Binomo" val="EUR/CAD" id="EUR_CAD" data="Binomo" class="sel sels" ><img class="imgsel" src="img/Binomo.png" width="18px" height="18px" />EUR/CAD</div>
-      <div title="EUR/GBP - Binomo" val="EUR/GBP" id="EUR_GBP" data="Binomo" class="sel sels" ><img class="imgsel" src="img/Binomo.png" width="18px" height="18px" />EUR/GBP</div>
-      <div title="EUR/JPY - Binomo" val="EUR/JPY" id="EUR_JPY" data="Binomo" class="sel sels" ><img class="imgsel" src="img/Binomo.png" width="18px" height="18px" />EUR/JPY</div>
-      <div title="EUR/USD - Binomo" val="EURO" id="EURO" data="Binomo" class="sel sels" ><img class="imgsel" src="img/Binomo.png" width="18px" height="18px" />EUR/USD</div>
-      <div title="GBP/AUD - Binomo" val="GBP/AUD" id="GBP_AUD" data="Binomo" class="sel sels" ><img class="imgsel" src="img/Binomo.png" width="18px" height="18px" />GBP/AUD</div>
-      <div title="GBP/JPY - Binomo" val="GBP/JPY" id="GBP_JPY" data="Binomo" class="sel sels" ><img class="imgsel" src="img/Binomo.png" width="18px" height="18px" />GBP/JPY</div>
-      <div title="GBP/USD - Binomo" val="GBP/USD" id="GBP_USD" data="Binomo" class="sel sels" ><img class="imgsel" src="img/Binomo.png" width="18px" height="18px" />GBP/USD</div>
-      <div title="NZD/USD - Binomo" val="NZD/USD" id="NZD_USD" data="Binomo" class="sel sels" ><img class="imgsel" src="img/Binomo.png" width="18px" height="18px" />NZD/USD</div>
-      <div title="USD/CAD - Binomo" val="USD/CAD" id="USD_CAD" data="Binomo" class="sel sels" ><img class="imgsel" src="img/Binomo.png" width="18px" height="18px" />USD/CAD</div>
-      <div title="USD/CHF - Binomo" val="USD/CHF" id="USD_CHF" data="Binomo" class="sel sels" ><img class="imgsel" src="img/Binomo.png" width="18px" height="18px" />USD/CHF</div>
-      <div title="USD/JPY - Binomo" val="USD/JPY" id="USD_JPY" data="Binomo" class="sel sels" ><img class="imgsel" src="img/Binomo.png" width="18px" height="18px" />USD/JPY</div>
-      <div title="ALTIDX - Binomo" val="ALTHUOB/BTC-CXDX" id="ALTHUOB_BTC-CXDX" data="Binomo" class="sel sels" ><img class="imgsel" src="img/Binomo.png" width="18px" height="18px" />ALTIDX</div>
-      <div title="CRYPTO IDX - Binomo" val="Z-CRY/IDX" id="Z-CRY_IDX" data="Binomo" class="sel sels" ><img class="imgsel" src="img/Binomo.png" width="18px" height="18px" />Z-CRYPTO IDX</div>
-      <div title="Bitcoin - Binomo" val="BTC/USD" id="BTC_USD" data="Binomo" class="sel sels" ><img class="imgsel" src="img/Binomo.png" width="18px" height="18px" />Bitcoin</div>
-      <div title="Litecoin - Binomo" val="LTC/USD" id="LTC_USD" data="Binomo" class="sel sels" ><img class="imgsel" src="img/Binomo.png" width="18px" height="18px" />Litecoin</div>
-      <div title="BTC/LTC - Binomo" val="BTC/LTC" id="BTC_LTC" data="Binomo" class="sel sels" ><img class="imgsel" src="img/Binomo.png" width="18px" height="18px" />BTC/LTC</div>
-      <div title="BCH/USD - Binomo" val="BCH/USD" id="BCH_USD" data="Binomo" class="sel sels" ><img class="imgsel" src="img/Binomo.png" width="18px" height="18px" />BCH/USD</div>
-      <div title="EOS/USD - Binomo" val="EOS/USD" id="EOS_USD" data="Binomo" class="sel sels" ><img class="imgsel" src="img/Binomo.png" width="18px" height="18px" />EOS/USD</div>
-      <div title="AUD/CAD-OTC - Binomo" val="Z-AUD/CAD" id="Z-AUD_CAD" data="Binomo" class="sel sels"><img class="imgsel" src="img/Binomo.png" width="18px" height="18px" />Z-AUD/CAD (OTC)</div>
-      <div title="EUR/USD-OTC - Binomo" val="Z-EUR/USD" id="Z-EUR_USD" data="Binomo" class="sel sels"><img class="imgsel" src="img/Binomo.png" width="18px" height="18px" />Z-EUR/USD (OTC)</div>
-      <div title="EUR/CAD-OTC - Binomo" val="Z-EUR/CAD" id="Z-EUR_CAD" data="Binomo" class="sel sels"><img class="imgsel" src="img/Binomo.png" width="18px" height="18px" />Z-EUR/CAD (OTC)</div>
-      <div title="USD/JPY-OTC - Binomo" val="Z-USD/JPY" id="Z-USD_JPY" data="Binomo" class="sel sels"><img class="imgsel" src="img/Binomo.png" width="18px" height="18px" />Z-USD/JPY (OTC)</div>
-      <div title="GBP/USD-OTC - Binomo" val="Z-GBP/USD" id="Z-GBP_USD" data="Binomo" class="sel sels"><img class="imgsel" src="img/Binomo.png" width="18px" height="18px" />Z-GBP/USD (OTC)</div>
-      <div title="GBP/JPY-OTC - Binomo" val="Z-GBP/JPY" id="Z-GBP_JPY" data="Binomo" class="sel sels"><img class="imgsel" src="img/Binomo.png" width="18px" height="18px" />Z-GBP/JPY (OTC)</div>
-      <div title="AUD/USD - Binary" val="frxAUDUSD" id="frxAUDUSD" data="Binary" class="sel sels"><img class="imgsel" src="img/Binary.png" width="18px" height="18px" />AUD/USD</div>
-      <div title="EUR/AUD - Binary" val="frxEURAUD" id="frxEURAUD" data="Binary" class="sel sels"><img class="imgsel" src="img/Binary.png" width="18px" height="18px" />EUR/AUD</div>
-      <div title="EUR/CAD - Binary" val="frxEURCAD" id="frxEURCAD" data="Binary" class="sel sels"><img class="imgsel" src="img/Binary.png" width="18px" height="18px" />EUR/CAD</div>
-      <div title="EUR/CHF - Binary" val="frxEURCHF" id="frxEURCHF" data="Binary" class="sel sels"><img class="imgsel" src="img/Binary.png" width="18px" height="18px" />EUR/CHF</div>
-      <div title="AUD/JPY - Binary" val="frxAUDJPY" id="frxAUDJPY" data="Binary" class="sel sels"><img class="imgsel" src="img/Binary.png" width="18px" height="18px" />AUD/JPY</div>
-      <div title="EUR/GBP - Binary" val="frxEURGBP" id="frxEURGBP" data="Binary" class="sel sels"><img class="imgsel" src="img/Binary.png" width="18px" height="18px" />EUR/GBP</div>
-      <div title="EUR/JPY - Binary" val="frxEURJPY" id="frxEURJPY" data="Binary" class="sel sels"><img class="imgsel" src="img/Binary.png" width="18px" height="18px" />EUR/JPY</div>
-      <div title="EUR/USD - Binary" val="frxEURUSD" id="frxEURUSD" data="Binary" class="sel sels"><img class="imgsel" src="img/Binary.png" width="18px" height="18px" />EUR/USD</div>
-      <div title="GBP/AUD - Binary" val="frxGBPAUD" id="frxGBPAUD" data="Binary" class="sel sels"><img class="imgsel" src="img/Binary.png" width="18px" height="18px" />GBP/AUD</div>
-      <div title="GBP/JPY - Binary" val="frxGBPJPY" id="frxGBPJPY" data="Binary" class="sel sels"><img class="imgsel" src="img/Binary.png" width="18px" height="18px" />GBP/JPY</div>
-      <div title="GBP/USD - Binary" val="frxGBPUSD" id="frxGBPUSD" data="Binary" class="sel sels"><img class="imgsel" src="img/Binary.png" width="18px" height="18px" />GBP/USD</div>
-      <div title="USD/CAD - Binary" val="frxUSDCAD" id="frxUSDCAD" data="Binary" class="sel sels"><img class="imgsel" src="img/Binary.png" width="18px" height="18px" />USD/CAD</div>
-      <div title="USD/CHF - Binary" val="frxUSDCHF" id="frxUSDCHF" data="Binary" class="sel sels"><img class="imgsel" src="img/Binary.png" width="18px" height="18px" />USD/CHF</div>
-      <div title="USD/JPY - Binary" val="frxUSDJPY" id="frxUSDJPY" data="Binary" class="sel sels"><img class="imgsel" src="img/Binary.png" width="18px" height="18px" />USD/JPY</div>
-      <div title="AUD/CAD - Binary" val="frxAUDCAD" id="frxAUDCAD" data="Binary" class="sel sels"><img class="imgsel" src="img/Binary.png" width="18px" height="18px" />AUD/CAD</div>
-      <div title="AUD/CHF - Binary" val="frxAUDCHF" id="frxAUDCHF" data="Binary" class="sel sels"><img class="imgsel" src="img/Binary.png" width="18px" height="18px" />AUD/CHF</div>
-      <div title="AUD/NZD - Binary" val="frxAUDNZD" id="frxAUDNZD" data="Binary" class="sel sels"><img class="imgsel" src="img/Binary.png" width="18px" height="18px" />AUD/NZD</div>
-      <div title="EUR/NZD - Binary" val="frxEURNZD" id="frxEURNZD" data="Binary" class="sel sels"><img class="imgsel" src="img/Binary.png" width="18px" height="18px" />EUR/NZD</div>
-      <div title="GBP/CAD - Binary" val="frxGBPCAD" id="frxGBPCAD" data="Binary" class="sel sels"><img class="imgsel" src="img/Binary.png" width="18px" height="18px" />GBP/CAD</div>
-      <div title="GBP/CHF - Binary" val="frxGBPCHF" id="frxGBPCHF" data="Binary" class="sel sels"><img class="imgsel" src="img/Binary.png" width="18px" height="18px" />GBP/CHF</div>
-      <div title="GBP/NOK - Binary" val="frxGBPNOK" id="frxGBPNOK" data="Binary" class="sel sels"><img class="imgsel" src="img/Binary.png" width="18px" height="18px" />GBP/NOK</div>
-      <div title="GBP/NZD - Binary" val="frxGBPNZD" id="frxGBPNZD" data="Binary" class="sel sels"><img class="imgsel" src="img/Binary.png" width="18px" height="18px" />GBP/NZD</div>
-      <div title="NZD/JPY - Binary" val="frxNZDJPY" id="frxNZDJPY" data="Binary" class="sel sels"><img class="imgsel" src="img/Binary.png" width="18px" height="18px" />NZD/JPY</div>
-      <div title="NZD/USD - Binary" val="frxNZDUSD" id="frxNZDUSD" data="Binary" class="sel sels"><img class="imgsel" src="img/Binary.png" width="18px" height="18px" />NZD/USD</div>
-      <div title="USD/MXN - Binary" val="frxUSDMXN" id="frxUSDMXN" data="Binary" class="sel sels"><img class="imgsel" src="img/Binary.png" width="18px" height="18px" />USD/MXN</div>
-      <div title="USD/NOK - Binary" val="frxUSDNOK" id="frxUSDNOK" data="Binary" class="sel sels"><img class="imgsel" src="img/Binary.png" width="18px" height="18px" />USD/NOK</div>
-      <div title="USD/PLN - Binary" val="frxUSDPLN" id="frxUSDPLN" data="Binary" class="sel sels"><img class="imgsel" src="img/Binary.png" width="18px" height="18px" />USD/PLN</div>
-      <div title="USD/SEK - Binary" val="frxUSDSEK" id="frxUSDSEK" data="Binary" class="sel sels"><img class="imgsel" src="img/Binary.png" width="18px" height="18px" />USD/SEK</div>
-      <div title="XPDUSD - Binary" val="frxXPDUSD" id="frxXPDUSD" data="Binary" class="sel sels"><img class="imgsel" src="img/Binary.png" width="18px" height="18px" />XPDUSD</div>
-      <div title="XPTUSD - Binary" val="frxXPTUSD" id="frxXPTUSD" data="Binary" class="sel sels"><img class="imgsel" src="img/Binary.png" width="18px" height="18px" />XPTUSD</div>
-      <div title="XAGUSD - Binary" val="frxXAGUSD" id="frxXAGUSD" data="Binary" class="sel sels"><img class="imgsel" src="img/Binary.png" width="18px" height="18px" />XAGUSD</div>
-      <div title="BROUSD - Binary" val="frxBROUSD" id="frxBROUSD" data="Binary" class="sel sels"><img class="imgsel" src="img/Binary.png" width="18px" height="18px" />BROUSD</div>
-      <div title="R_10 - Binary" val="R_10" id="R_10" data="Binary" class="sel sels"><img class="imgsel" src="img/Binary.png" width="18px" height="18px" />R_10</div>
-      <div title="R_25 - Binary" val="R_25" id="R_25" data="Binary" class="sel sels"><img class="imgsel" src="img/Binary.png" width="18px" height="18px" />R_25</div>
-      <div title="R_50 - Binary" val="R_50" id="R_50" data="Binary" class="sel sels"><img class="imgsel" src="img/Binary.png" width="18px" height="18px" />R_50</div>
-      <div title="R_75 - Binary" val="R_75" id="R_75" data="Binary" class="sel sels"><img class="imgsel" src="img/Binary.png" width="18px" height="18px" />R_75</div>
-      <div title="R_100 - Binary" val="R_100" id="R_100" data="Binary" class="sel sels"><img class="imgsel" src="img/Binary.png" width="18px" height="18px" />R_100</div>
-      <div title="RD/BEAR - Binary" val="RDBEAR" id="RDBEAR" data="Binary" class="sel sels"><img class="imgsel" src="img/Binary.png" width="18px" height="18px" />RD/BEAR</div>
-      <div title="RD/BULL - Binary" val="RDBULL" id="RDBULL" data="Binary" class="sel sels"><img class="imgsel" src="img/Binary.png" width="18px" height="18px" />RD/BULL</div>
-      <div title="BRENT - OlympTrade" val="_BRN" id="_BRN" data="OlympTrade" class="sel sels" ><img class="imgsel" src="img/OlympTrade.png" width="18px" height="18px" />BRENT</div>
-      <div title="Apple - OlympTrade" val="1AAPL" id="AAPL" data="OlympTrade" class="sel sels" ><img class="imgsel" src="img/OlympTrade.png" width="18px" height="18px" />Apple</div>
-      <div title="Bitcoin Gold - OlympTrade" val="BTGUSD" id="BTGUSD" data="OlympTrade" class="sel sels" ><img class="imgsel" src="img/OlympTrade.png" width="18px" height="18px" />BTGUSD</div>
-      <div title="Ethereum - OlympTrade" val="ETHUSD" id="ETHUSD" data="OlympTrade" class="sel sels" ><img class="imgsel" src="img/OlympTrade.png" width="18px" height="18px" />Ethereum</div>
+      <div title="AUD/CAD - Binomo" data-val="AUD/CAD" id="AUD_CAD" data-platform="Binomo" class="sel sels" ><img class="imgsel" src="img/Binomo.png" width="18px" height="18px" />AUD/CAD</div>
+      <div title="AUD/JPY - Binomo" data-val="AUD/JPY" id="AUD_JPY" data-platform="Binomo" class="sel sels" ><img class="imgsel" src="img/Binomo.png" width="18px" height="18px" />AUD/JPY</div>
+      <div title="AUD/USD - Binomo" data-val="AUD/USD" id="AUD_USD" data-platform="Binomo" class="sel sels" ><img class="imgsel" src="img/Binomo.png" width="18px" height="18px" />AUD/USD</div>
+      <div title="CAD/CHF - Binomo" data-val="CAD/CHF" id="CAD_CHF" data-platform="Binomo" class="sel sels" ><img class="imgsel" src="img/Binomo.png" width="18px" height="18px" />CAD/CHF</div>
+      <div title="EUR/CAD - Binomo" data-val="EUR/CAD" id="EUR_CAD" data-platform="Binomo" class="sel sels" ><img class="imgsel" src="img/Binomo.png" width="18px" height="18px" />EUR/CAD</div>
+      <div title="EUR/GBP - Binomo" data-val="EUR/GBP" id="EUR_GBP" data-platform="Binomo" class="sel sels" ><img class="imgsel" src="img/Binomo.png" width="18px" height="18px" />EUR/GBP</div>
+      <div title="EUR/JPY - Binomo" data-val="EUR/JPY" id="EUR_JPY" data-platform="Binomo" class="sel sels" ><img class="imgsel" src="img/Binomo.png" width="18px" height="18px" />EUR/JPY</div>
+      <div title="EUR/USD - Binomo" data-val="EURO" id="EURO" data-platform="Binomo" class="sel sels" ><img class="imgsel" src="img/Binomo.png" width="18px" height="18px" />EUR/USD</div>
+      <div title="GBP/AUD - Binomo" data-val="GBP/AUD" id="GBP_AUD" data-platform="Binomo" class="sel sels" ><img class="imgsel" src="img/Binomo.png" width="18px" height="18px" />GBP/AUD</div>
+      <div title="GBP/JPY - Binomo" data-val="GBP/JPY" id="GBP_JPY" data-platform="Binomo" class="sel sels" ><img class="imgsel" src="img/Binomo.png" width="18px" height="18px" />GBP/JPY</div>
+      <div title="GBP/USD - Binomo" data-val="GBP/USD" id="GBP_USD" data-platform="Binomo" class="sel sels" ><img class="imgsel" src="img/Binomo.png" width="18px" height="18px" />GBP/USD</div>
+      <div title="NZD/USD - Binomo" data-val="NZD/USD" id="NZD_USD" data-platform="Binomo" class="sel sels" ><img class="imgsel" src="img/Binomo.png" width="18px" height="18px" />NZD/USD</div>
+      <div title="USD/CAD - Binomo" data-val="USD/CAD" id="USD_CAD" data-platform="Binomo" class="sel sels" ><img class="imgsel" src="img/Binomo.png" width="18px" height="18px" />USD/CAD</div>
+      <div title="USD/CHF - Binomo" data-val="USD/CHF" id="USD_CHF" data-platform="Binomo" class="sel sels" ><img class="imgsel" src="img/Binomo.png" width="18px" height="18px" />USD/CHF</div>
+      <div title="USD/JPY - Binomo" data-val="USD/JPY" id="USD_JPY" data-platform="Binomo" class="sel sels" ><img class="imgsel" src="img/Binomo.png" width="18px" height="18px" />USD/JPY</div>
+      <div title="ALTIDX - Binomo" data-val="ALTHUOB/BTC-CXDX" id="ALTHUOB_BTC-CXDX" data-platform="Binomo" class="sel sels" ><img class="imgsel" src="img/Binomo.png" width="18px" height="18px" />ALTIDX</div>
+      <div title="CRYPTO IDX - Binomo" data-val="Z-CRY/IDX" id="Z-CRY_IDX" data-platform="Binomo" class="sel sels" ><img class="imgsel" src="img/Binomo.png" width="18px" height="18px" />Z-CRYPTO IDX</div>
+      <div title="Bitcoin - Binomo" data-val="BTC/USD" id="BTC_USD" data-platform="Binomo" class="sel sels" ><img class="imgsel" src="img/Binomo.png" width="18px" height="18px" />Bitcoin</div>
+      <div title="Litecoin - Binomo" data-val="LTC/USD" id="LTC_USD" data-platform="Binomo" class="sel sels" ><img class="imgsel" src="img/Binomo.png" width="18px" height="18px" />Litecoin</div>
+      <div title="BTC/LTC - Binomo" data-val="BTC/LTC" id="BTC_LTC" data-platform="Binomo" class="sel sels" ><img class="imgsel" src="img/Binomo.png" width="18px" height="18px" />BTC/LTC</div>
+      <div title="BCH/USD - Binomo" data-val="BCH/USD" id="BCH_USD" data-platform="Binomo" class="sel sels" ><img class="imgsel" src="img/Binomo.png" width="18px" height="18px" />BCH/USD</div>
+      <div title="EOS/USD - Binomo" data-val="EOS/USD" id="EOS_USD" data-platform="Binomo" class="sel sels" ><img class="imgsel" src="img/Binomo.png" width="18px" height="18px" />EOS/USD</div>
+      <div title="AUD/CAD-OTC - Binomo" data-val="Z-AUD/CAD" id="Z-AUD_CAD" data-platform="Binomo" class="sel sels"><img class="imgsel" src="img/Binomo.png" width="18px" height="18px" />Z-AUD/CAD (OTC)</div>
+      <div title="EUR/USD-OTC - Binomo" data-val="Z-EUR/USD" id="Z-EUR_USD" data-platform="Binomo" class="sel sels"><img class="imgsel" src="img/Binomo.png" width="18px" height="18px" />Z-EUR/USD (OTC)</div>
+      <div title="EUR/CAD-OTC - Binomo" data-val="Z-EUR/CAD" id="Z-EUR_CAD" data-platform="Binomo" class="sel sels"><img class="imgsel" src="img/Binomo.png" width="18px" height="18px" />Z-EUR/CAD (OTC)</div>
+      <div title="USD/JPY-OTC - Binomo" data-val="Z-USD/JPY" id="Z-USD_JPY" data-platform="Binomo" class="sel sels"><img class="imgsel" src="img/Binomo.png" width="18px" height="18px" />Z-USD/JPY (OTC)</div>
+      <div title="GBP/USD-OTC - Binomo" data-val="Z-GBP/USD" id="Z-GBP_USD" data-platform="Binomo" class="sel sels"><img class="imgsel" src="img/Binomo.png" width="18px" height="18px" />Z-GBP/USD (OTC)</div>
+      <div title="GBP/JPY-OTC - Binomo" data-val="Z-GBP/JPY" id="Z-GBP_JPY" data-platform="Binomo" class="sel sels"><img class="imgsel" src="img/Binomo.png" width="18px" height="18px" />Z-GBP/JPY (OTC)</div>
+      <div title="AUD/USD - Binary" data-val="frxAUDUSD" id="frxAUDUSD" data-platform="Binary" class="sel sels"><img class="imgsel" src="img/Binary.png" width="18px" height="18px" />AUD/USD</div>
+      <div title="EUR/AUD - Binary" data-val="frxEURAUD" id="frxEURAUD" data-platform="Binary" class="sel sels"><img class="imgsel" src="img/Binary.png" width="18px" height="18px" />EUR/AUD</div>
+      <div title="EUR/CAD - Binary" data-val="frxEURCAD" id="frxEURCAD" data-platform="Binary" class="sel sels"><img class="imgsel" src="img/Binary.png" width="18px" height="18px" />EUR/CAD</div>
+      <div title="EUR/CHF - Binary" data-val="frxEURCHF" id="frxEURCHF" data-platform="Binary" class="sel sels"><img class="imgsel" src="img/Binary.png" width="18px" height="18px" />EUR/CHF</div>
+      <div title="AUD/JPY - Binary" data-val="frxAUDJPY" id="frxAUDJPY" data-platform="Binary" class="sel sels"><img class="imgsel" src="img/Binary.png" width="18px" height="18px" />AUD/JPY</div>
+      <div title="EUR/GBP - Binary" data-val="frxEURGBP" id="frxEURGBP" data-platform="Binary" class="sel sels"><img class="imgsel" src="img/Binary.png" width="18px" height="18px" />EUR/GBP</div>
+      <div title="EUR/JPY - Binary" data-val="frxEURJPY" id="frxEURJPY" data-platform="Binary" class="sel sels"><img class="imgsel" src="img/Binary.png" width="18px" height="18px" />EUR/JPY</div>
+      <div title="EUR/USD - Binary" data-val="frxEURUSD" id="frxEURUSD" data-platform="Binary" class="sel sels"><img class="imgsel" src="img/Binary.png" width="18px" height="18px" />EUR/USD</div>
+      <div title="GBP/AUD - Binary" data-val="frxGBPAUD" id="frxGBPAUD" data-platform="Binary" class="sel sels"><img class="imgsel" src="img/Binary.png" width="18px" height="18px" />GBP/AUD</div>
+      <div title="GBP/JPY - Binary" data-val="frxGBPJPY" id="frxGBPJPY" data-platform="Binary" class="sel sels"><img class="imgsel" src="img/Binary.png" width="18px" height="18px" />GBP/JPY</div>
+      <div title="GBP/USD - Binary" data-val="frxGBPUSD" id="frxGBPUSD" data-platform="Binary" class="sel sels"><img class="imgsel" src="img/Binary.png" width="18px" height="18px" />GBP/USD</div>
+      <div title="USD/CAD - Binary" data-val="frxUSDCAD" id="frxUSDCAD" data-platform="Binary" class="sel sels"><img class="imgsel" src="img/Binary.png" width="18px" height="18px" />USD/CAD</div>
+      <div title="USD/CHF - Binary" data-val="frxUSDCHF" id="frxUSDCHF" data-platform="Binary" class="sel sels"><img class="imgsel" src="img/Binary.png" width="18px" height="18px" />USD/CHF</div>
+      <div title="USD/JPY - Binary" data-val="frxUSDJPY" id="frxUSDJPY" data-platform="Binary" class="sel sels"><img class="imgsel" src="img/Binary.png" width="18px" height="18px" />USD/JPY</div>
+      <div title="AUD/CAD - Binary" data-val="frxAUDCAD" id="frxAUDCAD" data-platform="Binary" class="sel sels"><img class="imgsel" src="img/Binary.png" width="18px" height="18px" />AUD/CAD</div>
+      <div title="AUD/CHF - Binary" data-val="frxAUDCHF" id="frxAUDCHF" data-platform="Binary" class="sel sels"><img class="imgsel" src="img/Binary.png" width="18px" height="18px" />AUD/CHF</div>
+      <div title="AUD/NZD - Binary" data-val="frxAUDNZD" id="frxAUDNZD" data-platform="Binary" class="sel sels"><img class="imgsel" src="img/Binary.png" width="18px" height="18px" />AUD/NZD</div>
+      <div title="EUR/NZD - Binary" data-val="frxEURNZD" id="frxEURNZD" data-platform="Binary" class="sel sels"><img class="imgsel" src="img/Binary.png" width="18px" height="18px" />EUR/NZD</div>
+      <div title="GBP/CAD - Binary" data-val="frxGBPCAD" id="frxGBPCAD" data-platform="Binary" class="sel sels"><img class="imgsel" src="img/Binary.png" width="18px" height="18px" />GBP/CAD</div>
+      <div title="GBP/CHF - Binary" data-val="frxGBPCHF" id="frxGBPCHF" data-platform="Binary" class="sel sels"><img class="imgsel" src="img/Binary.png" width="18px" height="18px" />GBP/CHF</div>
+      <div title="GBP/NOK - Binary" data-val="frxGBPNOK" id="frxGBPNOK" data-platform="Binary" class="sel sels"><img class="imgsel" src="img/Binary.png" width="18px" height="18px" />GBP/NOK</div>
+      <div title="GBP/NZD - Binary" data-val="frxGBPNZD" id="frxGBPNZD" data-platform="Binary" class="sel sels"><img class="imgsel" src="img/Binary.png" width="18px" height="18px" />GBP/NZD</div>
+      <div title="NZD/JPY - Binary" data-val="frxNZDJPY" id="frxNZDJPY" data-platform="Binary" class="sel sels"><img class="imgsel" src="img/Binary.png" width="18px" height="18px" />NZD/JPY</div>
+      <div title="NZD/USD - Binary" data-val="frxNZDUSD" id="frxNZDUSD" data-platform="Binary" class="sel sels"><img class="imgsel" src="img/Binary.png" width="18px" height="18px" />NZD/USD</div>
+      <div title="USD/MXN - Binary" data-val="frxUSDMXN" id="frxUSDMXN" data-platform="Binary" class="sel sels"><img class="imgsel" src="img/Binary.png" width="18px" height="18px" />USD/MXN</div>
+      <div title="USD/NOK - Binary" data-val="frxUSDNOK" id="frxUSDNOK" data-platform="Binary" class="sel sels"><img class="imgsel" src="img/Binary.png" width="18px" height="18px" />USD/NOK</div>
+      <div title="USD/PLN - Binary" data-val="frxUSDPLN" id="frxUSDPLN" data-platform="Binary" class="sel sels"><img class="imgsel" src="img/Binary.png" width="18px" height="18px" />USD/PLN</div>
+      <div title="USD/SEK - Binary" data-val="frxUSDSEK" id="frxUSDSEK" data-platform="Binary" class="sel sels"><img class="imgsel" src="img/Binary.png" width="18px" height="18px" />USD/SEK</div>
+      <div title="XPDUSD - Binary" data-val="frxXPDUSD" id="frxXPDUSD" data-platform="Binary" class="sel sels"><img class="imgsel" src="img/Binary.png" width="18px" height="18px" />XPDUSD</div>
+      <div title="XPTUSD - Binary" data-val="frxXPTUSD" id="frxXPTUSD" data-platform="Binary" class="sel sels"><img class="imgsel" src="img/Binary.png" width="18px" height="18px" />XPTUSD</div>
+      <div title="XAGUSD - Binary" data-val="frxXAGUSD" id="frxXAGUSD" data-platform="Binary" class="sel sels"><img class="imgsel" src="img/Binary.png" width="18px" height="18px" />XAGUSD</div>
+      <div title="BROUSD - Binary" data-val="frxBROUSD" id="frxBROUSD" data-platform="Binary" class="sel sels"><img class="imgsel" src="img/Binary.png" width="18px" height="18px" />BROUSD</div>
+      <div title="R_10 - Binary" data-val="R_10" id="R_10" data-platform="Binary" class="sel sels"><img class="imgsel" src="img/Binary.png" width="18px" height="18px" />R_10</div>
+      <div title="R_25 - Binary" data-val="R_25" id="R_25" data-platform="Binary" class="sel sels"><img class="imgsel" src="img/Binary.png" width="18px" height="18px" />R_25</div>
+      <div title="R_50 - Binary" data-val="R_50" id="R_50" data-platform="Binary" class="sel sels"><img class="imgsel" src="img/Binary.png" width="18px" height="18px" />R_50</div>
+      <div title="R_75 - Binary" data-val="R_75" id="R_75" data-platform="Binary" class="sel sels"><img class="imgsel" src="img/Binary.png" width="18px" height="18px" />R_75</div>
+      <div title="R_100 - Binary" data-val="R_100" id="R_100" data-platform="Binary" class="sel sels"><img class="imgsel" src="img/Binary.png" width="18px" height="18px" />R_100</div>
+      <div title="RD/BEAR - Binary" data-val="RDBEAR" id="RDBEAR" data-platform="Binary" class="sel sels"><img class="imgsel" src="img/Binary.png" width="18px" height="18px" />RD/BEAR</div>
+      <div title="RD/BULL - Binary" data-val="RDBULL" id="RDBULL" data-platform="Binary" class="sel sels"><img class="imgsel" src="img/Binary.png" width="18px" height="18px" />RD/BULL</div>
+      <div title="BRENT - OlympTrade" data-val="_BRN" id="_BRN" data-platform="OlympTrade" class="sel sels" ><img class="imgsel" src="img/OlympTrade.png" width="18px" height="18px" />BRENT</div>
+      <div title="Apple - OlympTrade" data-val="1AAPL" id="AAPL" data-platform="OlympTrade" class="sel sels" ><img class="imgsel" src="img/OlympTrade.png" width="18px" height="18px" />Apple</div>
+      <div title="Bitcoin Gold - OlympTrade" data-val="BTGUSD" id="BTGUSD" data-platform="OlympTrade" class="sel sels" ><img class="imgsel" src="img/OlympTrade.png" width="18px" height="18px" />BTGUSD</div>
+      <div title="Ethereum - OlympTrade" data-val="ETHUSD" id="ETHUSD" data-platform="OlympTrade" class="sel sels" ><img class="imgsel" src="img/OlympTrade.png" width="18px" height="18px" />Ethereum</div>
     </div>
   </div>
   <select id="size" class="select" >
@@ -107,68 +108,228 @@
     <option value="900" id="900" >M15</option>
   </select>
   <input id="period" value="1" min="0" placeholder="Período" class="select" />
-  <br>
-  <div class="hiden" id="url1">
-    <input class="checkbox" type="checkbox" id="open_menu" title="Mostrar configurações"><label>Menu</label>
-    <br>
-  </div>
-  <div id="Menu">
-    <select id="background" class="select" title="Selecione a cor de fundo desejada">
-      <option value="0" id="21252c" >Fundo Nativo</option>
-      <option value="1" id="000000" >Fundo Preto</option>
-      <option value="2" id="00008b" >Fundo Ultramarino Escuro</option>
-      <option value="3" id="808080" >Fundo Cinza</option>
-      <option value="4" id="686c5e" >Fundo Cinza de Concreto</option>
-      <option value="5" id="964b00" >Fundo Marrom</option>
-      <option value="6" id="ffd700" >Fundo Dourado</option>
-      <option value="8" id="none_fon" >Fundo Branco</option>
-    </select>
-    <input class="checkbox" type="checkbox" id="color" title="Cores adicionadas aos volumes em função das quantidades."><label>Cores de Valorização</label>
-    <br>
-    <input class="checkbox" type="checkbox" id="invert" title="Inverta as cores dos volumes."><label>Cores de Tendencia</label>
-    <br>
-    <input class="checkbox" type="checkbox" id="timer" title="Habilitar a contagem decrescente."><label>Cronômetro Descendente</label>
-    <br>
-    <input class="checkbox" type="checkbox" id="max_obj" title="Incluir valores de volume máximo."><label>Volume Máx.</label>
-    <br>
-    <input class="checkbox" type="checkbox" id="poc" title="Mostra os valores máximos no volume horizontal."><label>Habilitar POC</label>
-    <br>
-    <input class="checkbox" type="checkbox" id="strelki_check" title="Apresenta a seta dependendo do fecho da última vela."><label>Mostrar Setas</label>
-    <br>
-    <input class="checkbox" type="checkbox" id="strelki_procent" title="Exibe pequenas setas dependendo da cor da vela."><label>Mostrar Pequenas Setas</label>
-    <br>
-    <input class="checkbox" type="checkbox" id="blok_shema" title="Exibe uma imagem de referência de padrões."><label>Imagem de Padrões</label>
-    <br>
-    <input class="checkbox" type="checkbox" id="max_obj_color" title="Se o fechamento da vela estiver acima do volume máximo."><label>Cores no Volume Máx.</label>
-    <br>
-    <input class="checkbox" type="checkbox" id="odinak" title="Procure o mesmo nível nas velas vizinhas."><label>Buscando Os Mesmos Valores</label>
-    <br>
-    <input class="checkbox" type="checkbox" id="onetiksec_on" title="Coleta apenas o último tique de cada segundo"><label>Um Tick Por Segundo</label>
-    <br>
-    <input class="checkbox" type="checkbox" id="fotoprint" title=""><label>Footprint</label>
-    <br>
-    <input type="number" id="gorizontal" value="25" min="1" max="9999" title="Período para linhas horizontais">
-    <input class="checkbox" type="checkbox" id="gorizontal_on" title="Mostra as linhas dos níveis seleccionados"><label>Linhas</label>
-    <br>
-    <input type="number" id="okrugl" value="8" min="1" max="16" title="Dígitos após o ponto decimal">
-    <input class="checkbox" type="checkbox" id="okrugl_on" title="Permitir o arredondamento dos valores"><label>Arredondar</label>
-    <input type="list" id="tik" value="0" title="Cotação atual">
-    <input type="list" id="tikokrugl" value="0" title="Cotação após arredondamento">
-    <br>
-    <input type="number" id="obrez" value="0" min="0" max="12" title="Dígitos a cortar no início do volume"><label>Cortando o Início</label>
-    <br>
-    <select id="font" class="select" title="Onde alteramos a fonte?">
-      <option value="0" id="vremya_size" >Fonte do Cronometro</option>
-      <option value="1" id="max_size" >Fonte do Volume Máx.</option>
-      <option value="2" id="gis_size" >Fonte do Preço do Vol. Vertical</option>
-      <option value="3" id="ur_gist" >Fonte do Valor da POC.</option>
-      <option value="4" id="ur_str_size" >Fonte da Seta Grande</option>
-      <option value="5" id="str_min_size" >Fonte da Seta Pequena</option>
-    </select>
-    <br>
-    <input type="number" id="font_size" value="14" min="1" max="100" title="Tamanho da fonte"><label>Tamanho da Fonte</label>
-    <br>
-  </div>
+  <button id="open_menu_btn" title="Configurações">⚙</button>
+  <div class="hiden" id="url1"></div>
+
+  <!-- Modal Overlay -->
+  <div id="modal-overlay" onclick="closeMenuModal()"></div>
+
+  <!-- Modal de Configurações -->
+  <div id="Menu" role="dialog" aria-modal="true" aria-label="Painel de Configurações">
+    <div class="modal-header">
+      <div class="modal-title">
+        <span class="modal-icon">⚙</span>
+        Configurações do Indicador
+      </div>
+      <button class="modal-close" id="modal-close-btn" onclick="closeMenuModal()" title="Fechar">✕</button>
+    </div>
+
+    <div class="modal-body">
+
+      <!-- SEÇÃO: Aparência -->
+      <div class="modal-section">
+        <div class="section-title">🎨 Aparência</div>
+        <div class="section-row">
+          <label class="row-label">Cor de Fundo</label>
+          <select id="background" class="modal-select" title="Selecione a cor de fundo desejada">
+            <option value="0">Fundo Nativo</option>
+            <option value="1">Fundo Preto</option>
+            <option value="2">Ultramarino Escuro</option>
+            <option value="3">Fundo Cinza</option>
+            <option value="4">Cinza Concreto</option>
+            <option value="5">Fundo Marrom</option>
+            <option value="6">Fundo Dourado</option>
+            <option value="8">Fundo Branco</option>
+          </select>
+        </div>
+        <div class="section-row">
+          <label class="row-label">Tamanho da Fonte</label>
+          <div class="row-control">
+            <select id="font" class="modal-select" title="Qual fonte alterar?" style="width:140px">
+              <option value="0">Cronômetro</option>
+              <option value="1">Volume Máx.</option>
+              <option value="2">Preço Vol. Vertical</option>
+              <option value="3">Valor POC</option>
+              <option value="4">Seta Grande</option>
+              <option value="5">Seta Pequena</option>
+            </select>
+            <input type="number" id="font_size" value="14" min="1" max="100" title="Tamanho da fonte" class="modal-number" style="width:55px">
+          </div>
+        </div>
+        <div class="section-row">
+          <label class="toggle-label">
+            <input class="modal-toggle" type="checkbox" id="color" title="Cores de valorização">
+            <span class="toggle-track"><span class="toggle-thumb"></span></span>
+            Cores de Valorização
+          </label>
+        </div>
+        <div class="section-row">
+          <label class="toggle-label">
+            <input class="modal-toggle" type="checkbox" id="invert" title="Inverta as cores dos volumes">
+            <span class="toggle-track"><span class="toggle-thumb"></span></span>
+            Cores de Tendência
+          </label>
+        </div>
+        <div class="section-row">
+          <label class="toggle-label">
+            <input class="modal-toggle" type="checkbox" id="max_obj_color">
+            <span class="toggle-track"><span class="toggle-thumb"></span></span>
+            Cores no Volume Máx.
+          </label>
+        </div>
+      </div>
+
+      <!-- SEÇÃO: Visualização -->
+      <div class="modal-section">
+        <div class="section-title">📊 Visualização</div>
+        <div class="section-row">
+          <label class="toggle-label">
+            <input class="modal-toggle" type="checkbox" id="timer" title="Cronômetro descendente">
+            <span class="toggle-track"><span class="toggle-thumb"></span></span>
+            Cronômetro Descendente
+          </label>
+        </div>
+        <div class="section-row">
+          <label class="toggle-label">
+            <input class="modal-toggle" type="checkbox" id="max_obj" title="Volume máximo">
+            <span class="toggle-track"><span class="toggle-thumb"></span></span>
+            Volume Máx.
+          </label>
+        </div>
+        <div class="section-row">
+          <label class="toggle-label">
+            <input class="modal-toggle" type="checkbox" id="poc" title="POC no volume horizontal">
+            <span class="toggle-track"><span class="toggle-thumb"></span></span>
+            Habilitar POC
+          </label>
+        </div>
+        <div class="section-row">
+          <label class="toggle-label">
+            <input class="modal-toggle" type="checkbox" id="fotoprint">
+            <span class="toggle-track"><span class="toggle-thumb"></span></span>
+            Footprint
+          </label>
+        </div>
+        <div class="section-row">
+          <label class="toggle-label">
+            <input class="modal-toggle" type="checkbox" id="odinak" title="Buscar mesmo nível em velas vizinhas">
+            <span class="toggle-track"><span class="toggle-thumb"></span></span>
+            Buscando Mesmos Valores
+          </label>
+        </div>
+        <div class="section-row">
+          <label class="toggle-label">
+            <input class="modal-toggle" type="checkbox" id="onetiksec_on">
+            <span class="toggle-track"><span class="toggle-thumb"></span></span>
+            Um Tick Por Segundo
+          </label>
+        </div>
+        <div class="section-row">
+          <label class="row-label">Linhas Horizontais</label>
+          <div class="row-control">
+            <input type="number" id="gorizontal" value="25" min="1" max="9999" title="Período para linhas horizontais" class="modal-number" style="width:60px">
+            <label class="toggle-label" style="margin-left:8px">
+              <input class="modal-toggle" type="checkbox" id="gorizontal_on">
+              <span class="toggle-track"><span class="toggle-thumb"></span></span>
+              Ativar
+            </label>
+          </div>
+        </div>
+        <div class="section-row">
+          <label class="row-label">Arredondar (dígitos)</label>
+          <div class="row-control">
+            <input type="number" id="okrugl" value="8" min="1" max="16" title="Dígitos após o ponto decimal" class="modal-number" style="width:60px">
+            <label class="toggle-label" style="margin-left:8px">
+              <input class="modal-toggle" type="checkbox" id="okrugl_on">
+              <span class="toggle-track"><span class="toggle-thumb"></span></span>
+              Ativar
+            </label>
+          </div>
+        </div>
+        <div class="section-row">
+          <label class="row-label">Cortar Início</label>
+          <input type="number" id="obrez" value="0" min="0" max="12" title="Dígitos a cortar no início" class="modal-number" style="width:60px">
+        </div>
+      </div>
+
+      <!-- SEÇÃO: Setas -->
+      <div class="modal-section">
+        <div class="section-title">↑↓ Setas &amp; Gatilhos</div>
+        <div class="section-row">
+          <label class="toggle-label">
+            <input class="modal-toggle" type="checkbox" id="strelki_check" title="Seta dependendo do fecho da última vela">
+            <span class="toggle-track"><span class="toggle-thumb"></span></span>
+            Mostrar Setas
+          </label>
+        </div>
+        <div class="section-row">
+          <label class="toggle-label">
+            <input class="modal-toggle" type="checkbox" id="strelki_procent" title="Pequenas setas pela cor da vela">
+            <span class="toggle-track"><span class="toggle-thumb"></span></span>
+            Mostrar Pequenas Setas
+          </label>
+        </div>
+        <div class="section-row">
+          <label class="toggle-label">
+            <input class="modal-toggle" type="checkbox" id="blok_shema">
+            <span class="toggle-track"><span class="toggle-thumb"></span></span>
+            Imagem de Padrões
+          </label>
+        </div>
+      </div>
+
+      <!-- SEÇÃO: Institucional -->
+      <div class="modal-section section-institutional">
+        <div class="section-title">🏛 Institucional — Order Flow</div>
+        <div class="section-row">
+          <label class="row-label">Fator Imbalance</label>
+          <div class="row-control">
+            <input type="number" id="imbalance_ratio" value="3" min="1.1" step="0.1" title="Multiplicador de volume para Imbalance" class="modal-number" style="width:60px">
+            <label class="toggle-label" style="margin-left:8px">
+              <input class="modal-toggle" type="checkbox" id="imbalance_on">
+              <span class="toggle-track"><span class="toggle-thumb"></span></span>
+              Destacar Imbalances
+            </label>
+          </div>
+        </div>
+        <div class="section-row">
+          <label class="row-label">% Value Area</label>
+          <div class="row-control">
+            <input type="number" id="va_ratio" value="70" min="10" max="100" title="Porcentagem de volume para Value Area" class="modal-number" style="width:60px">
+            <label class="toggle-label" style="margin-left:8px">
+              <input class="modal-toggle" type="checkbox" id="va_on">
+              <span class="toggle-track"><span class="toggle-thumb"></span></span>
+              Mostrar Value Area
+            </label>
+          </div>
+        </div>
+        <div class="section-row">
+          <label class="row-label">Fator Absorção</label>
+          <div class="row-control">
+            <input type="number" id="extreme_ratio" value="2" min="1" step="0.5" title="Multiplicador para absorção nos extremos" class="modal-number" style="width:60px">
+            <label class="toggle-label" style="margin-left:8px">
+              <input class="modal-toggle" type="checkbox" id="extreme_on">
+              <span class="toggle-track"><span class="toggle-thumb"></span></span>
+              Alerta Absorção Extremos
+            </label>
+          </div>
+        </div>
+        <div class="section-row">
+          <label class="toggle-label">
+            <input class="modal-toggle" type="checkbox" id="vwap_on">
+            <span class="toggle-track"><span class="toggle-thumb"></span></span>
+            Mostrar Micro-VWAP
+          </label>
+        </div>
+      </div>
+
+    </div><!-- /modal-body -->
+
+    <!-- hidden inputs mantidos por compatibilidade -->
+    <input type="list" id="tik" value="0" style="display:none">
+    <input type="list" id="tikokrugl" value="0" style="display:none">
+  </div><!-- /Menu Modal -->
+
   <div id="Strelki_On" hidden="true" >
     <div class="close_1"><label id="close_1"></label></div>
   </div>

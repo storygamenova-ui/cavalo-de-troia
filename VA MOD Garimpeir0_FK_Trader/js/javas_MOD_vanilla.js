@@ -52,6 +52,15 @@ let gorizontal;
 let testgorizont;
 let details;
 
+// Institucional
+let imbalance_on;
+let imbalance_ratio = 3;
+let va_on;
+let va_ratio = 70;
+let extreme_on;
+let extreme_ratio = 2;
+let vwap_on;
+
 // ========================================================================
 // 2. REFERÊNCIAS DO DOM (Vanilla JS)
 // ========================================================================
@@ -180,27 +189,41 @@ function ArrowDraw(context, direction, startX, startY, width, height, color, lin
     if (fillMode === 2) context.fill();
 }
 
-function OpenMenu() {
-    bindOnce(document.getElementById('open_menu'), 'click', function () {
-        if (this.checked) {
-            document.getElementById('Menu').style.display = 'block';
-            localStorage.setItem('open_menu', 'true');
-            updateArrowSettings();
-            return 1;
-        } else {
-            document.getElementById('Menu').style.display = 'none';
-            localStorage.setItem('open_menu', 'false');
-            updateArrowSettings();
-            return 0;
-        }
-    }, 'openMenu');
+function openMenuModal() {
+    document.getElementById('Menu').classList.add('is-open');
+    document.getElementById('modal-overlay').style.display = 'block';
+    localStorage.setItem('open_menu', 'true');
+    updateArrowSettings();
+}
 
+function closeMenuModal() {
+    document.getElementById('Menu').classList.remove('is-open');
+    document.getElementById('modal-overlay').style.display = 'none';
+    localStorage.setItem('open_menu', 'false');
+    updateArrowSettings();
+}
+window.closeMenuModal = closeMenuModal;
+
+function OpenMenu() {
+    const btn = document.getElementById('open_menu_btn');
+    if (btn) {
+        bindOnce(btn, 'click', function () {
+            const isOpen = document.getElementById('Menu').classList.contains('is-open');
+            if (isOpen) closeMenuModal();
+            else openMenuModal();
+        }, 'openMenu');
+    }
+
+    // Fechar com tecla ESC
+    bindOnce(document.documentElement, 'keydown', function (e) {
+        if (e.key === 'Escape') closeMenuModal();
+    }, 'escClose');
+
+    // Restaurar estado salvo
     if (localStorage.getItem('open_menu') === 'true') {
-        document.getElementById('open_menu').setAttribute('checked', 'checked');
-        document.getElementById('Menu').style.display = 'block';
+        openMenuModal();
         return 1;
     } else {
-        document.getElementById('Menu').style.display = 'none';
         return 0;
     }
 }
@@ -350,6 +373,10 @@ function Menu() {
     gorizontal_on = handleCheckbox('gorizontal_on');
     poc = handleCheckbox('poc');
     details = handleCheckbox('fotoprint');
+    imbalance_on = handleCheckbox('imbalance_on');
+    va_on = handleCheckbox('va_on');
+    extreme_on = handleCheckbox('extreme_on');
+    vwap_on = handleCheckbox('vwap_on');
 
     bindOnce(document.getElementById('background'), 'change', function () {
         var bgSelect = document.getElementById('background');
@@ -364,6 +391,51 @@ function Menu() {
         applyBackground(savedBg);
         document.getElementById('background').setAttribute('background', savedBg);
         bgSelect.value = savedBg;
+    }
+
+    bindOnce(document.getElementById('imbalance_ratio'), 'change', function () {
+        imbalance_ratio = parseFloat(this.value);
+        this.setAttribute('value', imbalance_ratio);
+        localStorage.setItem('imbalance_ratio', imbalance_ratio);
+        requestAnimationFrame(main.indi);
+    }, 'imbalance_ratio');
+
+    if (localStorage.getItem('imbalance_ratio')) {
+        imbalance_ratio = parseFloat(localStorage.getItem('imbalance_ratio'));
+        document.getElementById('imbalance_ratio').value = imbalance_ratio;
+        document.getElementById('imbalance_ratio').setAttribute('value', imbalance_ratio);
+    } else {
+        imbalance_ratio = 3;
+    }
+
+    bindOnce(document.getElementById('va_ratio'), 'change', function () {
+        va_ratio = parseInt(this.value);
+        this.setAttribute('value', va_ratio);
+        localStorage.setItem('va_ratio', va_ratio);
+        requestAnimationFrame(main.indi);
+    }, 'va_ratio');
+
+    if (localStorage.getItem('va_ratio')) {
+        va_ratio = parseInt(localStorage.getItem('va_ratio'));
+        document.getElementById('va_ratio').value = va_ratio;
+        document.getElementById('va_ratio').setAttribute('value', va_ratio);
+    } else {
+        va_ratio = 70;
+    }
+
+    bindOnce(document.getElementById('extreme_ratio'), 'change', function () {
+        extreme_ratio = parseFloat(this.value);
+        this.setAttribute('value', extreme_ratio);
+        localStorage.setItem('extreme_ratio', extreme_ratio);
+        requestAnimationFrame(main.indi);
+    }, 'extreme_ratio');
+
+    if (localStorage.getItem('extreme_ratio')) {
+        extreme_ratio = parseFloat(localStorage.getItem('extreme_ratio'));
+        document.getElementById('extreme_ratio').value = extreme_ratio;
+        document.getElementById('extreme_ratio').setAttribute('value', extreme_ratio);
+    } else {
+        extreme_ratio = 2;
     }
 
     bindOnce(document.getElementById('obrez'), 'change', function () {
@@ -385,7 +457,7 @@ function Menu() {
         localStorage.setItem('obrez', obrez);
     }
 
-    pair2 = $pair.getAttribute('val');
+    pair2 = $pair.getAttribute('data-val');
 
     bindOnce(document.getElementById('okrugl'), 'change', function () {
         okrugl = this.value;
@@ -454,13 +526,22 @@ const Sign = function () {
     let savedSettings = [];
 
     // Configurar canvas
-    canvas.setAttribute('width', window.innerWidth);
-    canvas.setAttribute('height', window.innerHeight);
+    function resizeCanvas() {
+        const dpr = window.devicePixelRatio || 1;
+        canvas.width = window.innerWidth * dpr;
+        canvas.height = window.innerHeight * dpr;
+        canvas.style.width = window.innerWidth + 'px';
+        canvas.style.height = window.innerHeight + 'px';
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0); // Scale context to match DPR
+        
+        if (typeof main !== 'undefined' && main.indi) {
+            requestAnimationFrame(main.indi);
+        }
+    }
+    resizeCanvas();
 
-    window.addEventListener('resize orientationchange', function () {
-        canvas.setAttribute('width', window.innerWidth);
-        canvas.setAttribute('height', window.innerHeight);
-    });
+    window.addEventListener('resize', resizeCanvas);
+    window.addEventListener('orientationchange', resizeCanvas);
 
     canvas.addEventListener('mousemove', function (event) {
         mousePosition.x = event.pageX;
@@ -775,45 +856,15 @@ const Sign = function () {
         if (window.location.hostname.length !== currentHostname.length) return;
 
         let rash_up = 0, price = 0, totalTicks = 0, ticksmax = 0;
-        let avgdelta = 0, cumulativedelta = 0;
+        let avgdelta = 0, cumulativedelta = 0, all_cd_info = [];
 
         let arrowDirection, tickScale, dataticks, raplength;
         let convertedData = [], rapconverted, rateandpoc = [], candlesdata = [], hitArea = [];
 
         let periodValue = $period.value;
 
-        // Inicializar contadores
-        let zeroticksell0 = 0, zeroticksell0_b = 0, zeroticksell0_s = 0;
-        let zeroticksell1 = 0, zeroticksell1_b = 0, zeroticksell1_s = 0;
-        let zeroticksell2 = 0, zeroticksell2_b = 0, zeroticksell2_s = 0;
-        let zeroticksell3 = 0, zeroticksell3_b = 0, zeroticksell3_s = 0;
-        let zeroticksell4 = 0, zeroticksell4_b = 0, zeroticksell4_s = 0;
-        let zeroticksell5 = 0, zeroticksell5_b = 0, zeroticksell5_s = 0;
-        let zeroticksell6 = 0, zeroticksell6_b = 0, zeroticksell6_s = 0;
-        let zeroticksell7 = 0, zeroticksell7_b = 0, zeroticksell7_s = 0;
-        let zeroticksell8 = 0, zeroticksell8_b = 0, zeroticksell8_s = 0;
-        let zeroticksell9 = 0, zeroticksell9_b = 0, zeroticksell9_s = 0;
-        let zeroticksell10 = 0, zeroticksell10_b = 0, zeroticksell10_s = 0;
-        let zeroticksell11 = 0, zeroticksell11_b = 0, zeroticksell11_s = 0;
-        let zeroticksell12 = 0, zeroticksell12_b = 0, zeroticksell12_s = 0;
-        let zeroticksell13 = 0, zeroticksell13_b = 0, zeroticksell13_s = 0;
-        let zeroticksell14 = 0, zeroticksell14_b = 0, zeroticksell14_s = 0;
-        let zeroticksell15 = 0, zeroticksell15_b = 0, zeroticksell15_s = 0;
-        let zeroticksell16 = 0, zeroticksell16_b = 0, zeroticksell16_s = 0;
-        let zeroticksell17 = 0, zeroticksell17_b = 0, zeroticksell17_s = 0;
-        let zeroticksell18 = 0, zeroticksell18_b = 0, zeroticksell18_s = 0;
-        let zeroticksell19 = 0, zeroticksell19_b = 0, zeroticksell19_s = 0;
-        let zeroticksell20 = 0, zeroticksell20_b = 0, zeroticksell20_s = 0;
-        let zeroticksell21 = 0, zeroticksell22 = 0, zeroticksell23 = 0;
-        let zeroticksell24 = 0, zeroticksell25 = 0, zeroticksell26 = 0;
-        let zeroticksell27 = 0, zeroticksell28 = 0, zeroticksell29 = 0;
-        let zeroticksell30 = 0, zeroticksell31 = 0, zeroticksell32 = 0;
-        let zeroticksell33 = 0, zeroticksell34 = 0, zeroticksell35 = 0;
-        let zeroticksell36 = 0, zeroticksell37 = 0, zeroticksell38 = 0;
-        let zeroticksell39 = 0, zeroticksell40 = 0, zeroticksell41 = 0;
-        let zeroticksell42 = 0, zeroticksell43 = 0, zeroticksell44 = 0;
-        let zeroticksell45 = 0, zeroticksell46 = 0, zeroticksell47 = 0;
-        let zeroticksell48 = 0, zeroticksell49 = 0, zeroticksell50 = 0;
+        // Inicializar contadores de ticks zero
+        let zeroticksell = Array.from({length: 51}, () => ({ total: 0, b: 0, s: 0 }));
 
         for (let j = 0; j < periodValue; j++) {
             if (!data[j].tick) break;
@@ -865,7 +916,7 @@ const Sign = function () {
         let buymaxall, sellmaxall, ticks, delta, buyticks, sellticks;
         let ladderbuyverify, laddersellverify;
         let pocprevmax2, pricenextmax2, middle, colorstyle;
-        let lentghzero, zeroticksell, buyarrow, sellarrow, indecisionarrow, ia;
+        let lentghzero, zeroSellCount, buyarrow, sellarrow, indecisionarrow, ia;
         let po_up, procent_rassh, rash_down, arrow_down_x, arrow_down_y;
         let x, y;
 
@@ -896,7 +947,7 @@ const Sign = function () {
             negticksell = 0; negticksbuy = 0;
             zerocountbuy = 0;
             buymaxall = 0; sellmaxall = 0;
-            zeroticksell = 0;
+            zeroSellCount = 0;
             ticks = 0; delta = 0;
             buyticks = 0; sellticks = 0;
             ladderbuyverify = false; laddersellverify = false;
@@ -940,6 +991,41 @@ const Sign = function () {
 
             pocmaxall[i] = [pricemaxx, lengthmax];
 
+            // [FASE 2] Value Area
+            if (va_on === 1) {
+                let totalCandleVolume = 0;
+                for (let j = 0; j < qnticks; j++) {
+                    totalCandleVolume += candlesdata[i][j][1];
+                }
+                
+                let targetVolume = totalCandleVolume * (va_ratio / 100);
+                let vaVolume = candlesdata[i][lengthmax][1];
+                let upperIndex = lengthmax;
+                let lowerIndex = lengthmax;
+                
+                while (vaVolume < targetVolume) {
+                    let upVol = (upperIndex > 0) ? candlesdata[i][upperIndex - 1][1] : -1;
+                    let downVol = (lowerIndex < qnticks - 1) ? candlesdata[i][lowerIndex + 1][1] : -1;
+                    
+                    if (upVol === -1 && downVol === -1) break;
+                    
+                    if (upVol >= downVol) {
+                        upperIndex--;
+                        vaVolume += upVol;
+                    } else {
+                        lowerIndex++;
+                        vaVolume += downVol;
+                    }
+                }
+                
+                // Desenhar o fundo da Value Area (retângulo translúcido azul)
+                let yVA_top = canvas.height - (candleRowHeight * (qnticks - upperIndex));
+                let yVA_bottom = canvas.height - (candleRowHeight * (qnticks - lowerIndex)) + candleRowHeight;
+                
+                ctx.fillStyle = 'rgba(73, 189, 232, 0.12)'; // Azul institucional bem suave
+                ctx.fillRect(candleWidth * ((periodValue - 1) - i), yVA_top, candleWidth - (candleWidth / 100), yVA_bottom - yVA_top);
+            }
+
             for (let length = qnticks - 1; length >= 0; length--) {
                 if (candlesdata[i][length][1] - candlesdata[i][length === 0 ? length : length - 1][1] > 0 && candlesdata[i][length][0] < candleClose) negticksbuy++;
                 if (candlesdata[i][length][0] < candleClose) {
@@ -962,10 +1048,10 @@ const Sign = function () {
                     } else {
                         if (candlesdata[i][length][1] - candlesdata[i][length][1] >= 0 && negticksell <= 0) {
                             if (candlesdata[i][length][1] - candlesdata[i][length - 1][1] <= 30) {
-                                if (zeroticksell === 0) {
+                                if (zeroSellCount === 0) {
                                     ticksofsell++;
                                     if (ticksofsell > 2) laddersellverify = true;
-                                    if (candlesdata[i][length][1] - candlesdata[i][length - 1][1] === 0) zeroticksell++;
+                                    if (candlesdata[i][length][1] - candlesdata[i][length - 1][1] === 0) zeroSellCount++;
                                 }
                             }
                         }
@@ -1026,10 +1112,50 @@ const Sign = function () {
                 candleWidthCalc = (candleWidth / 100) * (candlesdata[i][length][1] / (pocmaxx / 100));
                 ctx.fillRect(candleWidth * ((periodValue - 1) - i), canvas.height - (candleRowHeight * (qnticks - length)), candleWidthCalc - ((candleWidthCalc / 100) * 10), candleRowHeight - (candleRowHeight / 100));
 
+                // [FASE 1] Imbalances (Desequilíbrios)
+                if (imbalance_on === 1 && qnticks > 2) {
+                    let prevVol = candlesdata[i][length === 0 ? 0 : length - 1][1];
+                    let currentVol = candlesdata[i][length][1];
+                    let nextVol = candlesdata[i][length === qnticks - 1 ? length : length + 1][1];
+                    
+                    // Se o volume atual for X vezes maior que os vizinhos e tiver um volume mínimo de relevância
+                    if (currentVol >= 15 && currentVol >= (prevVol * imbalance_ratio) && currentVol >= (nextVol * imbalance_ratio)) {
+                        ctx.strokeStyle = '#ffff00';
+                        ctx.lineWidth = 2;
+                        ctx.strokeRect(candleWidth * ((periodValue - 1) - i), canvas.height - (candleRowHeight * (qnticks - length)), candleWidthCalc - ((candleWidthCalc / 100) * 10), candleRowHeight - (candleRowHeight / 100));
+                        ctx.lineWidth = 1;
+                    }
+                }
+
                 hitArea.hp = canvas.height - (candleRowHeight * (qnticks - length));
                 hitArea.hh = candleRowHeight;
                 hitArea.wp = candleWidth * ((periodValue - 1) - i);
-                hitArea.ww = (candleWidth / 100) * (pocmaxx / (pocmaxx / 100));
+                hitArea.ww = candleWidthCalc - ((candleWidthCalc / 100) * 10);
+                
+                // [FASE 3] Absorção de Extremidade (Delta Extremes)
+                if (extreme_on === 1 && qnticks > 2) {
+                    let totalCandleVolume = 0;
+                    for (let j = 0; j < qnticks; j++) {
+                        totalCandleVolume += candlesdata[i][j][1];
+                    }
+                    let topVol = candlesdata[i][0][1];
+                    let bottomVol = candlesdata[i][qnticks - 1][1];
+                    let avgVol = (totalCandleVolume / qnticks) || 1;
+                    
+                    // Top Absorption
+                    if (length === 0 && candleColors[i] === 'red' && topVol >= (avgVol * extreme_ratio) && topVol >= 15) {
+                        ctx.fillStyle = '#ff0000'; // Alerta Vermelho Forte
+                        ctx.font = 'bolder 20px Verdana';
+                        ctx.fillText('⭍', (candleWidth * ((periodValue - 1) - i)) + (candleWidth / 2) - 10, hitArea.hp - 10);
+                    }
+                    
+                    // Bottom Absorption
+                    if (length === qnticks - 1 && candleColors[i] === 'green' && bottomVol >= (avgVol * extreme_ratio) && bottomVol >= 15) {
+                        ctx.fillStyle = '#00ff00'; // Alerta Verde Forte
+                        ctx.font = 'bolder 20px Verdana';
+                        ctx.fillText('⭏', (candleWidth * ((periodValue - 1) - i)) + (candleWidth / 2) - 10, hitArea.hp + hitArea.hh + 20);
+                    }
+                }
 
                 if (main.hitTest(hitArea) || (selectedPrice === candlesdata[i][length][0])) {
                     const priceStr = candlesdata[i][length][0];
@@ -1060,51 +1186,44 @@ const Sign = function () {
                 }
 
                 // Processar contadores de ticks zero
-                if (1 === 1) {
-                    for (let z = 0; z <= 20; z++) {
-                        if (tickszero[z] !== undefined) {
-                            if (tickszero[z][0] === candlesdata[i][length][0]) {
-                                let varName = 'zeroticksell' + z;
-                                let buyVar = varName + '_b';
-                                let sellVar = varName + '_s';
-                                eval(varName + ' += candlesdata[i][length][1]');
-                                if (tick_color[length] === 'red') eval(sellVar + ' -= candlesdata[i][length][1]');
-                                if (tick_color[length] === 'green') eval(buyVar + ' += candlesdata[i][length][1]');
-                                tickszero[z][2] = i;
-                            }
+                for (let z = 0; z <= 20; z++) {
+                    if (tickszero[z] !== undefined) {
+                        if (tickszero[z][0] === candlesdata[i][length][0]) {
+                            zeroticksell[z].total += candlesdata[i][length][1];
+                            if (tick_color[length] === 'red') zeroticksell[z].s -= candlesdata[i][length][1];
+                            if (tick_color[length] === 'green') zeroticksell[z].b += candlesdata[i][length][1];
+                            tickszero[z][2] = i;
                         }
                     }
                 }
             }
 
             ia = 0;
-            if (1 === 1) {
-                if (i === (qntcandles - 1)) {
-                    ctx.font = 'bolder 14px Verdana';
-                    for (let z = 0; z <= 10; z++) {
-                        let varTotal = eval('zeroticksell' + z);
-                        if (varTotal > 0) {
-                            if (tickszero[z][2] > 0) {
-                                ia += 15;
-                                ctx.fillStyle = tickszero[z][3];
-                                ctx.fillText(tickszero[z][0].slice(obrez, 12), (canvas.width / 2) + ((canvas.width / 2) - 170), (canvas.height / 2) - ((canvas.height / 2) - (28 + ia)));
-                                let pricelength = tickszero[z][0].slice(obrez, 12).length;
-                                ctx.fillStyle = '#ffffff';
-                                let buyVal = eval('zeroticksell' + z + '_b');
-                                let sellVal = eval('zeroticksell' + z + '_s');
-                                ctx.fillText("  ".repeat(pricelength) + " => " + buyVal + " : " + sellVal + " = ", (canvas.width / 2) + ((canvas.width / 2) - 170), (canvas.height / 2) - ((canvas.height / 2) - (28 + ia)));
-                                let delta_ = (buyVal + sellVal);
-                                let textl = (" => " + buyVal + " : " + sellVal + " =").length;
-                                ctx.fillStyle = delta_ < 0 ? '#f54343' : '#3afd60';
-                                ctx.fillText(("  ".repeat((textl + pricelength) - 2)) + "" + delta_, (canvas.width / 2) + ((canvas.width / 2) - 170), (canvas.height / 2) - ((canvas.height / 2) - (28 + ia)));
-                            }
+            if (i === (qntcandles - 1)) {
+                ctx.font = 'bolder 14px Verdana';
+                for (let z = 0; z <= 10; z++) {
+                    let varTotal = zeroticksell[z].total;
+                    if (varTotal > 0) {
+                        if (tickszero[z][2] > 0) {
+                            ia += 15;
+                            ctx.fillStyle = tickszero[z][3];
+                            ctx.fillText(tickszero[z][0].slice(obrez, 12), (canvas.width / 2) + ((canvas.width / 2) - 170), (canvas.height / 2) - ((canvas.height / 2) - (28 + ia)));
+                            let pricelength = tickszero[z][0].slice(obrez, 12).length;
+                            ctx.fillStyle = '#ffffff';
+                            let buyVal = zeroticksell[z].b;
+                            let sellVal = zeroticksell[z].s;
+                            ctx.fillText("  ".repeat(pricelength) + " => " + buyVal + " : " + sellVal + " = ", (canvas.width / 2) + ((canvas.width / 2) - 170), (canvas.height / 2) - ((canvas.height / 2) - (28 + ia)));
+                            let delta_ = (buyVal + sellVal);
+                            let textl = (" => " + buyVal + " : " + sellVal + " =").length;
+                            ctx.fillStyle = delta_ < 0 ? '#f54343' : '#3afd60';
+                            ctx.fillText(("  ".repeat((textl + pricelength) - 2)) + "" + delta_, (canvas.width / 2) + ((canvas.width / 2) - 170), (canvas.height / 2) - ((canvas.height / 2) - (28 + ia)));
                         }
                     }
                 }
             }
 
             avgdelta += delta > 0 ? delta : delta * -1;
-            cumulativedelta += delta;
+            // cumulativedelta é calculado no final para seguir a ordem cronológica
 
             x = X_price[i];
             y = Y_price[i];
@@ -1115,21 +1234,24 @@ const Sign = function () {
                 sellarrow = "⭣";
                 indecisionarrow = "⭥";
 
-                let formatpricemax = pricemax === 0 ? pricemax : +pricemax.toString().split('.')[1];
-                let formatpricenextmax = pricenextmax2 === 0 ? pricenextmax2 : +pricenextmax2.toString().split('.')[1];
-
-                if (formatpricemax.toString().length - formatpricenextmax.toString().length > 0) {
-                    let repeat = formatpricemax.toString().length - formatpricenextmax.toString().length;
-                    formatpricenextmax = +String(formatpricenextmax + "0".repeat(repeat));
-                }
-                if (formatpricenextmax.toString().length - formatpricemax.toString().length > 0) {
-                    let repeat = formatpricenextmax.toString().length - formatpricemax.toString().length;
-                    formatpricemax = +String(formatpricemax + "0".repeat(repeat));
-                }
-
-                switch (i) {
-                    case 0: difprice = formatpricemax - formatpricenextmax; break;
-                    case 1: difprice = formatpricenextmax - formatpricemax; break;
+                let p1 = +pricemax;
+                let p2 = +pricenextmax2;
+                
+                if (p1 === 0 || p2 === 0) {
+                    difprice = p1 === 0 ? 0 : p1; // Fallback behavior for initial state
+                } else {
+                    let decimals = Math.max(
+                        (p1.toString().split('.')[1] || '').length,
+                        (p2.toString().split('.')[1] || '').length
+                    );
+                    let multiplier = Math.pow(10, decimals);
+                    let points1 = Math.round(p1 * multiplier);
+                    let points2 = Math.round(p2 * multiplier);
+                    
+                    switch (i) {
+                        case 0: difprice = points1 - points2; break;
+                        case 1: difprice = points2 - points1; break;
+                    }
                 }
 
                 // Cores de tendência
@@ -1353,10 +1475,51 @@ const Sign = function () {
                 ctx.fillText("V:" + (sellmaxall + " - " + sellticks), x, y - (vremya_size * 5.6));
                 ctx.fillStyle = '#ddff00';
                 ctx.fillText("VOL:" + (sellmaxall + buymaxall), x, y - (vremya_size * 6.6));
+                
+                // Divergência de Delta (Esforço vs Resultado)
+                let isBullish = candleClose > openPrices[i];
+                let isBearish = candleClose < openPrices[i];
+                let isDivergence = (isBullish && delta < 0) || (isBearish && delta > 0);
+                
+                if (isDivergence) {
+                    ctx.fillStyle = '#ffcc00'; // Fundo Amarelo
+                    ctx.fillRect(x - 2, y - (vremya_size * 7.6) - 12, 70, 16);
+                    ctx.fillStyle = '#000000'; // Texto Preto
+                    ctx.font = 'bold 13px Verdana';
+                    ctx.fillText("⚠️ D:" + delta, x, y - (vremya_size * 7.6));
+                    ctx.font = '14px Verdana'; // Reset font
+                } else {
+                    ctx.fillStyle = '#ffffff';
+                    ctx.fillText("D:" + delta, x, y - (vremya_size * 7.6));
+                }
+                
                 ctx.fillStyle = '#ffffff';
-                ctx.fillText("D:" + delta, x, y - (vremya_size * 7.6));
                 ctx.fillText("T:" + ticks, x, y - (vremya_size * 8.6));
-                ctx.fillText("CD: 0", x, y - (vremya_size * 9.6));
+                
+                // Armazena os dados do Cumulative Delta para calculá-lo do mais antigo para o mais novo
+                let poc_y = (candleRowHeight * max_p_find) + ((canvas.height / 2) - ((candleRowHeight * qnticks) / 2)) + (candleRowHeight / 2);
+                let candle_x = (candleWidth * ((periodValue - 1) - i)) + (candleWidth / 2);
+                
+                let highPrice = parseFloat(candlesdata[i][0][0]);
+                let lowPrice = parseFloat(candlesdata[i][qnticks - 1][0]);
+
+                all_cd_info.push({ 
+                    delta: delta, 
+                    x: x, 
+                    y: y, 
+                    vremya_size: vremya_size,
+                    buy: buymaxall,
+                    sell: sellmaxall,
+                    isBullish: isBullish,
+                    isBearish: isBearish,
+                    pocY: poc_y,
+                    pocPrice: parseFloat(pricemax),
+                    highPrice: highPrice,
+                    lowPrice: lowPrice,
+                    pocVol: pocmax,
+                    totalVol: buymaxall + sellmaxall,
+                    candleX: candle_x
+                });
             }
 
             // Volume máximo
@@ -1430,7 +1593,7 @@ const Sign = function () {
                     } else if (color_text === '#ffffff') {
                         ArrowDraw(ctx, 'up', centerX, centerY, 150, 150, 'green', 1, 'str');
                         ArrowDraw(ctx, 'down', arrow_down_x, arrow_down_y, 150, 150, 'red', 1, 'str');
-                        ctx.fillText((candleClose + ' закр. на макс. объёме'), centerX + 30, arrow_down_y / 1.6);
+                        ctx.fillText((candleClose + ' fechou no vol. máx.'), centerX + 30, arrow_down_y / 1.6);
                         if (strelki_procent === 1) {
                             ctx.fillStyle = '#fff';
                             ctx.fillText(rash_down + '%', centerX + 50, arrow_down_y / po_up * 1.5);
@@ -1438,6 +1601,184 @@ const Sign = function () {
                         }
                     }
                 }
+            }
+        }
+
+        // [NOVOS ANALÍTICOS DE ORDER FLOW]
+        if (details === 1 && all_cd_info.length > 0) {
+            let running_cd = 0;
+            let cumBuyVol = 0, cumBuyPV = 0;
+            let cumSellVol = 0, cumSellPV = 0;
+            let buyVwapPath = [], sellVwapPath = [];
+            let nakedPOCs = [];
+
+            // Varremos de trás pra frente (mais velha -> mais nova)
+            for (let k = all_cd_info.length - 1; k >= 0; k--) {
+                let current = all_cd_info[k];
+                
+                // --- 1. Cumulative Delta ---
+                running_cd += current.delta;
+                ctx.font = '14px Verdana';
+                ctx.fillStyle = running_cd > 0 ? '#3afd60' : running_cd < 0 ? '#f54343' : '#ffffff';
+                ctx.fillText("CD:" + (running_cd > 0 ? '+' : '') + running_cd, current.x, current.y - (current.vremya_size * 9.6));
+
+                // --- 2. Delta Decay (Exhaustion) ---
+                if (k <= all_cd_info.length - 3) {
+                    let prev1 = all_cd_info[k + 1];
+                    let prev2 = all_cd_info[k + 2];
+                    
+                    if (current.isBullish && prev1.isBullish && prev2.isBullish) {
+                        if (current.delta > 0 && prev1.delta > 0 && prev2.delta > 0) {
+                            if (current.delta < prev1.delta && prev1.delta < prev2.delta) {
+                                ctx.font = '18px Verdana';
+                                ctx.fillStyle = '#ff9900';
+                                ctx.fillText("⏳", current.candleX - 10, current.y - (current.vremya_size * 10.6));
+                            }
+                        }
+                    }
+                    if (current.isBearish && prev1.isBearish && prev2.isBearish) {
+                        if (current.delta < 0 && prev1.delta < 0 && prev2.delta < 0) {
+                            if (current.delta > prev1.delta && prev1.delta > prev2.delta) { // Approaching 0
+                                ctx.font = '18px Verdana';
+                                ctx.fillStyle = '#ff9900';
+                                ctx.fillText("⏳", current.candleX - 10, current.y - (current.vremya_size * 10.6));
+                            }
+                        }
+                    }
+                }
+
+                // --- 3. Bid/Ask VWAP (Dados) ---
+                if (vwap_on === 1) {
+                    if (current.buy > 0) {
+                        cumBuyVol += current.buy;
+                        cumBuyPV += (current.pocY * current.buy);
+                    }
+                    if (current.sell > 0) {
+                        cumSellVol += current.sell;
+                        cumSellPV += (current.pocY * current.sell);
+                    }
+                    
+                    if (cumBuyVol > 0) buyVwapPath.push({ x: current.candleX, y: cumBuyPV / cumBuyVol });
+                    if (cumSellVol > 0) sellVwapPath.push({ x: current.candleX, y: cumSellPV / cumSellVol });
+                }
+
+                // --- 4. Naked POCs ---
+                // Checar quebra de Naked POCs anteriores
+                for (let p = nakedPOCs.length - 1; p >= 0; p--) {
+                    let poc = nakedPOCs[p];
+                    if (poc.active) {
+                        let cHigh = Math.max(current.highPrice, current.lowPrice);
+                        let cLow = Math.min(current.highPrice, current.lowPrice);
+                        if (poc.price >= cLow && poc.price <= cHigh) {
+                            poc.active = false;
+                            poc.endX = current.candleX;
+                        }
+                    }
+                }
+
+                // Identificar novo POC extremo
+                let imbalance = Math.abs(current.delta) / current.totalVol;
+                if (imbalance >= 0.65 && current.totalVol > 15) {
+                    nakedPOCs.push({
+                        price: current.pocPrice,
+                        y: current.pocY,
+                        startX: current.candleX,
+                        endX: canvas.width,
+                        isBuy: current.delta > 0,
+                        active: true
+                    });
+                }
+            }
+
+            // --- Desenhar Bid/Ask VWAP ---
+            if (vwap_on === 1) {
+                // Compradores (Verde)
+                if (buyVwapPath.length > 1) {
+                    ctx.beginPath();
+                    ctx.setLineDash([4, 4]);
+                    ctx.strokeStyle = '#00ff00';
+                    ctx.lineWidth = 1.5;
+                    ctx.moveTo(buyVwapPath[0].x, buyVwapPath[0].y);
+                    for (let n = 1; n < buyVwapPath.length; n++) ctx.lineTo(buyVwapPath[n].x, buyVwapPath[n].y);
+                    ctx.stroke();
+                }
+                // Vendedores (Vermelha)
+                if (sellVwapPath.length > 1) {
+                    ctx.beginPath();
+                    ctx.setLineDash([4, 4]);
+                    ctx.strokeStyle = '#ff0000';
+                    ctx.lineWidth = 1.5;
+                    ctx.moveTo(sellVwapPath[0].x, sellVwapPath[0].y);
+                    for (let n = 1; n < sellVwapPath.length; n++) ctx.lineTo(sellVwapPath[n].x, sellVwapPath[n].y);
+                    ctx.stroke();
+                }
+                ctx.setLineDash([]);
+            }
+
+            // --- Desenhar Naked POCs ---
+            ctx.setLineDash([2, 2]);
+            ctx.lineWidth = 1.5;
+            for (let poc of nakedPOCs) {
+                ctx.beginPath();
+                ctx.strokeStyle = poc.isBuy ? '#00ff00' : '#ff0000';
+                let finalX = poc.active ? canvas.width : poc.endX;
+                ctx.moveTo(poc.startX, poc.y);
+                ctx.lineTo(finalX, poc.y);
+                ctx.stroke();
+            }
+            ctx.setLineDash([]);
+        }
+
+        // [FASE 4] Micro-VWAP Ancorada pelo Fluxo
+        if (vwap_on === 1 && qntcandles > 0) {
+            let cumVol = 0;
+            let cumPV = 0;
+            let vwapPath = [];
+            
+            for (let i = qntcandles - 1; i >= 0; i--) {
+                if (!candlesdata[i]) continue;
+                let qnticks = candlesdata[i].length;
+                if (qnticks === 0) continue;
+                
+                let candleHigh = parseFloat(candlesdata[i][0][0]);
+                let candleLow = parseFloat(candlesdata[i][qnticks - 1][0]);
+                
+                for (let j = 0; j < qnticks; j++) {
+                    let price = parseFloat(candlesdata[i][j][0]);
+                    let vol = candlesdata[i][j][1];
+                    cumVol += vol;
+                    cumPV += price * vol;
+                }
+                
+                if (cumVol > 0) {
+                    let currentVWAP = cumPV / cumVol;
+                    
+                    let cRowHeight = ((data[i].tick.length / tickScale) * rowHeight) / qnticks;
+                    let y;
+                    if (candleHigh === candleLow) {
+                        y = canvas.height - cRowHeight;
+                    } else {
+                        let priceRatio = (currentVWAP - candleLow) / (candleHigh - candleLow);
+                        // y interpolates between the bottom block and the top block of the candle
+                        y = canvas.height - cRowHeight - (cRowHeight * (qnticks - 1) * priceRatio);
+                    }
+                    
+                    let x = (candleWidth * ((periodValue - 1) - i)) + (candleWidth / 2);
+                    vwapPath.push({ x: x, y: y });
+                }
+            }
+            
+            if (vwapPath.length > 1) {
+                ctx.beginPath();
+                ctx.strokeStyle = '#e040fb'; // Roxa Institucional
+                ctx.lineWidth = 3;
+                
+                for (let k = 0; k < vwapPath.length; k++) {
+                    if (k === 0) ctx.moveTo(vwapPath[k].x, vwapPath[k].y);
+                    else ctx.lineTo(vwapPath[k].x, vwapPath[k].y);
+                }
+                ctx.stroke();
+                ctx.lineWidth = 1;
             }
         }
 
@@ -1453,19 +1794,21 @@ const Sign = function () {
         console.log('Carregando dados...');
         showElement($preload, 'fade');
 
-        const selectedValue = $pair.getAttribute('val');
+        const selectedValue = $pair.getAttribute('data-val');
         const selectedElement = document.getElementById(selectedValue.replace(/[/]/g, '_')) ||
-            document.querySelector('.sels[val="' + selectedValue + '"]');
+            document.querySelector('.sels[data-val="' + selectedValue + '"]');
         if (!selectedElement) {
             console.error('Ativo não encontrado:', selectedValue);
             hideElement($preload, 'fade');
             return;
         }
-        let selectedPlatform = selectedElement.getAttribute('data');
+        let selectedPlatform = selectedElement.getAttribute('data-platform');
 
         if (selectedPlatform !== currentPlatform || !websocket) {
             currentPlatform = selectedPlatform;
             if (websocket) websocket.close();
+
+            updateWsStatus('connecting');
 
             if (currentPlatform === 'OlympTrade') {
                 console.log('OlympTrade');
@@ -1481,6 +1824,8 @@ const Sign = function () {
             }
 
             websocket.onopen = function () {
+                updateWsStatus('connected');
+                main.reconnectDelay = 1000;
                 if (currentPlatform === 'OlympTrade') {
                     let sendMsg = '[{"t":2,"e":4,"d":[{"p":"' + pairName + '","tf":' + barSize + '}]}]';
                     websocket.send(sendMsg);
@@ -1494,8 +1839,12 @@ const Sign = function () {
             };
 
             websocket.onclose = function () {
-                console.log('Conexão fechada...');
-                main.connectWebSocket($pair.getAttribute('val'), $size.value);
+                updateWsStatus('error');
+                main.reconnectDelay = Math.min((main.reconnectDelay || 1000) * 2, 30000);
+                console.log(`Conexão fechada... Reconectando em ${main.reconnectDelay / 1000}s`);
+                setTimeout(() => {
+                    main.connectWebSocket($pair.getAttribute('data-val'), $size.value);
+                }, main.reconnectDelay);
             };
 
             websocket.onmessage = function (event) {
@@ -1510,7 +1859,8 @@ const Sign = function () {
                         return;
                     }
                     if (parsed.type === 'auth_error') {
-                        console.error('Falha na autenticação Binomo:', parsed.message);
+                        updateWsStatus('error');
+                        console.log('Proxy falhou a autenticação:', parsed.message);
                         return;
                     }
                     if (!parsed.data || !parsed.data[0] || !parsed.data[0].assets) return;
@@ -1630,8 +1980,13 @@ const Sign = function () {
             }
 
             if (lastQuote === 0 && arrayprice[0].e === 1) lastQuote = arrayprice[0].d[0].q;
-            if (arrayprice[0].d) {
-                if (lastQuote === arrayprice[0].d[0].close) duplicateCount++;
+            if (arrayprice[0].d && arrayprice[0].d[0]) {
+                if (lastQuote === arrayprice[0].d[0].close) {
+                    duplicateCount++;
+                } else {
+                    lastQuote = arrayprice[0].d[0].close;
+                    duplicateCount = 0;
+                }
             }
 
             if (arrayprice[0].e === 1) {
@@ -1673,7 +2028,12 @@ const Sign = function () {
 
             if (lastQuote === 0 && arrayprice.tick) lastQuote = arrayprice.tick.quote;
             if (arrayprice.tick) {
-                if (lastQuote === arrayprice.tick.quote) duplicateCount++;
+                if (lastQuote === arrayprice.tick.quote) {
+                    duplicateCount++;
+                } else {
+                    lastQuote = arrayprice.tick.quote;
+                    duplicateCount = 0;
+                }
             }
 
             if (arrayprice.tick) {
@@ -1731,7 +2091,12 @@ const Sign = function () {
                 lastQuote = arrayprice.data[0].assets[0].rate;
             }
             if (arrayprice.data[0].assets) {
-                if (lastQuote === arrayprice.data[0].assets[0].rate) duplicateCount++;
+                if (lastQuote === arrayprice.data[0].assets[0].rate) {
+                    duplicateCount++;
+                } else {
+                    lastQuote = arrayprice.data[0].assets[0].rate;
+                    duplicateCount = 0;
+                }
             }
 
             if (arrayprice.errors[0]) {
@@ -1779,8 +2144,6 @@ const Sign = function () {
             }
             main.processCandle(newCandle);
         }
-
-        Menu();
     };
 
     this.indi = function () {
@@ -1807,25 +2170,7 @@ const Sign = function () {
             priceList.push([price, priceCounts[price]]);
         }
 
-        let listLength = priceList.length;
-        let maxIndex, sortedData = [];
-        let currentPrice;
-
-        for (i = 0; i < listLength; i++) {
-            if (Number(priceList[i][0]) > 0) {
-                maxIndex = i;
-                currentPrice = priceList[i][0];
-                for (length = 0; length < listLength; length++) {
-                    if (Number(priceList[length][0]) > currentPrice) {
-                        currentPrice = priceList[length][0];
-                        maxIndex = length;
-                        if (i > 0) i--;
-                    }
-                }
-                sortedData.push([currentPrice, priceList[maxIndex][1]]);
-                priceList[maxIndex][0] = 0;
-            }
-        }
+        let sortedData = priceList.filter(item => Number(item[0]) > 0).sort((a, b) => Number(b[0]) - Number(a[0]));
 
         ctx.clearRect(0, 0, canvas.width, canvas.height);
         main.drawVerticalVolume(sortedData, maxCount);
@@ -1908,7 +2253,7 @@ const Sign = function () {
 
         const settings = {
             aff: affValue,
-            pair: $pair.getAttribute('val'),
+            pair: $pair.getAttribute('data-val'),
             period: $period.value,
             size: $size.value,
             date: savedSettings.date
@@ -1916,7 +2261,7 @@ const Sign = function () {
 
         serverErrorCount = 0;
         localStorage.setItem('dsav', JSON.stringify(settings));
-        main.connectWebSocket($pair.getAttribute('val'), $size.value);
+        main.connectWebSocket($pair.getAttribute('data-val'), $size.value);
     };
 
     // Event listeners (Vanilla JS)
@@ -1941,8 +2286,8 @@ const Sign = function () {
         el.setAttribute('tabindex', '0');
         el.addEventListener('click', function (event) {
             event.stopPropagation();
-            if (this.getAttribute('val') !== $pair.getAttribute('val')) {
-                $pair.setAttribute('val', this.getAttribute('val'));
+            if (this.getAttribute('data-val') !== $pair.getAttribute('data-val')) {
+                $pair.setAttribute('data-val', this.getAttribute('data-val'));
                 $pair.innerHTML = this.innerHTML;
                 main.changePair();
             }
@@ -1991,7 +2336,7 @@ const Sign = function () {
 
         const settings = {
             aff: affValue,
-            pair: $pair.getAttribute('val'),
+            pair: $pair.getAttribute('data-val'),
             period: $period.value,
             size: $size.value,
             date: savedSettings.date
@@ -2007,9 +2352,9 @@ const Sign = function () {
     if (savedSettings) {
         if (savedSettings.pair) {
             const savedPairElement = document.getElementById(savedSettings.pair.replace(/[/]/g, '_')) ||
-                document.querySelector('.sels[val="' + savedSettings.pair + '"]');
+                document.querySelector('.sels[data-val="' + savedSettings.pair + '"]');
             if (savedPairElement) {
-                $pair.setAttribute('val', savedSettings.pair);
+                $pair.setAttribute('data-val', savedSettings.pair);
                 $pair.innerHTML = savedPairElement.innerHTML;
             }
         }
@@ -2030,8 +2375,30 @@ const Sign = function () {
         savedSettings = defaultSettings;
     }
 
+    // Inicializar Menu uma vez e escutar mudanças
+    Menu();
+    document.getElementById('Menu').addEventListener('change', Menu);
+
+    // Criar indicador de status WS visual
+    const wsStatus = document.createElement('div');
+    wsStatus.id = 'ws-status';
+    wsStatus.title = 'Status da Conexão';
+    wsStatus.style.cssText = 'position:absolute; right:520px; top:12px; width:10px; height:10px; border-radius:50%; background:#f54343; box-shadow:0 0 5px #f54343; z-index:100; transition:background 0.3s, box-shadow 0.3s;';
+    document.querySelector('.divinp').appendChild(wsStatus);
+    
+    function updateWsStatus(status) {
+        if (!document.getElementById('ws-status')) return;
+        let color = '#f54343'; // vermelho (erro/fechado)
+        if (status === 'connected') color = '#3afd60'; // verde
+        if (status === 'connecting') color = '#ddff00'; // amarelo
+        document.getElementById('ws-status').style.background = color;
+        document.getElementById('ws-status').style.boxShadow = `0 0 5px ${color}`;
+    }
+    // Tornar função global para que `main.connectWebSocket` consiga acessá-la
+    window.updateWsStatus = updateWsStatus;
+
     // Conectar ao WebSocket
-    main.connectWebSocket(document.getElementById('pair').getAttribute('val'), document.getElementById('size').value);
+    main.connectWebSocket(document.getElementById('pair').getAttribute('data-val'), document.getElementById('size').value);
 
     // Adicionar versão
     let versionLink = document.createElement('a');
