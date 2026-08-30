@@ -1,6 +1,6 @@
 ﻿# TODO VAMOD
 
-Atualizado em: 2026-08-30
+Atualizado em: 2026-08-30 (revisado apos investigacao do relogio)
 
 ## Status atual
 
@@ -44,11 +44,15 @@ O proxy local esta ativo, autenticado e seguro. A interface do proxy foi redesen
 - [x] Adicionar tela de login por PIN ao proxy (VAMOD_APP_PIN no .env).
 - [x] Substituir formulario de token Binomo por PIN local no Vamod_Proxy.html.
 - [x] Testar e validar os tres cenarios de autenticacao WS (sem segredo, certo, errado).
+- [x] Implementar fase1_report.py — relatorio de qualidade do feed com latencia, gaps e Tick Pressure.
+- [x] Investigar dessincronismo de relogio da Binomo (investigate_clock.py).
+- [x] Confirmar que created_at e timestamp sintetico — usar provider_time como referencia.
+- [x] Confirmar estrutura interna do feed: 5 ticks/segundo em clusters de 200ms (sintetico).
 
 ## Proxima sessao
 
 - [ ] Deixar o proxy coletando ticks por uma sessao longa (minimo 2h).
-- [ ] Medir latencia do provedor separadamente da latencia local.
+- [x] Medir latencia do provedor separadamente da latencia local (provider_time->received_at p50=67ms, p95=1083ms).
 - [ ] Definir formalmente as metricas de Tick Pressure e persistencia.
 - [ ] Criar registro de sinais hipoteticos, sem ordens reais (Fase 3 Roadmap).
 - [ ] Separar dados de desenvolvimento e teste fora da amostra.
