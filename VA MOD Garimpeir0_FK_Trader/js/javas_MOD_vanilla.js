@@ -1934,8 +1934,11 @@ const Sign = function () {
                         websocket = new WebSocket(VAMOD_PROXY_WS);
                     }
                     websocket.onopen = function () {
+                        // Passo 1: segredo de sessão (obrigatório antes do auth)
+                        websocket.send(JSON.stringify({ type: 'session', secret: VAMOD_WS_SECRET }));
+                        // Passo 2: credenciais Binomo
                         websocket.send(JSON.stringify({ type: 'auth', token: '', deviceId: '' }));
-                        console.log('Autenticando via proxy');
+                        console.log('Autenticando via proxy (reconexão)');
                     };
                 } else {
                     websocket.send('unsubscribe:' + main.data.pair);
