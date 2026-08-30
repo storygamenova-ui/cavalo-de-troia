@@ -505,8 +505,9 @@ function Menu() {
 
 const Sign = function () {
     let selectedPrice = 0;
-    mainpocmaxall = [];
+    // P3: mainpocmaxall era inicializado mas nunca lido externamente — removido
     let X_price, Y_price, candleColors, openPrices;
+    let open = [];   // P3: era window.open[] (conflito com função nativa do browser)
 
     let main = this,
         websocket,
@@ -711,12 +712,14 @@ const Sign = function () {
                 if (minut < 10) minut = '0' + minut;
                 if (sec < 10) sec = ':' + '0' + sec;
                 else if (sec < 0) sec = 0;
+                // P1: comparação numérica — sec pode ser string após concatenação ':0'+sec
+                let secNum = parseInt(sec) || 0;
                 if (timer === 1) {
-                    if (sec <= '45' && sec > '35') ctx.fillStyle = '#ffff00';
-                    if (sec <= '35' && sec > '30') ctx.fillStyle = '#ff0000';
+                    if (secNum <= 45 && secNum > 35) ctx.fillStyle = '#ffff00';
+                    if (secNum <= 35 && secNum > 30) ctx.fillStyle = '#ff0000';
                 } else {
-                    if (sec >= '15' && sec < '25') ctx.fillStyle = '#ffff00';
-                    if (sec >= '25' && sec < '30') ctx.fillStyle = '#ff0000';
+                    if (secNum >= 15 && secNum < 25) ctx.fillStyle = '#ffff00';
+                    if (secNum >= 25 && secNum < 30) ctx.fillStyle = '#ff0000';
                 }
                 ctx.fillText(priceData[index][0], ((canvas.width / 100) * 20) - (priceData[index][0].length * 8), (rowHeight * index) + temp);
             }
@@ -751,7 +754,7 @@ const Sign = function () {
                 ctx.moveTo(0, rowHeight * index + ((Number.isInteger((dataLength - 1) / 2)) ? rowHeight / 2 : rowHeight - rowHeight));
                 ctx.lineTo((canvas.width) / 100 * 30.2, rowHeight * index + ((Number.isInteger((dataLength - 1) / 2)) ? rowHeight / 2 : rowHeight - rowHeight));
                 ctx.stroke();
-                ctx.lineWidth = 2;
+                ctx.lineWidth = 1; // P2: reset para padrão (era 2, afetava draws seguintes)
             }
         }
     };
@@ -821,10 +824,12 @@ const Sign = function () {
                 }
                 if (minute < 10) minute = '0' + minute;
                 if (minute > 59) { minute = '00'; hour = (parseInt(hour) + 1); }
-                if (hour < 10) hour = '0' + plus;
+                if (hour < 10) hour = '0' + hour; // P3: era '0'+plus (exibia hora errada)
                 if (clockStr > 59) clockStr = '00';
-                if (clockStr <= '45' && clockStr > '35') ctx.fillStyle = '#ffff00';
-                if (clockStr <= '35' && clockStr > '30') ctx.fillStyle = '#ff0000';
+                // P1: comparação numérica
+                let csNum1 = parseInt(clockStr) || 0;
+                if (csNum1 <= 45 && csNum1 > 35) ctx.fillStyle = '#ffff00';
+                if (csNum1 <= 35 && csNum1 > 30) ctx.fillStyle = '#ff0000';
             } else {
                 minute = (candleTime.getMinutes() + plus);
                 if (index < 1) {
@@ -838,8 +843,10 @@ const Sign = function () {
                 if (minute > 59) { minute = '00'; hour = (parseInt(hour) + plus); }
                 if (hour < 10) hour = '0' + hour;
                 if (clockStr > 59) clockStr = '00';
-                if (clockStr >= '15' && clockStr < '25') ctx.fillStyle = '#ffff00';
-                if (clockStr >= '25' && clockStr < '30') ctx.fillStyle = '#ff0000';
+                // P1: comparação numérica
+                let csNum2 = parseInt(clockStr) || 0;
+                if (csNum2 >= 15 && csNum2 < 25) ctx.fillStyle = '#ffff00';
+                if (csNum2 >= 25 && csNum2 < 30) ctx.fillStyle = '#ff0000';
             }
 
             if (index < 1) {
@@ -918,7 +925,7 @@ const Sign = function () {
         let tickszero = [];
 
         for (let i = 0; i < qntcandles; i++) {
-            teste = [];
+            // P3: 'teste = []' era variável órfã nunca lida — removida
             let qnticks = candlesdata[i].length;
             candleRowHeight = ((data[i].tick.length / tickScale) * rowHeight) / qnticks;
             // Usar o tick mais antigo como close de referência para classificação Buy/Sell.
@@ -927,7 +934,7 @@ const Sign = function () {
             // Para velas fechadas usamos o close definitivo (tick[0], que já não muda).
             candleClose = data[i].tick[0].close;
 
-            open[i] = openPrices[i];
+            open[i] = openPrices[i]; // 'open' agora declarado como let no topo de Sign()
             candleHigh = candlesdata[i][0][0];
             candleLow = candlesdata[i][qnticks - 1][0];
 
@@ -1127,7 +1134,7 @@ const Sign = function () {
                         ctx.strokeStyle = '#ffff00';
                         ctx.lineWidth = 2;
                         ctx.strokeRect(candleWidth * ((periodValue - 1) - i), canvas.height - (candleRowHeight * (qnticks - length)), candleWidthCalc - ((candleWidthCalc / 100) * 10), candleRowHeight - (candleRowHeight / 100));
-                        ctx.lineWidth = 1;
+                        ctx.lineWidth = 1; // P2: reset explícito após imbalance stroke
                     }
                 }
 
@@ -2174,19 +2181,21 @@ const Sign = function () {
         if (!data[0].tick) return;
 
         let periodValue = $period.value;
-        let priceCounts = [], maxCount = 0, priceList = [];
+        // P1: era array esparso com índice float — substituído por Map para evitar
+        // array esparso em memória e garantir iteração correta
+        let priceCounts = new Map(), maxCount = 0, priceList = [];
 
         for (i = 0; i < periodValue; i++) {
             if (!data[i].tick) break;
             for (length = 0; length < data[i].tick.length; length++) {
-                if (!priceCounts[data[i].tick[length].close]) priceCounts[data[i].tick[length].close] = 1;
-                else priceCounts[data[i].tick[length].close]++;
+                let p = data[i].tick[length].close;
+                priceCounts.set(p, (priceCounts.get(p) || 0) + 1);
             }
         }
 
-        for (const price in priceCounts) {
-            if (priceCounts[price] > maxCount) maxCount = priceCounts[price];
-            priceList.push([price, priceCounts[price]]);
+        for (const [price, count] of priceCounts) {
+            if (count > maxCount) maxCount = count;
+            priceList.push([price, count]);
         }
 
         let sortedData = priceList.filter(item => Number(item[0]) > 0).sort((a, b) => Number(b[0]) - Number(a[0]));
@@ -2210,7 +2219,11 @@ const Sign = function () {
                 if (candleData.time > lastBarTime) {
                     lastBarTime = candleData.time + 10;
                     main.data.data.unshift(candleData);
-                    localStorage.setItem('data', JSON.stringify(main.data));
+                    // P2: limita array a 200 velas para evitar crescimento ilimitado em memória
+                    if (main.data.data.length > 200) main.data.data.length = 200;
+                    // P3: chave inclui par+barsize para evitar colisão com outros indicadores
+                    let lsKey = 'vamod_data_' + main.data.pair + '_' + main.data.barsize;
+                    localStorage.setItem(lsKey, JSON.stringify(main.data));
                 }
             } else {
                 if (candleData.close) {
@@ -2233,7 +2246,9 @@ const Sign = function () {
         } else {
             if (candleData.data) {
                 if (!isConnected) {
-                    const savedData = JSON.parse(localStorage.getItem('data'));
+                    // P3: chave inclui par+barsize (alinhado com o setItem acima)
+                    let lsKey = 'vamod_data_' + candleData.pair + '_' + candleData.barsize;
+                    const savedData = JSON.parse(localStorage.getItem(lsKey));
                     if (savedData) {
                         if (savedData.pair === candleData.pair && savedData.barsize === candleData.barsize) {
                             main.data = savedData;
@@ -2429,7 +2444,7 @@ const Sign = function () {
     // Adicionar versão
     let versionLink = document.createElement('a');
     let versionLabel = document.createElement('LABEL');
-    versionLabel.textContent = ' Ver 0.0.3.5 (Vanilla JS) ';
+    versionLabel.textContent = ' Ver 0.0.3.6 (Vanilla JS) ';
     versionLabel.style.right = '15px';
     versionLabel.style.bottom = '5px';
     versionLabel.style.position = 'absolute';
