@@ -582,22 +582,35 @@ const Sign = function () {
         let tim, hour, plus, minut, sec;
 
         // ── Triângulo zona de compra — zona FIXA no canto inferior esquerdo ──────
-        // Posição fixa em percentual do canvas, sem cálculo de preço ou volume.
-        // Base vertical na borda esquerda (x=0), vértice apontando para a direita.
-        // Ocupa os últimos 35% da altura do profile.
         {
-            let profileH = canvas.height - ((canvas.height / 100) * 20); // altura útil do profile
-            let triTopY  = profileH * 0.72;    // topo da base = 72% da altura do profile
-            let triBotY  = profileH;           // fundo da base = fim do profile
-            let triW     = volumeBarWidth * 150; // largura maior para triângulo mais expressivo
-
-            // Triângulo: base vertical esquerda, vértice à direita no nível do topo
+            let profileH = canvas.height - ((canvas.height / 100) * 20);
+            let triTopY  = profileH * 0.72;
+            let triBotY  = profileH;
+            let triW     = volumeBarWidth * 150;
             ctx.beginPath();
-            ctx.moveTo(0,     triTopY);  // canto superior esquerdo da base
-            ctx.lineTo(triW,  triTopY);  // vértice à direita
-            ctx.lineTo(0,     triBotY);  // canto inferior esquerdo da base
+            ctx.moveTo(0,     triTopY);
+            ctx.lineTo(triW,  triTopY);
+            ctx.lineTo(0,     triBotY);
             ctx.closePath();
             ctx.fillStyle = 'rgba(0, 220, 80, 0.10)';
+            ctx.fill();
+        }
+
+        // ── Triângulo zona de venda — zona FIXA no canto superior esquerdo ───────
+        // Espelho invertido do triângulo de compra: base no topo, vértice à direita no fundo da base
+        {
+            let profileH = canvas.height - ((canvas.height / 100) * 20);
+            let triTopY  = 0;                  // topo da base = topo do profile
+            let triBotY  = profileH * 0.28;   // fundo da base = 28% da altura do profile
+            let triW     = volumeBarWidth * 150;
+
+            // Triângulo: (0,triBotY) → (triW,triBotY) → (0,triTopY)
+            ctx.beginPath();
+            ctx.moveTo(0,     triBotY);  // canto inferior esquerdo da base
+            ctx.lineTo(triW,  triBotY);  // vértice à direita
+            ctx.lineTo(0,     triTopY);  // canto superior esquerdo da base
+            ctx.closePath();
+            ctx.fillStyle = 'rgba(220, 50, 50, 0.10)';
             ctx.fill();
         }
         // ─────────────────────────────────────────────────────────────────────────
@@ -2454,7 +2467,7 @@ const Sign = function () {
     // Adicionar versão
     let versionLink = document.createElement('a');
     let versionLabel = document.createElement('LABEL');
-    versionLabel.textContent = ' Ver 0.0.5.7 (Vanilla JS) ';
+    versionLabel.textContent = ' Ver 0.0.5.8 (Vanilla JS) ';
     versionLabel.style.right = '15px';
     versionLabel.style.bottom = '5px';
     versionLabel.style.position = 'absolute';
