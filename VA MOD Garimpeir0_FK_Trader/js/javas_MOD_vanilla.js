@@ -1460,7 +1460,10 @@ const Sign = function () {
                     ctx.fillText("⚠️ D:" + delta, x, y - (vremya_size * 7.6));
                     ctx.font = '14px Verdana'; // Reset font
                 } else {
-                    ctx.fillStyle = '#ffffff';
+                    // Verde se comprador (delta > 0), Vermelho se vendedor (delta < 0), Branco se zero
+                    if (delta > 0) ctx.fillStyle = '#00ffb2';
+                    else if (delta < 0) ctx.fillStyle = '#f54343';
+                    else ctx.fillStyle = '#ffffff';
                     ctx.fillText("D:" + delta, x, y - (vremya_size * 7.6));
                 }
                 
@@ -2409,7 +2412,7 @@ const Sign = function () {
     // Adicionar versão
     let versionLink = document.createElement('a');
     let versionLabel = document.createElement('LABEL');
-    versionLabel.textContent = ' Ver 0.0.4.2 (Vanilla JS) ';
+    versionLabel.textContent = ' Ver 0.0.4.3 (Vanilla JS) ';
     versionLabel.style.right = '15px';
     versionLabel.style.bottom = '5px';
     versionLabel.style.position = 'absolute';
