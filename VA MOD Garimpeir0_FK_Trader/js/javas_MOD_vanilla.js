@@ -2195,7 +2195,8 @@ const Sign = function () {
 
         for (const [price, count] of priceCounts) {
             if (count > maxCount) maxCount = count;
-            priceList.push([price, count]);
+            // Converte price para string — drawVerticalVolume usa .split('.') e .length
+            priceList.push([String(price), count]);
         }
 
         let sortedData = priceList.filter(item => Number(item[0]) > 0).sort((a, b) => Number(b[0]) - Number(a[0]));
@@ -2409,6 +2410,10 @@ const Sign = function () {
         savedSettings = defaultSettings;
     }
 
+    // Limpa chave legada 'data' de versões anteriores a 0.0.3.6 (sem limite de 200 velas)
+    // evita QuotaExceededError em browsers com cache antigo
+    try { localStorage.removeItem('data'); } catch (e) {}
+
     // Inicializar Menu uma vez e escutar mudanças
     Menu();
     document.getElementById('Menu').addEventListener('change', Menu);
@@ -2444,7 +2449,7 @@ const Sign = function () {
     // Adicionar versão
     let versionLink = document.createElement('a');
     let versionLabel = document.createElement('LABEL');
-    versionLabel.textContent = ' Ver 0.0.3.6 (Vanilla JS) ';
+    versionLabel.textContent = ' Ver 0.0.3.7 (Vanilla JS) ';
     versionLabel.style.right = '15px';
     versionLabel.style.bottom = '5px';
     versionLabel.style.position = 'absolute';
