@@ -1859,10 +1859,12 @@ const Sign = function () {
                         return;
                     }
                     if (!parsed.data || !parsed.data[0] || !parsed.data[0].assets) return;
-                    if (parsed.data[0].assets && parsed.data[0].assets[0].created_at) {
+                    if (parsed.data[0].assets && parsed.data[0].assets[0].provider_time) {
                         console.log('Tick Binomo recebido:', parsed.data[0].assets[0].rate);
                         hideElement($preload, 'fade');
-                        timer_temp = parsed.data[0].assets[0].created_at;
+                        // Usar provider_time (timestamp real do gerador) em vez de created_at
+                        // (created_at é sempre ceil(provider_time) truncado ao segundo — inútil para timing)
+                        timer_temp = parsed.data[0].assets[0].provider_time;
                         timer_test = new Date(timer_temp);
                         timer_glob_sec = timer_test.getSeconds();
                         kotirovka = parsed.data[0].assets[0].rate;
@@ -2108,8 +2110,11 @@ const Sign = function () {
                     arrayprice.rate = Math.trunc(num * KF) / KF;
                 }
 
-                timestamp = String(Date.parse(arrayprice.created_at));
-                let tim_00 = Date.parse(arrayprice.created_at);
+                // provider_time: timestamp real do gerador Binomo (granularidade 200ms).
+                // created_at era ceil(provider_time) ao segundo — causava viés de +0 a +1s
+                // no agrupamento de candles e no cronômetro descendente.
+                timestamp = String(Date.parse(arrayprice.provider_time));
+                let tim_00 = Date.parse(arrayprice.provider_time);
                 test_time = new Date(tim_00);
                 glob_sec = test_time.getSeconds();
                 glob_min = test_time.getMinutes();
@@ -2408,7 +2413,7 @@ const Sign = function () {
     // Adicionar versão
     let versionLink = document.createElement('a');
     let versionLabel = document.createElement('LABEL');
-    versionLabel.textContent = ' Ver 0.0.3.3 (Vanilla JS) ';
+    versionLabel.textContent = ' Ver 0.0.3.4 (Vanilla JS) ';
     versionLabel.style.right = '15px';
     versionLabel.style.bottom = '5px';
     versionLabel.style.position = 'absolute';

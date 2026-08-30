@@ -47,6 +47,7 @@ O proxy local esta ativo, autenticado e seguro. A interface do proxy foi redesen
 - [x] Remover VAMOD_WS_SECRET hardcoded do javas_MOD_vanilla.js (era P0 de seguranca).
 - [x] Adicionar tela de login por PIN ao Vamod_Garimpeiro_FK_trader.html (fluxo POST /api/login -> secret -> connectWebSocket).
 - [x] Versao atualizada para 0.0.3.3.
+- [x] Substituir created_at por provider_time no preprocessData e onmessage Binomo (v0.0.3.4).
 - [x] Implementar fase1_report.py — relatorio de qualidade do feed com latencia, gaps e Tick Pressure.
 - [x] Investigar dessincronismo de relogio da Binomo (investigate_clock.py).
 - [x] Confirmar que created_at e timestamp sintetico — usar provider_time como referencia.
