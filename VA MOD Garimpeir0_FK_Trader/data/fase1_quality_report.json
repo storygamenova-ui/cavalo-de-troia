@@ -1,0 +1,141 @@
+{
+  "fase1_status": "CONCLUIDA",
+  "sample": {
+    "tick_count": 87542,
+    "first_received_at": "2026-08-23T16:13:40.223926+00:00",
+    "last_received_at": "2026-08-30T14:20:19.419895+00:00",
+    "duration_hours": 166.11,
+    "sessions_detected": 32,
+    "gaps_detected": 31,
+    "gaps_sample": [
+      {
+        "at": "2026-08-23T16:20:11.416716+00:00",
+        "gap_s": 391.193
+      },
+      {
+        "at": "2026-08-23T17:00:38.591162+00:00",
+        "gap_s": 11.98
+      },
+      {
+        "at": "2026-08-23T17:01:31.416797+00:00",
+        "gap_s": 49.223
+      },
+      {
+        "at": "2026-08-23T17:15:38.604307+00:00",
+        "gap_s": 2.405
+      },
+      {
+        "at": "2026-08-23T17:16:01.796073+00:00",
+        "gap_s": 2.393
+      },
+      {
+        "at": "2026-08-23T17:18:08.190325+00:00",
+        "gap_s": 2.384
+      },
+      {
+        "at": "2026-08-23T18:57:59.783059+00:00",
+        "gap_s": 2454.393
+      },
+      {
+        "at": "2026-08-23T19:29:08.175440+00:00",
+        "gap_s": 270.404
+      },
+      {
+        "at": "2026-08-23T19:56:14.153792+00:00",
+        "gap_s": 487.18
+      },
+      {
+        "at": "2026-08-23T21:28:23.748944+00:00",
+        "gap_s": 3794.786
+      }
+    ]
+  },
+  "latency_ms": {
+    "provider_to_received_p50": 66.63,
+    "provider_to_received_p95": 1082.58,
+    "provider_to_received_mean": 202.42,
+    "provider_to_created_p50": 502.0,
+    "created_to_received_p50": -398.23,
+    "note": "provider->received=latencia total | provider->created=atraso Binomo | created->received=rede+proxy"
+  },
+  "quality": {
+    "interval_ms_p50": 399.54,
+    "interval_ms_p95": 411.56,
+    "repeat_flag_count": 76,
+    "flat_price_count": 12753,
+    "flat_price_rate": 0.1457,
+    "spread_relative_p50": 4.7e-11,
+    "synthetic_confirmed": true
+  },
+  "tick_pressure": {
+    "definition": "TP(n)=soma(dir_i, W=20)/W | dir: +1 alta / -1 baixa / 0 flat | unidade: [-1,+1]",
+    "window_W": 20,
+    "series_length": 87522,
+    "p50": 0.0,
+    "p5": -0.3,
+    "p95": 0.35,
+    "regimes": {
+      "bullish_pct": 5.52,
+      "bearish_pct": 4.57,
+      "neutral_pct": 89.91
+    }
+  },
+  "hourly": {
+    "00h": {
+      "ticks": 11069,
+      "up_ratio": 0.5079
+    },
+    "01h": {
+      "ticks": 14746,
+      "up_ratio": 0.5062
+    },
+    "02h": {
+      "ticks": 275,
+      "up_ratio": 0.4699
+    },
+    "03h": {
+      "ticks": 1751,
+      "up_ratio": 0.5068
+    },
+    "14h": {
+      "ticks": 2929,
+      "up_ratio": 0.5103
+    },
+    "16h": {
+      "ticks": 5812,
+      "up_ratio": 0.5122
+    },
+    "17h": {
+      "ticks": 12998,
+      "up_ratio": 0.5049
+    },
+    "18h": {
+      "ticks": 2789,
+      "up_ratio": 0.5118
+    },
+    "19h": {
+      "ticks": 9677,
+      "up_ratio": 0.4941
+    },
+    "20h": {
+      "ticks": 7341,
+      "up_ratio": 0.5018
+    },
+    "21h": {
+      "ticks": 4595,
+      "up_ratio": 0.5036
+    },
+    "22h": {
+      "ticks": 7161,
+      "up_ratio": 0.5035
+    },
+    "23h": {
+      "ticks": 6399,
+      "up_ratio": 0.5016
+    }
+  },
+  "interpretation": {
+    "warning": "Tick nao e volume negociado. Bid/ask nao e Level 2. Nao inferir intencao institucional.",
+    "net_directional_pressure": 0.0084
+  }
+}
