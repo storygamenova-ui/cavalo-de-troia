@@ -581,26 +581,34 @@ const Sign = function () {
         let vertikal, vertik, temp, temp_2;
         let tim, hour, plus, minut, sec;
 
-        // ── Triângulo zona de compra — ESTÁTICO, ancorado no POC do profile ──────
-        // POC = barra de maior volume = topo do triângulo (não muda com o preço)
-        // Triângulo retângulo:
-        //   - topo horizontal no nível do POC (y=pocY), largura = ponta da barra do POC
-        //   - lado esquerdo vertical (x=0) do POC até o fundo
-        //   - hipotenusa do canto superior direito (ponta POC) ao canto inferior esquerdo
+        // ── Triângulo zona de compra — ESTÁTICO, na região abaixo do close ───────
+        // Topo = linha do close (divisória verde/vermelho)
+        // Largura do topo = barra de maior volume NA ZONA VERDE (abaixo do close)
+        // Fundo = último índice do profile
+        // É estático: calculado uma vez por redesenho, não segue o tick
         {
-            let pocIdx = 0;
-            for (let k = 1; k < dataLength; k++) {
-                if (priceData[k][1] > priceData[pocIdx][1]) pocIdx = k;
+            // 1. Encontra o índice do close no profile
+            let closeVal = Number(main.data.data[0].close);
+            let closeIdx = 0;
+            let minD = Infinity;
+            for (let k = 0; k < dataLength; k++) {
+                let d = Math.abs(Number(priceData[k][0]) - closeVal);
+                if (d < minD) { minD = d; closeIdx = k; }
             }
-            let pocBarW = (priceData[pocIdx][1] / volumeScale) * volumeBarWidth;
-            let pocY    = pocIdx * rowHeight;           // y do topo do triângulo (fixo no POC)
-            let bottomY = dataLength * rowHeight;       // y do fundo do profile
+            // 2. Barra mais longa ABAIXO do close (zona verde, índices > closeIdx)
+            let maxGreenIdx = closeIdx;
+            for (let k = closeIdx + 1; k < dataLength; k++) {
+                if (priceData[k][1] > priceData[maxGreenIdx][1]) maxGreenIdx = k;
+            }
+            let topW    = (priceData[maxGreenIdx][1] / volumeScale) * volumeBarWidth;
+            let topY    = closeIdx * rowHeight;      // topo = linha do close
+            let bottomY = dataLength * rowHeight;    // fundo do profile
 
-            // Triângulo: (0,pocY) → (pocBarW,pocY) → (0,bottomY)
+            // Triângulo: (0,topY) → (topW,topY) → (0,bottomY)
             ctx.beginPath();
-            ctx.moveTo(0,        pocY);     // canto superior esquerdo (nível do POC)
-            ctx.lineTo(pocBarW,  pocY);     // canto superior direito (ponta da barra do POC)
-            ctx.lineTo(0,        bottomY);  // canto inferior esquerdo (fundo do profile)
+            ctx.moveTo(0,     topY);    // canto superior esquerdo
+            ctx.lineTo(topW,  topY);    // canto superior direito (barra mais longa da zona verde)
+            ctx.lineTo(0,     bottomY); // canto inferior esquerdo (fundo)
             ctx.closePath();
             ctx.fillStyle = 'rgba(0, 220, 80, 0.10)';
             ctx.fill();
@@ -2459,7 +2467,7 @@ const Sign = function () {
     // Adicionar versão
     let versionLink = document.createElement('a');
     let versionLabel = document.createElement('LABEL');
-    versionLabel.textContent = ' Ver 0.0.5.2 (Vanilla JS) ';
+    versionLabel.textContent = ' Ver 0.0.5.3 (Vanilla JS) ';
     versionLabel.style.right = '15px';
     versionLabel.style.bottom = '5px';
     versionLabel.style.position = 'absolute';
