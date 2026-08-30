@@ -581,6 +581,41 @@ const Sign = function () {
         let vertikal, vertik, temp, temp_2;
         let tim, hour, plus, minut, sec;
 
+        // ── Padrão "b" — dois triângulos verdes suaves atrás do profile ──────────
+        // Encontra o índice do close atual no profile (centro do "b")
+        let closeIndex = -1;
+        for (let k = 0; k < dataLength; k++) {
+            if (priceData[k][0] === main.data.data[0].close) { closeIndex = k; break; }
+        }
+        if (closeIndex === -1) {
+            let closeVal = Number(main.data.data[0].close);
+            let minDiff = Infinity;
+            for (let k = 0; k < dataLength; k++) {
+                let diff = Math.abs(Number(priceData[k][0]) - closeVal);
+                if (diff < minDiff) { minDiff = diff; closeIndex = k; }
+            }
+        }
+        if (closeIndex > 0) {
+            let maxBarW = (maxVolume / volumeScale) * volumeBarWidth;
+            // Triângulo superior (haste do "b"): base no close, vértice no topo
+            ctx.beginPath();
+            ctx.moveTo(0,       closeIndex * rowHeight);
+            ctx.lineTo(maxBarW, closeIndex * rowHeight);
+            ctx.lineTo(0,       0);
+            ctx.closePath();
+            ctx.fillStyle = 'rgba(0, 220, 80, 0.07)';
+            ctx.fill();
+            // Triângulo inferior (barriga do "b"): base no close, vértice no fundo
+            ctx.beginPath();
+            ctx.moveTo(0,       (closeIndex + 1) * rowHeight);
+            ctx.lineTo(maxBarW, (closeIndex + 1) * rowHeight);
+            ctx.lineTo(0,       dataLength * rowHeight);
+            ctx.closePath();
+            ctx.fillStyle = 'rgba(0, 220, 80, 0.07)';
+            ctx.fill();
+        }
+        // ─────────────────────────────────────────────────────────────────────────
+
         for (index = 0; index < dataLength; index++) {
             testgorizont = priceData[index][0].split('.')[1];
 
@@ -2433,7 +2468,7 @@ const Sign = function () {
     // Adicionar versão
     let versionLink = document.createElement('a');
     let versionLabel = document.createElement('LABEL');
-    versionLabel.textContent = ' Ver 0.0.4.4 (Vanilla JS) ';
+    versionLabel.textContent = ' Ver 0.0.4.5 (Vanilla JS) ';
     versionLabel.style.right = '15px';
     versionLabel.style.bottom = '5px';
     versionLabel.style.position = 'absolute';
