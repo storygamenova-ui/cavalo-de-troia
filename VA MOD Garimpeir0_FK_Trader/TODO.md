@@ -1,40 +1,43 @@
 # TODO VAMOD
 
-Atualizado em: 2026-08-30 (sessao de evolucao — continuacao)
+Atualizado em: 2026-08-30 (sessao de melhorias visuais do footprint)
 
 ## Status atual
 
-v0.0.3.7 — Proxy seguro + operacional. Garimpeiro com PIN + auto-login. VAMOD.bat (1 clique).
-Validacao OOS concluida: R2 70.0%, R3 59.3%, R6 59.4%. Fase 3 signal_logger.py rodando (358 sinais, 58.9% acerto, E/op=+0.093).
-Raiz do projeto organizada: scripts experimentais em archive/, docs de sessao em docs/.
+v0.0.4.4 — Footprint com regra unica de cores (preco>close=vermelho, preco<=close=verde).
+Proxy seguro + operacional. Garimpeiro com PIN + auto-login. VAMOD.bat (1 clique).
+Validacao OOS concluida: R2 70.0%, R3 59.3%, R6 59.4%.
 
-## Concluido nesta sessao (2026-08-30 continuacao)
+## Concluido nesta sessao
 
-- [x] Fix String(price): crash "split is not a function" no drawVerticalVolume (v0.0.3.7).
-- [x] Cleanup localStorage['data'] legado na inicializacao de Sign() — evita QuotaExceededError.
-- [x] Atualizar tag ?v= no HTML para 0.0.3.7 — forca recarga do JS em browsers com cache antigo.
-- [x] Arquivar 18 scripts experimentais (binomo_*.py, analyze_*.py, garimpo_poc/timeframes/etc.) em archive/scripts_experimentais/.
-- [x] Mover documentos de sessao (SESSAO_*.md, roadmap_institucional.md, manual_institucional_order_flow.md) para docs/.
+- [x] Remove opcao "Cores de Tendencia" (invert) do menu — simplifica o sistema (v0.0.3.8).
+- [x] Regra unica de cores aplicada em todo o sistema — preco>close=vermelho, preco<=close=verde (v0.0.4.2).
+- [x] Profile vertical esquerdo usa close como divisor verde/vermelho (v0.0.4.1).
+- [x] Footprint dos candles: mesma regra unica de cores (v0.0.3.9 -> v0.0.4.2).
+- [x] Cor do POC consistente com o footprint — POC>close=vermelho, POC<=close=verde (v0.0.4.0).
+- [x] Delta colorido — verde(D>0), vermelho(D<0), branco(D=0) (v0.0.4.3).
+- [x] VOL em destaque (fundo laranja + bold) quando acima da media dos candles visiveis (v0.0.4.4).
 
 ## Concluido anteriormente
 
+- [x] Fix String(price) crash + localStorage cleanup + bump v0.0.3.7.
+- [x] Arquivar scripts experimentais em archive/, docs em docs/.
 - [x] Reativar proxy Binomo e migrar credenciais para .env.
-- [x] Restringir HTTP/WS a 127.0.0.1, bloquear .env no servidor HTTP.
 - [x] Tela de PIN no Garimpeiro + auto-login sessionStorage + VAMOD.bat.
 - [x] Fix created_at -> provider_time (v0.0.3.4).
 - [x] Fix footprint 4 bugs (v0.0.3.5).
-- [x] Fix auditoria 8 bugs JS (v0.0.3.6): open[] conflito, hora <10h, priceCounts, lineWidth, etc.
+- [x] Fix auditoria 8 bugs JS (v0.0.3.6).
 - [x] garimpo_out_of_sample.py — validacao OOS 66/34 com regras congeladas.
-- [x] signal_logger.py — Fase 3 log hipotetico ao vivo.
+- [x] signal_logger.py — Fase 3 log hipotetico ao vivo (358 sinais, 58.9% acerto).
 - [x] fase1_report.py + investigate_clock.py — qualidade do feed confirmada.
 
 ## Proxima sessao
 
 - [ ] Continuar coletando ticks (meta: 30+ dias / 400.000+ ticks) para ampliar n OOS.
-- [ ] Rodar `python signal_logger.py --report` periodicamente para acompanhar acerto ao vivo.
+- [ ] Rodar `python signal_logger.py --report` periodicamente.
 - [ ] Criar testes de contrato para HTTP, WebSocket, parser e logger.
 - [ ] Publicar tag v0.3.0.
-- [ ] Rotacionar credenciais que foram expostas em historico de conversa/terminal.
+- [ ] Rotacionar credenciais expostas em historico de conversa/terminal.
 
 ## Criterios de liberacao
 
