@@ -581,37 +581,33 @@ const Sign = function () {
         let vertikal, vertik, temp, temp_2;
         let tim, hour, plus, minut, sec;
 
-        // ── Padrão "b" — dois triângulos ESTÁTICOS ancorados no POC do profile ───
-        // Centro = POC (barra mais longa = ponto de máximo volume acumulado)
-        // Triângulo superior: POC → topo, com vértice na direita no nível do POC
-        // Triângulo inferior: POC → fundo, com vértice na direita no nível do POC
-        // Ambos com a ponta (vértice) apontando para a DIREITA (sentido das barras)
+        // ── Padrão "b" — dois triângulos estáticos ancorados no POC ─────────────
+        // Geometria: base vertical na borda esquerda, vértice apontando para a DIREITA
+        //   Triângulo superior: base de y=0 até y=pocY, vértice em (pocBarW, pocY)
+        //   Triângulo inferior: base de y=pocY até y=fundo, vértice em (pocBarW, pocY)
         let bPocIndex = 0;
         for (let k = 1; k < dataLength; k++) {
             if (priceData[k][1] > priceData[bPocIndex][1]) bPocIndex = k;
         }
         if (bPocIndex > 0 && bPocIndex < dataLength - 1) {
-            let pocBarW = (priceData[bPocIndex][1] / volumeScale) * volumeBarWidth; // largura da barra do POC
-            let pocY    = bPocIndex * rowHeight + rowHeight / 2; // centro vertical do POC
+            let pocBarW = (priceData[bPocIndex][1] / volumeScale) * volumeBarWidth;
+            let pocY    = bPocIndex * rowHeight + rowHeight / 2;
+            let bottomY = dataLength * rowHeight;
 
-            // Triângulo superior (haste do "b"):
-            //   vértice direito = ponta da barra do POC
-            //   base esquerda  = altura 0 (topo), largura 0 (encosta na borda esquerda)
+            // Triângulo superior: base vertical esquerda (topo→POC), vértice à direita no POC
             ctx.beginPath();
-            ctx.moveTo(pocBarW, pocY);          // vértice: ponta da barra do POC
-            ctx.lineTo(0,       0);             // canto superior esquerdo
-            ctx.lineTo(0,       pocY);          // canto esquerdo no nível do POC
+            ctx.moveTo(0,        0);       // canto superior esquerdo (topo)
+            ctx.lineTo(0,        pocY);    // canto inferior esquerdo (nível POC)
+            ctx.lineTo(pocBarW,  pocY);    // vértice à direita (ponta da barra do POC)
             ctx.closePath();
             ctx.fillStyle = 'rgba(0, 220, 80, 0.09)';
             ctx.fill();
 
-            // Triângulo inferior (barriga do "b"):
-            //   vértice direito = ponta da barra do POC
-            //   base esquerda  = fundo do profile
+            // Triângulo inferior: base vertical esquerda (POC→fundo), vértice à direita no POC
             ctx.beginPath();
-            ctx.moveTo(pocBarW, pocY);          // vértice: ponta da barra do POC
-            ctx.lineTo(0,       pocY);          // canto esquerdo no nível do POC
-            ctx.lineTo(0,       dataLength * rowHeight); // canto inferior esquerdo
+            ctx.moveTo(0,        pocY);    // canto superior esquerdo (nível POC)
+            ctx.lineTo(0,        bottomY); // canto inferior esquerdo (fundo)
+            ctx.lineTo(pocBarW,  pocY);    // vértice à direita (ponta da barra do POC)
             ctx.closePath();
             ctx.fillStyle = 'rgba(0, 220, 80, 0.09)';
             ctx.fill();
@@ -2470,7 +2466,7 @@ const Sign = function () {
     // Adicionar versão
     let versionLink = document.createElement('a');
     let versionLabel = document.createElement('LABEL');
-    versionLabel.textContent = ' Ver 0.0.4.8 (Vanilla JS) ';
+    versionLabel.textContent = ' Ver 0.0.4.9 (Vanilla JS) ';
     versionLabel.style.right = '15px';
     versionLabel.style.bottom = '5px';
     versionLabel.style.position = 'absolute';
