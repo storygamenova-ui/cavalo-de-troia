@@ -1,22 +1,29 @@
 # TODO VAMOD
 
-Atualizado em: 2026-08-30 (sessao de melhorias visuais do footprint)
+Atualizado em: 2026-08-30 (sessao de melhorias visuais — footprint + profile)
 
 ## Status atual
 
-v0.0.4.4 — Footprint com regra unica de cores (preco>close=vermelho, preco<=close=verde).
+v0.0.5.7 — Sistema visual completo: regra unica de cores, Delta colorido, VOL destacado,
+triangulo de zona de compra fixo no profile inferior.
 Proxy seguro + operacional. Garimpeiro com PIN + auto-login. VAMOD.bat (1 clique).
 Validacao OOS concluida: R2 70.0%, R3 59.3%, R6 59.4%.
 
 ## Concluido nesta sessao
 
-- [x] Remove opcao "Cores de Tendencia" (invert) do menu — simplifica o sistema (v0.0.3.8).
-- [x] Regra unica de cores aplicada em todo o sistema — preco>close=vermelho, preco<=close=verde (v0.0.4.2).
-- [x] Profile vertical esquerdo usa close como divisor verde/vermelho (v0.0.4.1).
-- [x] Footprint dos candles: mesma regra unica de cores (v0.0.3.9 -> v0.0.4.2).
-- [x] Cor do POC consistente com o footprint — POC>close=vermelho, POC<=close=verde (v0.0.4.0).
-- [x] Delta colorido — verde(D>0), vermelho(D<0), branco(D=0) (v0.0.4.3).
-- [x] VOL em destaque (fundo laranja + bold) quando acima da media dos candles visiveis (v0.0.4.4).
+### Footprint
+- [x] Remove opcao "Cores de Tendencia" (invert) — sistema simplificado (v0.0.3.8).
+- [x] Regra unica de cores em TODO o sistema: preco>close=vermelho, preco<=close=verde (v0.0.4.2).
+- [x] Profile vertical esquerdo corrigido (v0.0.4.1).
+- [x] Cor do POC consistente com footprint (v0.0.4.0).
+- [x] Delta colorido: verde(D>0), vermelho(D<0), branco(D=0) (v0.0.4.3).
+- [x] VOL em destaque laranja+bold quando acima da media dos candles (v0.0.4.4).
+
+### Profile — triangulo zona de compra
+- [x] Triangulo verde suave fixo na parte inferior do profile (v0.0.4.5 a v0.0.5.7).
+- [x] Zona fixa em percentual do canvas (72% altura, largura 150x) — sem calculo de preco.
+- [x] Triangulo estatico: nao acompanha preco, nao acompanha close, nao acompanha POC.
+- [x] Posicao e tamanho ajustados iterativamente com feedback visual (v0.0.5.7).
 
 ## Concluido anteriormente
 
