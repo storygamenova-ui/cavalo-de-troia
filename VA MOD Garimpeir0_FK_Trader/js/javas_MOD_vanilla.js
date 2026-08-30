@@ -900,6 +900,15 @@ const Sign = function () {
         let color_indecision = 'rgba(255,255,255, 1)', color_default = "";
         let tickszero = [];
 
+        // Pré-calcula o VOL de cada candle e a média para destacar candles acima da média
+        let candleVols = [];
+        for (let i = 0; i < qntcandles; i++) {
+            let vol = 0;
+            for (let j = 0; j < candlesdata[i].length; j++) vol += candlesdata[i][j][1];
+            candleVols[i] = vol;
+        }
+        let avgVol = qntcandles > 0 ? candleVols.reduce((a, b) => a + b, 0) / qntcandles : 0;
+
         for (let i = 0; i < qntcandles; i++) {
             // P3: 'teste = []' era variável órfã nunca lida — removida
             let qnticks = candlesdata[i].length;
@@ -1444,8 +1453,20 @@ const Sign = function () {
                 ctx.fillText("C:" + (buymaxall + " - " + buyticks), x, y - (vremya_size * 4.6));
                 ctx.fillStyle = '#f54343';
                 ctx.fillText("V:" + (sellmaxall + " - " + sellticks), x, y - (vremya_size * 5.6));
-                ctx.fillStyle = '#ddff00';
-                ctx.fillText("VOL:" + (sellmaxall + buymaxall), x, y - (vremya_size * 6.6));
+                let totalVol = sellmaxall + buymaxall;
+                let isHighVol = totalVol > avgVol;
+                if (isHighVol) {
+                    // Destaque: fundo laranja + texto em negrito quando VOL acima da média
+                    ctx.fillStyle = 'rgba(255, 140, 0, 0.85)';
+                    ctx.fillRect(x - 2, y - (vremya_size * 6.6) - 12, 80, 16);
+                    ctx.fillStyle = '#000000';
+                    ctx.font = 'bold 14px Verdana';
+                    ctx.fillText("VOL:" + totalVol, x, y - (vremya_size * 6.6));
+                    ctx.font = '14px Verdana';
+                } else {
+                    ctx.fillStyle = '#ddff00';
+                    ctx.fillText("VOL:" + totalVol, x, y - (vremya_size * 6.6));
+                }
                 
                 // Divergência de Delta (Esforço vs Resultado)
                 let isBullish = candleClose > openPrices[i];
@@ -2412,7 +2433,7 @@ const Sign = function () {
     // Adicionar versão
     let versionLink = document.createElement('a');
     let versionLabel = document.createElement('LABEL');
-    versionLabel.textContent = ' Ver 0.0.4.3 (Vanilla JS) ';
+    versionLabel.textContent = ' Ver 0.0.4.4 (Vanilla JS) ';
     versionLabel.style.right = '15px';
     versionLabel.style.bottom = '5px';
     versionLabel.style.position = 'absolute';
