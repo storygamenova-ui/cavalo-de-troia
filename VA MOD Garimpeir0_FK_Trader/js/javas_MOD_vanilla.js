@@ -22,6 +22,9 @@ let kotirovka = 0;
 let onetiksec_on = 0;
 let gorizontal_on = 0;
 const VAMOD_PROXY_WS = 'ws://localhost:8889/ws';
+// Segredo de sessão local — deve coincidir com VAMOD_WS_SECRET no .env do servidor.
+// Deixe vazio ('') para usar a chave gerada automaticamente (copie do console do servidor).
+const VAMOD_WS_SECRET = 'f2148fb4156282598cd6619bb16d8198';
 
 let gorizontmini;
 let vremya_size;
@@ -880,25 +883,10 @@ const Sign = function () {
             rateandpoc = [];
             for (const p in convertedData) rateandpoc.push([p, convertedData[p]]);
 
-            raplength = rateandpoc.length;
-            let rprev;
-            rapconverted = [];
-
-            for (let r = 0; r < raplength; r++) {
-                if (Number(rateandpoc[r][0]) > 0) {
-                    rprev = r;
-                    price = rateandpoc[r][0];
-                    for (let s = 0; s < raplength; s++) {
-                        if (Number(rateandpoc[s][0]) > price) {
-                            price = rateandpoc[s][0];
-                            rprev = s;
-                            if (r > 0) r--;
-                        }
-                    }
-                    rapconverted.push([price, rateandpoc[rprev][1]]);
-                    rateandpoc[rprev][0] = 0;
-                }
-            }
+            // Ordenação nativa O(n log n) — substitui selection sort O(n²)
+            rapconverted = rateandpoc
+                .filter(item => Number(item[0]) > 0)
+                .sort((a, b) => Number(b[0]) - Number(a[0]));
             candlesdata.push(rapconverted);
         }
 
@@ -1834,6 +1822,9 @@ const Sign = function () {
                     websocket.send('{"ticks_history":"' + pairName + '","style":"ticks","end":"latest","count":20,"subscribe":1,"req_id":1,"passthrough":{}}');
                 }
                 if (currentPlatform === 'Binomo') {
+                    // Passo 1: autenticar sessão local
+                    websocket.send(JSON.stringify({ type: 'session', secret: VAMOD_WS_SECRET }));
+                    // Passo 2: enviar credenciais Binomo (proxy usará as do .env se vazias)
                     websocket.send(JSON.stringify({ type: 'auth', token: '', deviceId: '' }));
                 }
             };
@@ -2403,7 +2394,7 @@ const Sign = function () {
     // Adicionar versão
     let versionLink = document.createElement('a');
     let versionLabel = document.createElement('LABEL');
-    versionLabel.textContent = ' Ver 0.0.3.1 (Vanilla JS) ';
+    versionLabel.textContent = ' Ver 0.0.3.2 (Vanilla JS) ';
     versionLabel.style.right = '15px';
     versionLabel.style.bottom = '5px';
     versionLabel.style.position = 'absolute';

@@ -1,15 +1,15 @@
-# Roadmap VAMOD CryptoIDX
+﻿# Roadmap VAMOD CryptoIDX
 
 ## Visao
 Construir um laboratorio confiavel para estudar o comportamento do CryptoIDX da Binomo com dados observaveis, metricas reproduziveis e paper trading. O objetivo nao e prometer lucro, mas verificar se existe alguma vantagem estatistica liquida apos payout, latencia e erros de execucao.
 
 ## Status atual
 
-Fases 0 e 1 estao parcialmente concluidas. O proxy esta funcional, a coleta sanitizada esta implementada e a Fita de Ticks descritiva foi adicionada. Ainda nao existe evidencia de vantagem estatistica.
+Fase 0 concluida. Fase 1 iniciada com amostra de 5.888 ticks. Fase 2 iniciada com analiticos descritivos e Fita de Ticks. Ainda nao existe evidencia de vantagem estatistica.
 
 ## Fase 0 - Fundacao e seguranca
 
-Status: parcialmente concluida, com os riscos criticos do servidor corrigidos.
+Status: CONCLUIDA.
 
 - Manter credenciais somente em `.env`.
 - Bloquear `.env`, scripts e arquivos sensiveis no HTTP.

@@ -6,6 +6,7 @@ Acesse: http://localhost:8888
 """
 import asyncio
 import json
+import secrets
 import websockets
 import os
 from datetime import datetime, timezone
@@ -19,6 +20,14 @@ AUTH_TOKEN = os.getenv("BINOMO_AUTH_TOKEN", "")
 DEVICE_ID = os.getenv("BINOMO_DEVICE_ID", "")
 BINOMO_WS = os.getenv("BINOMO_WS_URL", "wss://as.binomo.com/")
 PORT = int(os.getenv("VAMOD_PORT", "8888"))
+
+# Segredo de sessão WS (handshake interno JS↔proxy).
+_WS_SECRET_ENV = os.getenv("VAMOD_WS_SECRET", "")
+WS_SECRET = _WS_SECRET_ENV if _WS_SECRET_ENV else secrets.token_hex(16)
+
+# PIN de acesso à tela de login (digitado pelo usuário na interface).
+# Defina VAMOD_APP_PIN no .env. Se vazio, o PIN não é exigido.
+APP_PIN = os.getenv("VAMOD_APP_PIN", "")
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 TICK_LOG_PATH = Path(os.getenv("VAMOD_TICK_LOG", os.path.join(BASE_DIR, "data", "cryptoidx_ticks.jsonl")))
 PUBLIC_FILES = {
@@ -62,6 +71,27 @@ def log_market_message(message):
 async def proxy_to_binomo(client_ws):
     token = AUTH_TOKEN
     device_id = DEVICE_ID
+
+    # --- Autenticação de sessão local ---
+    # O primeiro frame deve ser {"type":"session","secret":"<WS_SECRET>"}
+    # opcionalmente seguido de {"type":"auth","token":"...","deviceId":"..."}
+    try:
+        session_msg = await asyncio.wait_for(client_ws.recv(), timeout=5)
+        session_data = json.loads(session_msg)
+        if session_data.get("type") == "session":
+            if session_data.get("secret") != WS_SECRET:
+                print("[WS] Segredo de sessão inválido; encerrando conexão")
+                await client_ws.send(json.dumps({"type": "auth_error", "message": "invalid_session_secret"}))
+                return
+            print("[WS] Sessão autenticada")
+        else:
+            # Frame não é "session" — rejeitar
+            print("[WS] Primeiro frame inesperado; encerrando conexão")
+            await client_ws.send(json.dumps({"type": "auth_error", "message": "expected_session_frame"}))
+            return
+    except Exception:
+        print("[WS] Timeout ou erro na autenticação de sessão; encerrando")
+        return
 
     try:
         auth_msg = await asyncio.wait_for(client_ws.recv(), timeout=5)
@@ -148,7 +178,8 @@ def get_content_type(path):
 async def process_http(reader, writer):
     try:
         data = await reader.read(4096)
-        request_line = data.decode(errors="ignore").split("\r\n")[0]
+        raw = data.decode(errors="ignore")
+        request_line = raw.split("\r\n")[0]
         parts = request_line.split(" ", 2)
         if len(parts) < 2:
             writer.close()
@@ -156,6 +187,40 @@ async def process_http(reader, writer):
         method, path, _ = parts
         print(f"[HTTP] {method} {path}")
         file_path_url = urlsplit(path).path
+
+        # ── API: POST /api/login ──────────────────────────────────────────
+        if method == "POST" and file_path_url == "/api/login":
+            # Extrai body (após \r\n\r\n)
+            body_raw = raw.split("\r\n\r\n", 1)[1] if "\r\n\r\n" in raw else ""
+            try:
+                payload = json.loads(body_raw)
+                pin_submitted = payload.get("pin", "")
+            except Exception:
+                pin_submitted = ""
+
+            if APP_PIN and pin_submitted != APP_PIN:
+                resp_body = json.dumps({"ok": False, "message": "PIN incorreto"}).encode()
+                header = (
+                    f"HTTP/1.1 401 Unauthorized\r\n"
+                    f"Content-Type: application/json\r\n"
+                    f"Content-Length: {len(resp_body)}\r\n"
+                    f"Connection: close\r\n\r\n"
+                )
+                writer.write(header.encode() + resp_body)
+            else:
+                # PIN correto (ou PIN não configurado) → devolve o WS_SECRET
+                resp_body = json.dumps({"ok": True, "secret": WS_SECRET}).encode()
+                header = (
+                    f"HTTP/1.1 200 OK\r\n"
+                    f"Content-Type: application/json\r\n"
+                    f"Content-Length: {len(resp_body)}\r\n"
+                    f"Connection: close\r\n\r\n"
+                )
+                writer.write(header.encode() + resp_body)
+            await writer.drain()
+            writer.close()
+            return
+        # ─────────────────────────────────────────────────────────────────
 
         if file_path_url == "/":
             file_path_url = "/Vamod_Proxy.html"
@@ -208,6 +273,9 @@ async def main():
     print("=" * 60)
     print(f"  HTTP:    http://localhost:{PORT}")
     print(f"  WS:      ws://localhost:{PORT + 1}/ws")
+    if not _WS_SECRET_ENV:
+        print(f"  WS_SECRET (gerado): {WS_SECRET}")
+        print("  Dica: defina VAMOD_WS_SECRET no .env para fixar o segredo")
     print("=" * 60)
     print("  1. Abra http://localhost:8888")
     print("  2. Clique Vamod_Proxy.html")
