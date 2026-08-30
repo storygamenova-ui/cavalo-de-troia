@@ -581,25 +581,31 @@ const Sign = function () {
         let vertikal, vertik, temp, temp_2;
         let tim, hour, plus, minut, sec;
 
-        // ── Padrão "b" — silhueta preenchida seguindo as pontas das barras ───────
-        // Traça o contorno real do histograma (topo→fundo pela ponta das barras)
-        // e fecha pela borda esquerda — formando o "b" natural do volume profile.
-        // Os dados chegam ordenados de cima para baixo (preço alto→baixo, index 0=topo).
-        if (dataLength > 2) {
-            ctx.beginPath();
-            // Começa no canto superior esquerdo (x=0, y=0)
-            ctx.moveTo(0, 0);
-            // Percorre cada barra de cima para baixo: avança até a ponta da barra
+        // ── Triângulo zona de compra — estático na região inferior do profile ────
+        // Triângulo retângulo com:
+        //   - topo horizontal no nível do close atual
+        //   - lado esquerdo vertical (borda x=0) do close até o fundo
+        //   - hipotenusa do canto superior direito (ponta da barra do close) ao fundo esquerdo
+        {
+            // Encontra o índice mais próximo ao close atual
+            let closeVal = Number(main.data.data[0].close);
+            let cIdx = 0, minD = Infinity;
             for (let k = 0; k < dataLength; k++) {
-                let barW = (priceData[k][1] / volumeScale) * volumeBarWidth;
-                let y    = k * rowHeight + rowHeight / 2;
-                ctx.lineTo(barW, y);
+                let d = Math.abs(Number(priceData[k][0]) - closeVal);
+                if (d < minD) { minD = d; cIdx = k; }
             }
-            // Desce até o fundo no x da última barra (fecha o contorno pelo fundo)
-            ctx.lineTo(0, dataLength * rowHeight);
-            // Sobe pela borda esquerda de volta ao início (fecha o polígono)
+            // Largura da barra do close (lado direito do topo do triângulo)
+            let closeBarW = (priceData[cIdx][1] / volumeScale) * volumeBarWidth;
+            let closeY    = cIdx * rowHeight;          // y do topo do triângulo
+            let bottomY   = dataLength * rowHeight;    // y do fundo do profile
+
+            // Triângulo: (0, closeY) → (closeBarW, closeY) → (0, bottomY)
+            ctx.beginPath();
+            ctx.moveTo(0,          closeY);   // canto superior esquerdo
+            ctx.lineTo(closeBarW,  closeY);   // canto superior direito (ponta da barra do close)
+            ctx.lineTo(0,          bottomY);  // canto inferior esquerdo (fundo)
             ctx.closePath();
-            ctx.fillStyle = 'rgba(0, 220, 80, 0.08)';
+            ctx.fillStyle = 'rgba(0, 220, 80, 0.10)';
             ctx.fill();
         }
         // ─────────────────────────────────────────────────────────────────────────
@@ -2456,7 +2462,7 @@ const Sign = function () {
     // Adicionar versão
     let versionLink = document.createElement('a');
     let versionLabel = document.createElement('LABEL');
-    versionLabel.textContent = ' Ver 0.0.5.0 (Vanilla JS) ';
+    versionLabel.textContent = ' Ver 0.0.5.1 (Vanilla JS) ';
     versionLabel.style.right = '15px';
     versionLabel.style.bottom = '5px';
     versionLabel.style.position = 'absolute';
