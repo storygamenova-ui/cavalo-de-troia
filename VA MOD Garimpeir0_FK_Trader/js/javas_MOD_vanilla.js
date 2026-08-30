@@ -581,45 +581,42 @@ const Sign = function () {
         let vertikal, vertik, temp, temp_2;
         let tim, hour, plus, minut, sec;
 
-        // ── Padrão "b" — dois triângulos centrados na linha close (divisória verde/vermelho) ──
-        // Encontra o índice mais próximo ao close atual
-        let bCloseIndex = -1;
-        let closeVal = Number(main.data.data[0].close);
-        let minDiff = Infinity;
-        for (let k = 0; k < dataLength; k++) {
-            let diff = Math.abs(Number(priceData[k][0]) - closeVal);
-            if (diff < minDiff) { minDiff = diff; bCloseIndex = k; }
+        // ── Padrão "b" — dois triângulos ESTÁTICOS ancorados no POC do profile ───
+        // Centro = POC (barra mais longa = ponto de máximo volume acumulado)
+        // Triângulo superior: POC → topo, com vértice na direita no nível do POC
+        // Triângulo inferior: POC → fundo, com vértice na direita no nível do POC
+        // Ambos com a ponta (vértice) apontando para a DIREITA (sentido das barras)
+        let bPocIndex = 0;
+        for (let k = 1; k < dataLength; k++) {
+            if (priceData[k][1] > priceData[bPocIndex][1]) bPocIndex = k;
         }
-        if (bCloseIndex > 0 && bCloseIndex < dataLength - 1) {
-            // Largura da base = barra mais longa na metade superior e inferior
-            let maxTopW = 0, maxBotW = 0;
-            for (let k = 0; k <= bCloseIndex; k++) {
-                let w = (priceData[k][1] / volumeScale) * volumeBarWidth;
-                if (w > maxTopW) maxTopW = w;
-            }
-            for (let k = bCloseIndex + 1; k < dataLength; k++) {
-                let w = (priceData[k][1] / volumeScale) * volumeBarWidth;
-                if (w > maxBotW) maxBotW = w;
-            }
-            let divY = bCloseIndex * rowHeight;
-            // Triângulo superior (haste do "b"): base na linha do close, vértice no topo
+        if (bPocIndex > 0 && bPocIndex < dataLength - 1) {
+            let pocBarW = (priceData[bPocIndex][1] / volumeScale) * volumeBarWidth; // largura da barra do POC
+            let pocY    = bPocIndex * rowHeight + rowHeight / 2; // centro vertical do POC
+
+            // Triângulo superior (haste do "b"):
+            //   vértice direito = ponta da barra do POC
+            //   base esquerda  = altura 0 (topo), largura 0 (encosta na borda esquerda)
             ctx.beginPath();
-            ctx.moveTo(0,        divY);
-            ctx.lineTo(maxTopW,  divY);
-            ctx.lineTo(0,        0);
+            ctx.moveTo(pocBarW, pocY);          // vértice: ponta da barra do POC
+            ctx.lineTo(0,       0);             // canto superior esquerdo
+            ctx.lineTo(0,       pocY);          // canto esquerdo no nível do POC
             ctx.closePath();
-            ctx.fillStyle = 'rgba(0, 220, 80, 0.08)';
+            ctx.fillStyle = 'rgba(0, 220, 80, 0.09)';
             ctx.fill();
-            // Triângulo inferior (barriga do "b"): base na linha do close, vértice no fundo
+
+            // Triângulo inferior (barriga do "b"):
+            //   vértice direito = ponta da barra do POC
+            //   base esquerda  = fundo do profile
             ctx.beginPath();
-            ctx.moveTo(0,        divY + rowHeight);
-            ctx.lineTo(maxBotW,  divY + rowHeight);
-            ctx.lineTo(0,        dataLength * rowHeight);
+            ctx.moveTo(pocBarW, pocY);          // vértice: ponta da barra do POC
+            ctx.lineTo(0,       pocY);          // canto esquerdo no nível do POC
+            ctx.lineTo(0,       dataLength * rowHeight); // canto inferior esquerdo
             ctx.closePath();
-            ctx.fillStyle = 'rgba(0, 220, 80, 0.08)';
+            ctx.fillStyle = 'rgba(0, 220, 80, 0.09)';
             ctx.fill();
         }
-        // ───────────────────────────────────────────────────────────────────────────
+        // ─────────────────────────────────────────────────────────────────────────
 
         for (index = 0; index < dataLength; index++) {
             testgorizont = priceData[index][0].split('.')[1];
@@ -2473,7 +2470,7 @@ const Sign = function () {
     // Adicionar versão
     let versionLink = document.createElement('a');
     let versionLabel = document.createElement('LABEL');
-    versionLabel.textContent = ' Ver 0.0.4.7 (Vanilla JS) ';
+    versionLabel.textContent = ' Ver 0.0.4.8 (Vanilla JS) ';
     versionLabel.style.right = '15px';
     versionLabel.style.bottom = '5px';
     versionLabel.style.position = 'absolute';
