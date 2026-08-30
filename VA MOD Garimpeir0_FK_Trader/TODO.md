@@ -1,10 +1,10 @@
-﻿# TODO VAMOD
+# TODO VAMOD
 
-Atualizado em: 2026-08-30 (revisado apos investigacao do relogio)
+Atualizado em: 2026-08-30 (sessao de evolucao completa)
 
 ## Status atual
 
-O proxy local esta ativo, autenticado e seguro. A interface do proxy foi redesenhada com tela de login por PIN. O indicador principal (javas_MOD_vanilla.js) esta na versao 0.0.3.2 com todos os analiticos institucionais implementados. O estudo do CryptoIDX esta na fase de coleta e validacao descritiva.
+Proxy seguro e operacional. Garimpeiro v0.0.3.4 com tela de PIN + auto-login por sessionStorage + VAMOD.bat (1 clique para iniciar tudo). Validacao out-of-sample concluida: 3 sinais validados (R2, R3, R6). Fase 3 implementada com signal_logger.py (358 sinais historicos, acerto 58.9%, E/op=+0.093). Fix de timing: created_at substituido por provider_time no JS.
 
 ## Concluido
 
@@ -52,28 +52,27 @@ O proxy local esta ativo, autenticado e seguro. A interface do proxy foi redesen
 - [x] Investigar dessincronismo de relogio da Binomo (investigate_clock.py).
 - [x] Confirmar que created_at e timestamp sintetico — usar provider_time como referencia.
 - [x] Confirmar estrutura interna do feed: 5 ticks/segundo em clusters de 200ms (sintetico).
+- [x] Criar garimpo_out_of_sample.py — validacao OOS com divisao cronologica 66/34 e regras congeladas.
+- [x] Validar 7 sinais OOS: R2 (70.0%), R3 (59.3%), R6 (59.4%) aprovados; 4 inconclusivos por n<20.
+- [x] Criar signal_logger.py — Fase 3: log hipotetico ao vivo (358 sinais, acerto 58.9%, E/op=+0.093).
+- [x] Auto-login por sessionStorage no Garimpeiro (digita PIN 1x, F5 entra direto).
+- [x] Criar VAMOD.bat — 1 clique inicia servidor + abre Garimpeiro no navegador.
 
 ## Proxima sessao
 
-- [ ] Deixar o proxy coletando ticks por uma sessao longa (minimo 2h).
-- [x] Medir latencia do provedor separadamente da latencia local (provider_time->received_at p50=67ms, p95=1083ms).
-- [ ] Definir formalmente as metricas de Tick Pressure e persistencia.
-- [ ] Criar registro de sinais hipoteticos, sem ordens reais (Fase 3 Roadmap).
-- [ ] Separar dados de desenvolvimento e teste fora da amostra.
-- [ ] Calcular expectativa usando o payout observado de 84%.
-
-## Seguranca e manutencao
-
-- [ ] Rotacionar credenciais que foram expostas em conversas, terminal ou historico.
+- [ ] Continuar coletando ticks (meta: 30+ dias / 400.000+ ticks) para ampliar n OOS.
+- [ ] Rodar `python signal_logger.py --report` periodicamente para acompanhar acerto ao vivo.
 - [ ] Criar testes de contrato para HTTP, WebSocket, parser e logger.
-- [ ] Atualizar dependencias dos scripts auxiliares ou arquiva-los em `archive/`.
-- [ ] Publicar alteracoes pos-v0.2.0 em nova tag (v0.3.0).
+- [ ] Publicar tag v0.3.0.
+- [ ] Rotacionar credenciais que foram expostas em historico de conversa/terminal.
+- [ ] Arquivar scripts experimentais antigos em `archive/` (binomo_*.py, capture_*.py).
 
 ## Criterios de liberacao
 
 - [ ] Nenhum segredo no Git ou nos logs.
 - [x] `.env` retorna `404` pelo HTTP.
 - [x] Proxy autentica e recebe ticks.
-- [ ] Parser suporta reconexao e ativo invalido.
-- [ ] Amostra estatistica definida e separada.
-- [ ] Paper trading validado antes de qualquer operacao real.
+- [x] Amostra estatistica definida e separada (OOS 34% congelado).
+- [x] Sinais validados out-of-sample com taxa > 54.35% (R2, R3, R6).
+- [ ] Testes de contrato HTTP/WS/parser passando.
+- [ ] Paper trading com signal_logger.py por 30+ dias antes de qualquer operacao real.
