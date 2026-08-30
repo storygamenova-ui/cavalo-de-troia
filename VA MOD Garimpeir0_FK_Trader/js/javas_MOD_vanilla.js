@@ -581,29 +581,26 @@ const Sign = function () {
         let vertikal, vertik, temp, temp_2;
         let tim, hour, plus, minut, sec;
 
-        // ── Triângulo zona de compra — estático na região inferior do profile ────
-        // Triângulo retângulo com:
-        //   - topo horizontal no nível do close atual
-        //   - lado esquerdo vertical (borda x=0) do close até o fundo
-        //   - hipotenusa do canto superior direito (ponta da barra do close) ao fundo esquerdo
+        // ── Triângulo zona de compra — ESTÁTICO, ancorado no POC do profile ──────
+        // POC = barra de maior volume = topo do triângulo (não muda com o preço)
+        // Triângulo retângulo:
+        //   - topo horizontal no nível do POC (y=pocY), largura = ponta da barra do POC
+        //   - lado esquerdo vertical (x=0) do POC até o fundo
+        //   - hipotenusa do canto superior direito (ponta POC) ao canto inferior esquerdo
         {
-            // Encontra o índice mais próximo ao close atual
-            let closeVal = Number(main.data.data[0].close);
-            let cIdx = 0, minD = Infinity;
-            for (let k = 0; k < dataLength; k++) {
-                let d = Math.abs(Number(priceData[k][0]) - closeVal);
-                if (d < minD) { minD = d; cIdx = k; }
+            let pocIdx = 0;
+            for (let k = 1; k < dataLength; k++) {
+                if (priceData[k][1] > priceData[pocIdx][1]) pocIdx = k;
             }
-            // Largura da barra do close (lado direito do topo do triângulo)
-            let closeBarW = (priceData[cIdx][1] / volumeScale) * volumeBarWidth;
-            let closeY    = cIdx * rowHeight;          // y do topo do triângulo
-            let bottomY   = dataLength * rowHeight;    // y do fundo do profile
+            let pocBarW = (priceData[pocIdx][1] / volumeScale) * volumeBarWidth;
+            let pocY    = pocIdx * rowHeight;           // y do topo do triângulo (fixo no POC)
+            let bottomY = dataLength * rowHeight;       // y do fundo do profile
 
-            // Triângulo: (0, closeY) → (closeBarW, closeY) → (0, bottomY)
+            // Triângulo: (0,pocY) → (pocBarW,pocY) → (0,bottomY)
             ctx.beginPath();
-            ctx.moveTo(0,          closeY);   // canto superior esquerdo
-            ctx.lineTo(closeBarW,  closeY);   // canto superior direito (ponta da barra do close)
-            ctx.lineTo(0,          bottomY);  // canto inferior esquerdo (fundo)
+            ctx.moveTo(0,        pocY);     // canto superior esquerdo (nível do POC)
+            ctx.lineTo(pocBarW,  pocY);     // canto superior direito (ponta da barra do POC)
+            ctx.lineTo(0,        bottomY);  // canto inferior esquerdo (fundo do profile)
             ctx.closePath();
             ctx.fillStyle = 'rgba(0, 220, 80, 0.10)';
             ctx.fill();
@@ -2462,7 +2459,7 @@ const Sign = function () {
     // Adicionar versão
     let versionLink = document.createElement('a');
     let versionLabel = document.createElement('LABEL');
-    versionLabel.textContent = ' Ver 0.0.5.1 (Vanilla JS) ';
+    versionLabel.textContent = ' Ver 0.0.5.2 (Vanilla JS) ';
     versionLabel.style.right = '15px';
     versionLabel.style.bottom = '5px';
     versionLabel.style.position = 'absolute';
