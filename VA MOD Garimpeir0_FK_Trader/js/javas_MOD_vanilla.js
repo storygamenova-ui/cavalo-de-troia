@@ -36,7 +36,6 @@ let str_min_size;
 let font_size;
 let menuopen;
 let color;
-let invert;
 let timer;
 let max_obj;
 let max_obj_color;
@@ -320,11 +319,7 @@ function setupPatternImage(elementId) {
     bindOnce(document.getElementById(elementId), 'click', function () {
         if (this.checked) {
             localStorage.setItem(elementId, 'true');
-            if (invert === 1) {
-                document.body.style.backgroundImage = "url('img/blok_shema_mod.png')";
-            } else {
-                document.body.style.backgroundImage = "url('img/blok_shema_classic.png')";
-            }
+            document.body.style.backgroundImage = "url('img/blok_shema_classic.png')";
             return 1;
         } else {
             localStorage.setItem(elementId, 'false');
@@ -335,11 +330,7 @@ function setupPatternImage(elementId) {
 
     if (localStorage.getItem(elementId) === 'true') {
         document.getElementById(elementId).setAttribute('checked', 'checked');
-        if (invert === 1) {
-            document.body.style.backgroundImage = "url('img/blok_shema_mod.png')";
-        } else {
-            document.body.style.backgroundImage = "url('img/blok_shema_classic.png')";
-        }
+        document.body.style.backgroundImage = "url('img/blok_shema_classic.png')";
         return 1;
     } else {
         document.body.style.backgroundImage = 'none';
@@ -362,7 +353,6 @@ function applyBackground(bgValue) {
 function Menu() {
     menuopen = OpenMenu();
     color = handleCheckbox('color');
-    invert = handleCheckbox('invert');
     timer = handleCheckbox('timer');
     max_obj = handleCheckbox('max_obj');
     max_obj_color = handleCheckbox('max_obj_color');
@@ -650,32 +640,17 @@ const Sign = function () {
 
             barWidth = priceData[index][1];
 
-            if (invert === 1) {
-                ctx.fillStyle = '#d75c48';
-                if (priceData[index][0] <= main.data.data[0].close) ctx.fillStyle = '#53a15f';
-                if (color === 1) {
+            // Verde = comprador (preço acima do close), Vermelho = vendedor (abaixo/igual)
+            ctx.fillStyle = '#53a15f';
+            if (priceData[index][0] <= main.data.data[0].close) ctx.fillStyle = '#d75c48';
+            if (color === 1) {
+                if (priceData[index][1] >= 5 && priceData[index][1] < 8) ctx.fillStyle = '#42804b';
+                else if (priceData[index][1] >= 8 && priceData[index][1] < 10) ctx.fillStyle = '#315e38';
+                else if (priceData[index][1] >= 10) ctx.fillStyle = '#203d24';
+                if (priceData[index][0] <= main.data.data[0].close) {
                     if (priceData[index][1] >= 5 && priceData[index][1] < 8) ctx.fillStyle = '#bf3e2a';
                     else if (priceData[index][1] >= 8 && priceData[index][1] < 10) ctx.fillStyle = '#963121';
                     else if (priceData[index][1] >= 10) ctx.fillStyle = '#6e2418';
-                    if (priceData[index][0] <= main.data.data[0].close) {
-                        if (priceData[index][1] == 1) ctx.fillStyle = '#ffffff';
-                        else if (priceData[index][1] >= 5 && priceData[index][1] < 8) ctx.fillStyle = '#42804b';
-                        else if (priceData[index][1] >= 8 && priceData[index][1] < 10) ctx.fillStyle = '#315e38';
-                        else if (priceData[index][1] >= 10) ctx.fillStyle = '#203d24';
-                    }
-                }
-            } else {
-                ctx.fillStyle = '#53a15f';
-                if (priceData[index][0] <= main.data.data[0].close) ctx.fillStyle = '#d75c48';
-                if (color === 1) {
-                    if (priceData[index][1] >= 5 && priceData[index][1] < 8) ctx.fillStyle = '#42804b';
-                    else if (priceData[index][1] >= 8 && priceData[index][1] < 10) ctx.fillStyle = '#315e38';
-                    else if (priceData[index][1] >= 10) ctx.fillStyle = '#203d24';
-                    if (priceData[index][0] <= main.data.data[0].close) {
-                        if (priceData[index][1] >= 5 && priceData[index][1] < 8) ctx.fillStyle = '#bf3e2a';
-                        else if (priceData[index][1] >= 8 && priceData[index][1] < 10) ctx.fillStyle = '#963121';
-                        else if (priceData[index][1] >= 10) ctx.fillStyle = '#6e2418';
-                    }
                 }
             }
 
@@ -1071,9 +1046,7 @@ const Sign = function () {
                     if (Number(candlesdata[i][length][0]) === candleClose) color_text = '#ffffff';
                 }
 
-                // Fix P1: contadores ticks/buy/sell/delta movidos para FORA do if(invert).
-                // Antes só acumulavam quando "Cores de Tendência" estava ligado,
-                // fazendo footprint mostrar C:0/V:0/D:0 no modo padrão.
+                // Contadores de tick/buy/sell/delta acumulam sempre (fix P1 v0.0.3.5).
                 ticks += 1;
                 // Classificação: níveis acima do close = BUY (pressão compradora),
                 // abaixo ou igual = SELL (pressão vendedora).
@@ -1091,31 +1064,17 @@ const Sign = function () {
                 }
                 delta = buymaxall - sellmaxall;
 
-                if (invert === 1) {
-                    ctx.fillStyle = '#930000';
+                // Verde = comprador (preço acima do close), Vermelho = vendedor (abaixo/igual)
+                ctx.fillStyle = '#005811';
+                if (candlesdata[i][length][0] <= candleClose) ctx.fillStyle = '#930000';
+                if (color === 1) {
+                    if (candlesdata[i][length][1] >= 6) ctx.fillStyle = '#002908';
+                    if (candlesdata[i][length][1] >= 4 && candlesdata[i][length][1] < 6) ctx.fillStyle = '#0a4500';
                     if (candlesdata[i][length][0] <= candleClose) {
-                        ctx.fillStyle = '#005811';
-                    }
-                    if (color === 1) {
                         if (candlesdata[i][length][1] >= 6) ctx.fillStyle = '#2e0000';
                         if (candlesdata[i][length][1] >= 4 && candlesdata[i][length][1] < 6) ctx.fillStyle = '#610000';
-                        if (candlesdata[i][length][0] <= candleClose) {
-                            if (candlesdata[i][length][1] >= 6) ctx.fillStyle = '#002908';
-                            if (candlesdata[i][length][1] >= 4 && candlesdata[i][length][1] < 6) ctx.fillStyle = '#005c12';
-                        }
                     }
-                } else {
-                    ctx.fillStyle = '#005811';
-                    if (candlesdata[i][length][0] <= candleClose) ctx.fillStyle = '#930000';
-                    if (color === 1) {
-                        if (candlesdata[i][length][1] >= 6) ctx.fillStyle = '#002908';
-                        if (candlesdata[i][length][1] >= 4 && candlesdata[i][length][1] < 6) ctx.fillStyle = '#0a4500';
-                        if (candlesdata[i][length][0] <= candleClose) {
-                            if (candlesdata[i][length][1] >= 6) ctx.fillStyle = '#2e0000';
-                            if (candlesdata[i][length][1] >= 4 && candlesdata[i][length][1] < 6) ctx.fillStyle = '#610000';
-                        }
-                        if (candlesdata[i][length][1] == 1) ctx.fillStyle = '#ffffff';
-                    }
+                    if (candlesdata[i][length][1] == 1) ctx.fillStyle = '#ffffff';
                 }
 
                 if (candlesdata[i][length][1] == 1) ctx.fillStyle = '#ffffff';
@@ -2348,7 +2307,7 @@ const Sign = function () {
     });
 
     const menuLabels = {
-        background: 'Fundo', color: 'Cores de Valorização', invert: 'Cores de Tendência',
+        background: 'Fundo', color: 'Cores de Valorização',
         timer: 'Cronômetro Descendente', max_obj: 'Volume Máximo', poc: 'POC',
         strelki_check: 'Mostrar Setas', strelki_procent: 'Mostrar Pequenas Setas',
         blok_shema: 'Imagem de Padrões', max_obj_color: 'Cores no Volume Máximo',
@@ -2449,7 +2408,7 @@ const Sign = function () {
     // Adicionar versão
     let versionLink = document.createElement('a');
     let versionLabel = document.createElement('LABEL');
-    versionLabel.textContent = ' Ver 0.0.3.7 (Vanilla JS) ';
+    versionLabel.textContent = ' Ver 0.0.3.8 (Vanilla JS) ';
     versionLabel.style.right = '15px';
     versionLabel.style.bottom = '5px';
     versionLabel.style.position = 'absolute';
