@@ -581,26 +581,21 @@ const Sign = function () {
         let vertikal, vertik, temp, temp_2;
         let tim, hour, plus, minut, sec;
 
-        // ── Triângulo zona de compra — ZONA FIXA na metade inferior do profile ───
-        // Completamente estático: calculado sobre a geometria do profile, sem preço.
-        // Divide o profile ao meio (por índice), pega a barra mais longa da metade
-        // inferior como largura do topo. O triângulo cobre a região de baixo volume.
+        // ── Triângulo zona de compra — zona FIXA no canto inferior esquerdo ──────
+        // Posição fixa em percentual do canvas, sem cálculo de preço ou volume.
+        // Base vertical na borda esquerda (x=0), vértice apontando para a direita.
+        // Ocupa os últimos 35% da altura do profile.
         {
-            let half      = Math.floor(dataLength / 2);   // índice do meio do profile
-            // Barra mais longa na metade inferior (índices half → dataLength-1)
-            let maxBotIdx = half;
-            for (let k = half + 1; k < dataLength; k++) {
-                if (priceData[k][1] > priceData[maxBotIdx][1]) maxBotIdx = k;
-            }
-            let topW    = (priceData[maxBotIdx][1] / volumeScale) * volumeBarWidth;
-            let topY    = half * rowHeight;          // topo fixo no meio do profile
-            let bottomY = dataLength * rowHeight;    // fundo fixo do profile
+            let profileH = canvas.height - ((canvas.height / 100) * 20); // altura útil do profile
+            let triTopY  = profileH * 0.65;   // topo da base = 65% da altura do profile
+            let triBotY  = profileH;          // fundo da base = fim do profile
+            let triW     = volumeBarWidth * 100; // largura = largura total da área do profile
 
-            // Triângulo: (0,topY) → (topW,topY) → (0,bottomY)
+            // Triângulo: base vertical esquerda, vértice à direita no nível do topo
             ctx.beginPath();
-            ctx.moveTo(0,     topY);
-            ctx.lineTo(topW,  topY);
-            ctx.lineTo(0,     bottomY);
+            ctx.moveTo(0,     triTopY);  // canto superior esquerdo da base
+            ctx.lineTo(triW,  triTopY);  // vértice à direita
+            ctx.lineTo(0,     triBotY);  // canto inferior esquerdo da base
             ctx.closePath();
             ctx.fillStyle = 'rgba(0, 220, 80, 0.10)';
             ctx.fill();
@@ -2459,7 +2454,7 @@ const Sign = function () {
     // Adicionar versão
     let versionLink = document.createElement('a');
     let versionLabel = document.createElement('LABEL');
-    versionLabel.textContent = ' Ver 0.0.5.4 (Vanilla JS) ';
+    versionLabel.textContent = ' Ver 0.0.5.5 (Vanilla JS) ';
     versionLabel.style.right = '15px';
     versionLabel.style.bottom = '5px';
     versionLabel.style.position = 'absolute';
