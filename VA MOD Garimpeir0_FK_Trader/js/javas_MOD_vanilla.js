@@ -600,7 +600,7 @@ const Sign = function () {
                         ctx.moveTo(0, (rowHeight * index + rowHeight / 2));
                         ctx.lineTo((canvas.width / 2), (rowHeight * index + rowHeight / 2));
                         ctx.stroke();
-                        if (priceData[index][0] < main.data.data[0].close) ctx.fillStyle = 'rgba(210, 59, 59, 1)';
+                        if (priceData[index][0] > main.data.data[0].close) ctx.fillStyle = 'rgba(210, 59, 59, 1)';
                         ctx.font = ur_gist + 'px Verdana';
                         ctx.fillText(gorizontmini, ((canvas.width / 2) + 90) - (priceData[index][0].length * 8), (rowHeight * index) + rowHeight / 2 + 5);
                     }
@@ -611,7 +611,7 @@ const Sign = function () {
                         ctx.moveTo(0, (rowHeight * index + rowHeight / 2));
                         ctx.lineTo((canvas.width / 2), (rowHeight * index + rowHeight / 2));
                         ctx.stroke();
-                        if (priceData[index][0] < main.data.data[0].close) ctx.fillStyle = 'rgba(210, 59, 59, 1)';
+                        if (priceData[index][0] > main.data.data[0].close) ctx.fillStyle = 'rgba(210, 59, 59, 1)';
                         ctx.fillStyle = '#fff';
                         ctx.font = ur_gist + 'px Verdana';
                         ctx.fillText(testgorizont, ((canvas.width / 2) + 100) - (priceData[index][0].length * 8), (rowHeight * index) + rowHeight / 2 + 5);
@@ -628,8 +628,8 @@ const Sign = function () {
                     ctx.stroke();
                     ctx.fillStyle = 'rgba(0, 33, 56, 0.61)';
                     ctx.fillRect(((canvas.width / 100) * 25) - (priceData[index][0].length * 8), (rowHeight * index + (rowHeight / 2)) - 25, String(priceData[index][0]).length * 10, 20);
-                    ctx.fillStyle = 'rgba(86, 176, 104, 1)';
-                    if (priceData[index][0] < main.data.data[0].close) ctx.fillStyle = 'rgba(210, 59, 59, 1)';
+                    ctx.fillStyle = 'rgba(210, 59, 59, 1)';
+                    if (priceData[index][0] <= main.data.data[0].close) ctx.fillStyle = 'rgba(86, 176, 104, 1)';
                     ctx.fillRect(((canvas.width / 100) * 22) - (priceData[index][0].length * 8), (rowHeight * index + (rowHeight / 2)) - 25, String(priceData[index][1]).length * 10, 20);
                     ctx.fillStyle = '#fff';
                     ctx.font = ur_gist + 'px Verdana';
@@ -640,14 +640,15 @@ const Sign = function () {
 
             barWidth = priceData[index][1];
 
-            // Verde = comprador (preço >= close atual = zona de compra), Vermelho = vendedor (preço < close = zona de venda)
-            ctx.fillStyle = '#53a15f';
-            if (priceData[index][0] < main.data.data[0].close) ctx.fillStyle = '#d75c48';
+            // REGRA ÚNICA: preço > close = VERMELHO (vendedor/resistência), preço <= close = VERDE (comprador/suporte)
+            ctx.fillStyle = '#d75c48';
+            if (priceData[index][0] <= main.data.data[0].close) ctx.fillStyle = '#53a15f';
             if (color === 1) {
-                if (priceData[index][1] >= 5 && priceData[index][1] < 8) ctx.fillStyle = '#42804b';
-                else if (priceData[index][1] >= 8 && priceData[index][1] < 10) ctx.fillStyle = '#315e38';
-                else if (priceData[index][1] >= 10) ctx.fillStyle = '#203d24';
-                if (priceData[index][0] < main.data.data[0].close) {
+                if (priceData[index][0] <= main.data.data[0].close) {
+                    if (priceData[index][1] >= 5 && priceData[index][1] < 8) ctx.fillStyle = '#42804b';
+                    else if (priceData[index][1] >= 8 && priceData[index][1] < 10) ctx.fillStyle = '#315e38';
+                    else if (priceData[index][1] >= 10) ctx.fillStyle = '#203d24';
+                } else {
                     if (priceData[index][1] >= 5 && priceData[index][1] < 8) ctx.fillStyle = '#bf3e2a';
                     else if (priceData[index][1] >= 8 && priceData[index][1] < 10) ctx.fillStyle = '#963121';
                     else if (priceData[index][1] >= 10) ctx.fillStyle = '#6e2418';
@@ -706,8 +707,8 @@ const Sign = function () {
             if (main.hitTest(hitArea) || (selectedPrice === priceData[index][0])) {
                 ctx.fillStyle = 'rgba(0, 33, 56, 0.61)';
                 ctx.fillRect(((canvas.width / 100) * 15.2), (rowHeight * index + (rowHeight / 2)), String(priceData[index][0]).length * 10, 20);
-                ctx.fillStyle = 'rgba(86, 176, 104, 1)';
-                if (priceData[index][0] < main.data.data[0].close) ctx.fillStyle = 'rgba(210, 59, 59, 1)';
+                ctx.fillStyle = 'rgba(210, 59, 59, 1)';
+                if (priceData[index][0] <= main.data.data[0].close) ctx.fillStyle = 'rgba(86, 176, 104, 1)';
                 ctx.fillRect(((canvas.width / 100) * 15.2), (rowHeight * index + (rowHeight / 2)) - 20, String(priceData[index][1]).length * 20, 20);
                 ctx.beginPath();
                 ctx.strokeStyle = '#fff';
@@ -1041,35 +1042,36 @@ const Sign = function () {
                     totalTicks = qnticks;
                     max_p_find = length;
                     pricemax = candlesdata[i][length][0];
-                    // Cor do POC consistente com o footprint: >= open = comprador (verde), < open = vendedor (vermelho)
-                    if (Number(pricemax) >= open[i]) color_text = '#008f1d';
-                    else color_text = '#d75c48';
+                    // REGRA ÚNICA: POC acima do close = vermelho (vendedor), abaixo/igual = verde (comprador)
+                    if (Number(pricemax) > candleClose) color_text = '#d75c48';
+                    else color_text = '#008f1d';
                 }
 
                 // Contadores de tick/buy/sell/delta acumulam sempre (fix P1 v0.0.3.5).
                 ticks += 1;
-                // Classificação: níveis >= open = BUY (preço subindo), < open = SELL (preço caindo)
-                if (candlesdata[i][length][0] < open[i]) {
-                    // SELL — preço abaixo do open
+                // REGRA ÚNICA: preço > close = SELL (vendedor/resistência), preço <= close = BUY (comprador/suporte)
+                if (candlesdata[i][length][0] > candleClose) {
+                    // SELL — preço acima do close
                     buymaxall += 0;
                     sellmaxall += candlesdata[i][length][1];
                     sellticks += 1;
                     tick_color[length] = 'red';
                 } else {
-                    // BUY — preço igual ou acima do open
+                    // BUY — preço igual ou abaixo do close
                     buymaxall += candlesdata[i][length][1];
                     buyticks += 1;
                     tick_color[length] = 'green';
                 }
                 delta = buymaxall - sellmaxall;
 
-                // Verde = comprador (preço >= open = subindo), Vermelho = vendedor (preço < open = caindo)
-                ctx.fillStyle = '#005811';
-                if (candlesdata[i][length][0] < open[i]) ctx.fillStyle = '#930000';
+                // REGRA ÚNICA: preço > close = VERMELHO (vendedor), preço <= close = VERDE (comprador)
+                ctx.fillStyle = '#930000';
+                if (candlesdata[i][length][0] <= candleClose) ctx.fillStyle = '#005811';
                 if (color === 1) {
-                    if (candlesdata[i][length][1] >= 6) ctx.fillStyle = '#002908';
-                    if (candlesdata[i][length][1] >= 4 && candlesdata[i][length][1] < 6) ctx.fillStyle = '#0a4500';
-                    if (candlesdata[i][length][0] < open[i]) {
+                    if (candlesdata[i][length][0] <= candleClose) {
+                        if (candlesdata[i][length][1] >= 6) ctx.fillStyle = '#002908';
+                        if (candlesdata[i][length][1] >= 4 && candlesdata[i][length][1] < 6) ctx.fillStyle = '#0a4500';
+                    } else {
                         if (candlesdata[i][length][1] >= 6) ctx.fillStyle = '#2e0000';
                         if (candlesdata[i][length][1] >= 4 && candlesdata[i][length][1] < 6) ctx.fillStyle = '#610000';
                     }
@@ -1130,8 +1132,8 @@ const Sign = function () {
                     const priceStr = candlesdata[i][length][0];
                     ctx.fillStyle = 'rgba(0, 33, 56, 0.61)';
                     ctx.fillRect((candleWidth * ((periodValue - 1) - i)) + hitArea.ww - 1, hitArea.hp + (hitArea.hh / 2) - 20, priceStr.slice(obrez, 12).length * 10, 20);
-                    ctx.fillStyle = 'rgba(86, 176, 104, 1)';
-                    if (candlesdata[i][length][0] < open[i]) ctx.fillStyle = 'rgba(210, 59, 59, 1)';
+                    ctx.fillStyle = 'rgba(210, 59, 59, 1)';
+                    if (candlesdata[i][length][0] <= candleClose) ctx.fillStyle = 'rgba(86, 176, 104, 1)';
                     ctx.fillRect((candleWidth * ((periodValue - 1) - i)) + hitArea.ww - 1, hitArea.hp + (hitArea.hh / 2) - 40, String(candlesdata[i][length][1]).length * 15, 20);
                     ctx.beginPath();
                     ctx.strokeStyle = '#fff';
@@ -2407,7 +2409,7 @@ const Sign = function () {
     // Adicionar versão
     let versionLink = document.createElement('a');
     let versionLabel = document.createElement('LABEL');
-    versionLabel.textContent = ' Ver 0.0.4.1 (Vanilla JS) ';
+    versionLabel.textContent = ' Ver 0.0.4.2 (Vanilla JS) ';
     versionLabel.style.right = '15px';
     versionLabel.style.bottom = '5px';
     versionLabel.style.position = 'absolute';
