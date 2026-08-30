@@ -1041,9 +1041,9 @@ const Sign = function () {
                     totalTicks = qnticks;
                     max_p_find = length;
                     pricemax = candlesdata[i][length][0];
-                    if (pricemax < candleClose) color_text = '#008f1d';
-                    if (pricemax > candleClose) color_text = '#d75c48';
-                    if (Number(candlesdata[i][length][0]) === candleClose) color_text = '#ffffff';
+                    // Cor do POC consistente com o footprint: >= open = comprador (verde), < open = vendedor (vermelho)
+                    if (Number(pricemax) >= open[i]) color_text = '#008f1d';
+                    else color_text = '#d75c48';
                 }
 
                 // Contadores de tick/buy/sell/delta acumulam sempre (fix P1 v0.0.3.5).
@@ -2407,7 +2407,7 @@ const Sign = function () {
     // Adicionar versão
     let versionLink = document.createElement('a');
     let versionLabel = document.createElement('LABEL');
-    versionLabel.textContent = ' Ver 0.0.3.9 (Vanilla JS) ';
+    versionLabel.textContent = ' Ver 0.0.4.0 (Vanilla JS) ';
     versionLabel.style.right = '15px';
     versionLabel.style.bottom = '5px';
     versionLabel.style.position = 'absolute';
