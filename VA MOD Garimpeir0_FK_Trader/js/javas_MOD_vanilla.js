@@ -587,7 +587,7 @@ const Sign = function () {
         // Ocupa os últimos 35% da altura do profile.
         {
             let profileH = canvas.height - ((canvas.height / 100) * 20); // altura útil do profile
-            let triTopY  = profileH * 0.65;   // topo da base = 65% da altura do profile
+            let triTopY  = profileH * 0.80;   // topo da base = 80% da altura do profile
             let triBotY  = profileH;          // fundo da base = fim do profile
             let triW     = volumeBarWidth * 100; // largura = largura total da área do profile
 
@@ -2454,7 +2454,7 @@ const Sign = function () {
     // Adicionar versão
     let versionLink = document.createElement('a');
     let versionLabel = document.createElement('LABEL');
-    versionLabel.textContent = ' Ver 0.0.5.5 (Vanilla JS) ';
+    versionLabel.textContent = ' Ver 0.0.5.6 (Vanilla JS) ';
     versionLabel.style.right = '15px';
     versionLabel.style.bottom = '5px';
     versionLabel.style.position = 'absolute';
