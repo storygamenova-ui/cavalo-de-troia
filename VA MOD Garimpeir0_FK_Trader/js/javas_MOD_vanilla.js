@@ -581,33 +581,45 @@ const Sign = function () {
         let vertikal, vertik, temp, temp_2;
         let tim, hour, plus, minut, sec;
 
-        // ── Padrão "b" — dois triângulos verdes fixos ancorados no POC ───────────
-        // O POC (maior volume do profile) é o centro fixo do "b"
-        let pocIndex = 0;
-        for (let k = 1; k < dataLength; k++) {
-            if (priceData[k][1] > priceData[pocIndex][1]) pocIndex = k;
+        // ── Padrão "b" — dois triângulos centrados na linha close (divisória verde/vermelho) ──
+        // Encontra o índice mais próximo ao close atual
+        let bCloseIndex = -1;
+        let closeVal = Number(main.data.data[0].close);
+        let minDiff = Infinity;
+        for (let k = 0; k < dataLength; k++) {
+            let diff = Math.abs(Number(priceData[k][0]) - closeVal);
+            if (diff < minDiff) { minDiff = diff; bCloseIndex = k; }
         }
-        if (pocIndex > 0 && pocIndex < dataLength - 1) {
-            let maxBarW = (maxVolume / volumeScale) * volumeBarWidth;
-            let pocY = pocIndex * rowHeight;
-            // Triângulo superior (haste do "b"): base no POC, vértice no topo
+        if (bCloseIndex > 0 && bCloseIndex < dataLength - 1) {
+            // Largura da base = barra mais longa na metade superior e inferior
+            let maxTopW = 0, maxBotW = 0;
+            for (let k = 0; k <= bCloseIndex; k++) {
+                let w = (priceData[k][1] / volumeScale) * volumeBarWidth;
+                if (w > maxTopW) maxTopW = w;
+            }
+            for (let k = bCloseIndex + 1; k < dataLength; k++) {
+                let w = (priceData[k][1] / volumeScale) * volumeBarWidth;
+                if (w > maxBotW) maxBotW = w;
+            }
+            let divY = bCloseIndex * rowHeight;
+            // Triângulo superior (haste do "b"): base na linha do close, vértice no topo
             ctx.beginPath();
-            ctx.moveTo(0,       pocY);
-            ctx.lineTo(maxBarW, pocY);
-            ctx.lineTo(0,       0);
+            ctx.moveTo(0,        divY);
+            ctx.lineTo(maxTopW,  divY);
+            ctx.lineTo(0,        0);
             ctx.closePath();
-            ctx.fillStyle = 'rgba(0, 220, 80, 0.07)';
+            ctx.fillStyle = 'rgba(0, 220, 80, 0.08)';
             ctx.fill();
-            // Triângulo inferior (barriga do "b"): base no POC, vértice no fundo
+            // Triângulo inferior (barriga do "b"): base na linha do close, vértice no fundo
             ctx.beginPath();
-            ctx.moveTo(0,       pocY + rowHeight);
-            ctx.lineTo(maxBarW, pocY + rowHeight);
-            ctx.lineTo(0,       dataLength * rowHeight);
+            ctx.moveTo(0,        divY + rowHeight);
+            ctx.lineTo(maxBotW,  divY + rowHeight);
+            ctx.lineTo(0,        dataLength * rowHeight);
             ctx.closePath();
-            ctx.fillStyle = 'rgba(0, 220, 80, 0.07)';
+            ctx.fillStyle = 'rgba(0, 220, 80, 0.08)';
             ctx.fill();
         }
-        // ─────────────────────────────────────────────────────────────────────────
+        // ───────────────────────────────────────────────────────────────────────────
 
         for (index = 0; index < dataLength; index++) {
             testgorizont = priceData[index][0].split('.')[1];
@@ -2461,7 +2473,7 @@ const Sign = function () {
     // Adicionar versão
     let versionLink = document.createElement('a');
     let versionLabel = document.createElement('LABEL');
-    versionLabel.textContent = ' Ver 0.0.4.6 (Vanilla JS) ';
+    versionLabel.textContent = ' Ver 0.0.4.7 (Vanilla JS) ';
     versionLabel.style.right = '15px';
     versionLabel.style.bottom = '5px';
     versionLabel.style.position = 'absolute';
