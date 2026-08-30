@@ -600,7 +600,7 @@ const Sign = function () {
                         ctx.moveTo(0, (rowHeight * index + rowHeight / 2));
                         ctx.lineTo((canvas.width / 2), (rowHeight * index + rowHeight / 2));
                         ctx.stroke();
-                        if (priceData[index][0] < main.data.data[0].open) ctx.fillStyle = 'rgba(210, 59, 59, 1)';
+                        if (priceData[index][0] < main.data.data[0].close) ctx.fillStyle = 'rgba(210, 59, 59, 1)';
                         ctx.font = ur_gist + 'px Verdana';
                         ctx.fillText(gorizontmini, ((canvas.width / 2) + 90) - (priceData[index][0].length * 8), (rowHeight * index) + rowHeight / 2 + 5);
                     }
@@ -611,7 +611,7 @@ const Sign = function () {
                         ctx.moveTo(0, (rowHeight * index + rowHeight / 2));
                         ctx.lineTo((canvas.width / 2), (rowHeight * index + rowHeight / 2));
                         ctx.stroke();
-                        if (priceData[index][0] < main.data.data[0].open) ctx.fillStyle = 'rgba(210, 59, 59, 1)';
+                        if (priceData[index][0] < main.data.data[0].close) ctx.fillStyle = 'rgba(210, 59, 59, 1)';
                         ctx.fillStyle = '#fff';
                         ctx.font = ur_gist + 'px Verdana';
                         ctx.fillText(testgorizont, ((canvas.width / 2) + 100) - (priceData[index][0].length * 8), (rowHeight * index) + rowHeight / 2 + 5);
@@ -629,7 +629,7 @@ const Sign = function () {
                     ctx.fillStyle = 'rgba(0, 33, 56, 0.61)';
                     ctx.fillRect(((canvas.width / 100) * 25) - (priceData[index][0].length * 8), (rowHeight * index + (rowHeight / 2)) - 25, String(priceData[index][0]).length * 10, 20);
                     ctx.fillStyle = 'rgba(86, 176, 104, 1)';
-                    if (priceData[index][0] < main.data.data[0].open) ctx.fillStyle = 'rgba(210, 59, 59, 1)';
+                    if (priceData[index][0] < main.data.data[0].close) ctx.fillStyle = 'rgba(210, 59, 59, 1)';
                     ctx.fillRect(((canvas.width / 100) * 22) - (priceData[index][0].length * 8), (rowHeight * index + (rowHeight / 2)) - 25, String(priceData[index][1]).length * 10, 20);
                     ctx.fillStyle = '#fff';
                     ctx.font = ur_gist + 'px Verdana';
@@ -640,14 +640,14 @@ const Sign = function () {
 
             barWidth = priceData[index][1];
 
-            // Verde = comprador (preço >= open = subindo), Vermelho = vendedor (preço < open = caindo)
+            // Verde = comprador (preço >= close atual = zona de compra), Vermelho = vendedor (preço < close = zona de venda)
             ctx.fillStyle = '#53a15f';
-            if (priceData[index][0] < main.data.data[0].open) ctx.fillStyle = '#d75c48';
+            if (priceData[index][0] < main.data.data[0].close) ctx.fillStyle = '#d75c48';
             if (color === 1) {
                 if (priceData[index][1] >= 5 && priceData[index][1] < 8) ctx.fillStyle = '#42804b';
                 else if (priceData[index][1] >= 8 && priceData[index][1] < 10) ctx.fillStyle = '#315e38';
                 else if (priceData[index][1] >= 10) ctx.fillStyle = '#203d24';
-                if (priceData[index][0] < main.data.data[0].open) {
+                if (priceData[index][0] < main.data.data[0].close) {
                     if (priceData[index][1] >= 5 && priceData[index][1] < 8) ctx.fillStyle = '#bf3e2a';
                     else if (priceData[index][1] >= 8 && priceData[index][1] < 10) ctx.fillStyle = '#963121';
                     else if (priceData[index][1] >= 10) ctx.fillStyle = '#6e2418';
@@ -707,7 +707,7 @@ const Sign = function () {
                 ctx.fillStyle = 'rgba(0, 33, 56, 0.61)';
                 ctx.fillRect(((canvas.width / 100) * 15.2), (rowHeight * index + (rowHeight / 2)), String(priceData[index][0]).length * 10, 20);
                 ctx.fillStyle = 'rgba(86, 176, 104, 1)';
-                if (priceData[index][0] < main.data.data[0].open) ctx.fillStyle = 'rgba(210, 59, 59, 1)';
+                if (priceData[index][0] < main.data.data[0].close) ctx.fillStyle = 'rgba(210, 59, 59, 1)';
                 ctx.fillRect(((canvas.width / 100) * 15.2), (rowHeight * index + (rowHeight / 2)) - 20, String(priceData[index][1]).length * 20, 20);
                 ctx.beginPath();
                 ctx.strokeStyle = '#fff';
@@ -2407,7 +2407,7 @@ const Sign = function () {
     // Adicionar versão
     let versionLink = document.createElement('a');
     let versionLabel = document.createElement('LABEL');
-    versionLabel.textContent = ' Ver 0.0.4.0 (Vanilla JS) ';
+    versionLabel.textContent = ' Ver 0.0.4.1 (Vanilla JS) ';
     versionLabel.style.right = '15px';
     versionLabel.style.bottom = '5px';
     versionLabel.style.position = 'absolute';
