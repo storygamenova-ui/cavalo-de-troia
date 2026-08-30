@@ -17,6 +17,20 @@
 </head>
 
 <body>
+
+<!-- ===== TELA DE LOGIN (PIN) ===== -->
+<div id="vamod-login-screen">
+  <div id="vamod-login-box">
+    <div class="vamod-login-logo">VAMOD</div>
+    <div class="vamod-login-sub">Garimpeiro FK Trader &middot; Proxy Local</div>
+    <input type="password" id="vamod-pin-input" placeholder="&#9679;&#9679;&#9679;&#9679;&#9679;&#9679;&#9679;&#9679;" maxlength="32" autocomplete="current-password">
+    <div id="vamod-login-error"></div>
+    <button id="vamod-btn-login">ENTRAR</button>
+    <div id="vamod-login-spinner">Verificando...</div>
+  </div>
+</div>
+<!-- ===== /TELA DE LOGIN ===== -->
+
 <canvas id="valx" ></canvas>
 <div class="divinp" >
   <div class="select selectdiv" >
@@ -336,6 +350,65 @@
 </div>
 <div class="preload" ></div>
 <!-- Versão Vanilla JS - sem jQuery! -->
-<script src="js/javas_MOD_vanilla.js?v=0.2.7" ></script>
+<script src="js/javas_MOD_vanilla.js?v=0.0.3.3" ></script>
+<script>
+// ===== VAMOD PIN LOGIN =====
+// Obtém o VAMOD_WS_SECRET via POST /api/login antes de qualquer conexão WS.
+// O secret NUNCA fica hardcoded no JS servido pelo servidor.
+(function () {
+    var loginScreen = document.getElementById('vamod-login-screen');
+    var pinInput    = document.getElementById('vamod-pin-input');
+    var btnLogin    = document.getElementById('vamod-btn-login');
+    var errEl       = document.getElementById('vamod-login-error');
+    var spinner     = document.getElementById('vamod-login-spinner');
+
+    async function doLogin() {
+        var pin = pinInput.value;
+        errEl.textContent = '';
+        spinner.style.display = 'block';
+        btnLogin.disabled = true;
+        try {
+            var resp = await fetch('/api/login', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ pin: pin })
+            });
+            var data = await resp.json();
+            if (data.ok) {
+                // Injeta o secret na variável global do indicador
+                VAMOD_WS_SECRET = data.secret;
+                // Oculta a tela de login
+                loginScreen.style.display = 'none';
+                // Dispara a conexão WebSocket que estava bloqueada
+                var savedSettings = JSON.parse(localStorage.getItem('dsav'));
+                var pair    = (savedSettings && savedSettings.pair)   ? savedSettings.pair   : 'Z-CRY/IDX';
+                var barSize = (savedSettings && savedSettings.size)   ? savedSettings.size   : 60;
+                var period  = (savedSettings && savedSettings.period) ? savedSettings.period : 1;
+                document.getElementById('period').value = period;
+                if (window.vamodSign) {
+                    window.vamodSign.connectWebSocket(pair, barSize);
+                }
+            } else {
+                errEl.textContent = data.message || 'PIN incorreto';
+                pinInput.value = '';
+                pinInput.focus();
+            }
+        } catch (e) {
+            errEl.textContent = 'Erro ao contactar o servidor local.';
+        } finally {
+            spinner.style.display = 'none';
+            btnLogin.disabled = false;
+        }
+    }
+
+    btnLogin.addEventListener('click', doLogin);
+    pinInput.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') doLogin();
+        errEl.textContent = '';
+    });
+    pinInput.focus();
+}());
+// ===== /VAMOD PIN LOGIN =====
+</script>
 </body>
 </html>

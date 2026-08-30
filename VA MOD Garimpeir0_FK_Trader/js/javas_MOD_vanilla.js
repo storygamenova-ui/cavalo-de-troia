@@ -22,9 +22,9 @@ let kotirovka = 0;
 let onetiksec_on = 0;
 let gorizontal_on = 0;
 const VAMOD_PROXY_WS = 'ws://localhost:8889/ws';
-// Segredo de sessão local — deve coincidir com VAMOD_WS_SECRET no .env do servidor.
-// Deixe vazio ('') para usar a chave gerada automaticamente (copie do console do servidor).
-const VAMOD_WS_SECRET = 'f2148fb4156282598cd6619bb16d8198';
+// Segredo de sessão — obtido via POST /api/login (nunca hardcoded aqui).
+// Preenchido pela tela de PIN antes de qualquer conexão WebSocket.
+let VAMOD_WS_SECRET = '';
 
 let gorizontmini;
 let vremya_size;
@@ -1777,6 +1777,10 @@ const Sign = function () {
     };
 
     this.connectWebSocket = function (pairName = 'EURUSD', barSize = 60) {
+        if (!VAMOD_WS_SECRET) {
+            // Secret ainda não foi obtido via PIN — aguardar login
+            return;
+        }
         if (window.location.hostname.length !== currentHostname.length) return;
 
         console.log('Carregando dados...');
@@ -2391,13 +2395,20 @@ const Sign = function () {
     // Tornar função global para que `main.connectWebSocket` consiga acessá-la
     window.updateWsStatus = updateWsStatus;
 
-    // Conectar ao WebSocket
-    main.connectWebSocket(document.getElementById('pair').getAttribute('data-val'), document.getElementById('size').value);
+    // Conectar ao WebSocket — só executado APÓS o login PIN (VAMOD_WS_SECRET preenchido).
+    // Se o secret já estiver disponível (ex.: recarga com login anterior), conecta imediatamente.
+    // Caso contrário, o script de login em Vamod_Garimpeiro_FK_trader.html dispara a conexão.
+    if (VAMOD_WS_SECRET) {
+        main.connectWebSocket(document.getElementById('pair').getAttribute('data-val'), document.getElementById('size').value);
+    }
+
+    // Expõe instância para o script de login (inline no HTML) disparar connectWebSocket após PIN
+    window.vamodSign = main;
 
     // Adicionar versão
     let versionLink = document.createElement('a');
     let versionLabel = document.createElement('LABEL');
-    versionLabel.textContent = ' Ver 0.0.3.2 (Vanilla JS) ';
+    versionLabel.textContent = ' Ver 0.0.3.3 (Vanilla JS) ';
     versionLabel.style.right = '15px';
     versionLabel.style.bottom = '5px';
     versionLabel.style.position = 'absolute';

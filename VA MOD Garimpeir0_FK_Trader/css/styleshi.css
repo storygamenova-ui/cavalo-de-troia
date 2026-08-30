@@ -1,5 +1,85 @@
-body{ 
-	background-color: #21252c; 
+/* ===== VAMOD PIN LOGIN SCREEN ===== */
+#vamod-login-screen {
+    position: fixed;
+    inset: 0;
+    background: #1a1a2e;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 1000;
+    font-family: Arial, sans-serif;
+}
+#vamod-login-box {
+    background: rgba(0, 0, 0, 0.92);
+    border: 2px solid #00ff88;
+    border-radius: 16px;
+    padding: 40px 36px;
+    width: 320px;
+    text-align: center;
+    box-shadow: 0 0 40px rgba(0, 255, 136, 0.15);
+}
+.vamod-login-logo {
+    color: #00ff88;
+    font-size: 22px;
+    font-weight: bold;
+    letter-spacing: 3px;
+    margin-bottom: 6px;
+}
+.vamod-login-sub {
+    color: #555;
+    font-size: 12px;
+    margin-bottom: 28px;
+}
+#vamod-pin-input {
+    width: 100%;
+    padding: 12px 14px;
+    font-size: 22px;
+    letter-spacing: 6px;
+    text-align: center;
+    border-radius: 8px;
+    border: 1px solid #444;
+    background: #12122a;
+    color: #fff;
+    margin-bottom: 6px;
+    box-sizing: border-box;
+}
+#vamod-pin-input:focus {
+    outline: none;
+    border-color: #00ff88;
+    box-shadow: 0 0 8px rgba(0, 255, 136, 0.3);
+}
+#vamod-btn-login {
+    width: 100%;
+    padding: 13px;
+    font-size: 15px;
+    border-radius: 8px;
+    margin-top: 10px;
+    letter-spacing: 1px;
+    background: #00ff88;
+    color: #000;
+    border: none;
+    cursor: pointer;
+    font-weight: bold;
+    transition: background 0.2s;
+}
+#vamod-btn-login:hover { background: #00cc6a; }
+#vamod-btn-login:disabled { background: #555; color: #888; cursor: default; }
+#vamod-login-error {
+    color: #ff4444;
+    font-size: 13px;
+    min-height: 20px;
+    margin-top: 8px;
+}
+#vamod-login-spinner {
+    color: #888;
+    font-size: 12px;
+    margin-top: 8px;
+    display: none;
+}
+/* ===== /VAMOD PIN LOGIN SCREEN ===== */
+
+body{
+	background-color: #21252c;
 	padding: 0;
 	margin: 0;
 	background-position: center 40px;
