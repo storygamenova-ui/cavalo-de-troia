@@ -353,8 +353,10 @@
 <script src="js/javas_MOD_vanilla.js?v=0.0.3.3" ></script>
 <script>
 // ===== VAMOD PIN LOGIN =====
-// Obtém o VAMOD_WS_SECRET via POST /api/login antes de qualquer conexão WS.
-// O secret NUNCA fica hardcoded no JS servido pelo servidor.
+// Fluxo:
+//   1ª vez  : usuário digita PIN → POST /api/login → salva PIN no sessionStorage → conecta
+//   Recargas: PIN já está no sessionStorage → login automático sem mostrar a tela
+//   Fechar o navegador limpa o sessionStorage (mais seguro que localStorage)
 (function () {
     var loginScreen = document.getElementById('vamod-login-screen');
     var pinInput    = document.getElementById('vamod-pin-input');
@@ -362,8 +364,7 @@
     var errEl       = document.getElementById('vamod-login-error');
     var spinner     = document.getElementById('vamod-login-spinner');
 
-    async function doLogin() {
-        var pin = pinInput.value;
+    async function doLogin(pin) {
         errEl.textContent = '';
         spinner.style.display = 'block';
         btnLogin.disabled = true;
@@ -375,11 +376,13 @@
             });
             var data = await resp.json();
             if (data.ok) {
+                // Salva PIN na sessão para recargas automáticas
+                sessionStorage.setItem('vamod_pin', pin);
                 // Injeta o secret na variável global do indicador
                 VAMOD_WS_SECRET = data.secret;
                 // Oculta a tela de login
                 loginScreen.style.display = 'none';
-                // Dispara a conexão WebSocket que estava bloqueada
+                // Dispara a conexão WebSocket
                 var savedSettings = JSON.parse(localStorage.getItem('dsav'));
                 var pair    = (savedSettings && savedSettings.pair)   ? savedSettings.pair   : 'Z-CRY/IDX';
                 var barSize = (savedSettings && savedSettings.size)   ? savedSettings.size   : 60;
@@ -389,24 +392,37 @@
                     window.vamodSign.connectWebSocket(pair, barSize);
                 }
             } else {
+                // PIN errado — limpa sessão e mostra erro
+                sessionStorage.removeItem('vamod_pin');
                 errEl.textContent = data.message || 'PIN incorreto';
                 pinInput.value = '';
+                loginScreen.style.display = 'flex';
                 pinInput.focus();
             }
         } catch (e) {
+            sessionStorage.removeItem('vamod_pin');
             errEl.textContent = 'Erro ao contactar o servidor local.';
+            loginScreen.style.display = 'flex';
         } finally {
             spinner.style.display = 'none';
             btnLogin.disabled = false;
         }
     }
 
-    btnLogin.addEventListener('click', doLogin);
+    // Auto-login se PIN já estiver salvo na sessão
+    var savedPin = sessionStorage.getItem('vamod_pin');
+    if (savedPin) {
+        loginScreen.style.display = 'none'; // oculta imediatamente para não piscar
+        doLogin(savedPin);
+    } else {
+        pinInput.focus();
+    }
+
+    btnLogin.addEventListener('click', function () { doLogin(pinInput.value); });
     pinInput.addEventListener('keydown', function (e) {
-        if (e.key === 'Enter') doLogin();
+        if (e.key === 'Enter') doLogin(pinInput.value);
         errEl.textContent = '';
     });
-    pinInput.focus();
 }());
 // ===== /VAMOD PIN LOGIN =====
 </script>
