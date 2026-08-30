@@ -921,6 +921,10 @@ const Sign = function () {
             teste = [];
             let qnticks = candlesdata[i].length;
             candleRowHeight = ((data[i].tick.length / tickScale) * rowHeight) / qnticks;
+            // Usar o tick mais antigo como close de referência para classificação Buy/Sell.
+            // tick[0] é o mais recente (inserido por unshift), o último elemento é o mais antigo.
+            // Para a vela atual (i===0) usamos o close real (último tick recebido = tick[0]).
+            // Para velas fechadas usamos o close definitivo (tick[0], que já não muda).
             candleClose = data[i].tick[0].close;
 
             open[i] = openPrices[i];
@@ -1017,12 +1021,14 @@ const Sign = function () {
             for (let length = qnticks - 1; length >= 0; length--) {
                 if (candlesdata[i][length][1] - candlesdata[i][length === 0 ? length : length - 1][1] > 0 && candlesdata[i][length][0] < candleClose) negticksbuy++;
                 if (candlesdata[i][length][0] < candleClose) {
-                    if (candlesdata[i][length][1] - candlesdata[i][length][1] >= 0 && negticksbuy <= 0) {
-                        if (candlesdata[i][length][1] - candlesdata[i][length === 0 ? length : length - 1][1] <= 30) {
+                    // Fix P3: era "x - x >= 0" (sempre true). Agora compara com nível adjacente.
+                    let diffBuy = length === 0 ? 0 : candlesdata[i][length][1] - candlesdata[i][length - 1][1];
+                    if (diffBuy >= 0 && negticksbuy <= 0) {
+                        if (diffBuy <= 30) {
                             if (zerocountbuy === 0) {
                                 ticksofbuy++;
                                 if (ticksofbuy > 2) ladderbuyverify = true;
-                                if (candlesdata[i][length][1] - candlesdata[i][length === 0 ? length : length - 1][1] === 0) zerocountbuy++;
+                                if (diffBuy === 0) zerocountbuy++;
                             }
                         }
                     }
@@ -1034,12 +1040,14 @@ const Sign = function () {
                     if (candlesdata[i][length][1] - candlesdata[i][length - 1][1] < 0 && candlesdata[i][length][0] > candleClose) negticksell++;
                     if (candlesdata[i][length][0] <= candleClose) {
                     } else {
-                        if (candlesdata[i][length][1] - candlesdata[i][length][1] >= 0 && negticksell <= 0) {
-                            if (candlesdata[i][length][1] - candlesdata[i][length - 1][1] <= 30) {
+                        // Fix P3: era "x - x >= 0" (sempre true). Agora compara com nível adjacente.
+                        let diffSell = candlesdata[i][length][1] - candlesdata[i][length - 1][1];
+                        if (diffSell >= 0 && negticksell <= 0) {
+                            if (diffSell <= 30) {
                                 if (zeroSellCount === 0) {
                                     ticksofsell++;
                                     if (ticksofsell > 2) laddersellverify = true;
-                                    if (candlesdata[i][length][1] - candlesdata[i][length - 1][1] === 0) zeroSellCount++;
+                                    if (diffSell === 0) zeroSellCount++;
                                 }
                             }
                         }
@@ -1056,23 +1064,31 @@ const Sign = function () {
                     if (Number(candlesdata[i][length][0]) === candleClose) color_text = '#ffffff';
                 }
 
+                // Fix P1: contadores ticks/buy/sell/delta movidos para FORA do if(invert).
+                // Antes só acumulavam quando "Cores de Tendência" estava ligado,
+                // fazendo footprint mostrar C:0/V:0/D:0 no modo padrão.
+                ticks += 1;
+                // Classificação: níveis acima do close = BUY (pressão compradora),
+                // abaixo ou igual = SELL (pressão vendedora).
+                if (candlesdata[i][length][0] <= candleClose) {
+                    // SELL — preço abaixo/igual ao close
+                    buymaxall += 0; // não acumula buy
+                    sellmaxall += candlesdata[i][length][1];
+                    sellticks += 1;
+                    tick_color[length] = 'red';
+                } else {
+                    // BUY — preço acima do close
+                    buymaxall += candlesdata[i][length][1];
+                    buyticks += 1;
+                    tick_color[length] = 'green';
+                }
+                delta = buymaxall - sellmaxall;
+
                 if (invert === 1) {
-                    ticks += 1;
                     ctx.fillStyle = '#930000';
                     if (candlesdata[i][length][0] <= candleClose) {
                         ctx.fillStyle = '#005811';
-                        buymaxall += candlesdata[i][length][1];
-                        buyticks += 1;
-                    } else {
-                        sellmaxall += candlesdata[i][length][1];
-                        sellticks += 1;
                     }
-                    colorstyle = ctx.fillStyle;
-                    switch (colorstyle) {
-                        case '#930000': tick_color[length] = 'red'; break;
-                        case '#005811': tick_color[length] = 'green'; break;
-                    }
-                    delta = buymaxall - sellmaxall;
                     if (color === 1) {
                         if (candlesdata[i][length][1] >= 6) ctx.fillStyle = '#2e0000';
                         if (candlesdata[i][length][1] >= 4 && candlesdata[i][length][1] < 6) ctx.fillStyle = '#610000';
@@ -2413,7 +2429,7 @@ const Sign = function () {
     // Adicionar versão
     let versionLink = document.createElement('a');
     let versionLabel = document.createElement('LABEL');
-    versionLabel.textContent = ' Ver 0.0.3.4 (Vanilla JS) ';
+    versionLabel.textContent = ' Ver 0.0.3.5 (Vanilla JS) ';
     versionLabel.style.right = '15px';
     versionLabel.style.bottom = '5px';
     versionLabel.style.position = 'absolute';
