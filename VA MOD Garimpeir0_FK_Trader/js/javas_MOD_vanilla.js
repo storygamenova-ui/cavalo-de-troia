@@ -64,6 +64,7 @@ let va_on;
 let va_ratio = 70;
 let extreme_on;
 let extreme_ratio = 2;
+let extreme_levels = 3; // quantos níveis a partir do extremo considerar para absorção
 let vwap_on;
 
 // Odinak avançado
@@ -526,6 +527,20 @@ function Menu() {
         document.getElementById('extreme_ratio').setAttribute('value', extreme_ratio);
     } else {
         extreme_ratio = 2;
+    }
+
+    bindOnce(document.getElementById('extreme_levels'), 'change', function () {
+        extreme_levels = parseInt(this.value) || 3;
+        this.setAttribute('value', extreme_levels);
+        localStorage.setItem('extreme_levels', extreme_levels);
+        requestAnimationFrame(main.indi);
+    }, 'extreme_levels');
+    if (localStorage.getItem('extreme_levels')) {
+        extreme_levels = parseInt(localStorage.getItem('extreme_levels'));
+        document.getElementById('extreme_levels').value = extreme_levels;
+        document.getElementById('extreme_levels').setAttribute('value', extreme_levels);
+    } else {
+        extreme_levels = 3;
     }
 
     bindOnce(document.getElementById('obrez'), 'change', function () {
@@ -1245,28 +1260,68 @@ const Sign = function () {
                 hitArea.wp = candleWidth * ((periodValue - 1) - i);
                 hitArea.ww = candleWidthCalc - ((candleWidthCalc / 100) * 10);
                 
-                // [FASE 3] Absorção de Extremidade (Delta Extremes)
+                // [FASE 3] Absorção de Extremidade — versão melhorada
+                // Condições: N níveis a partir do extremo + delta confirmatório + média histórica
                 if (extreme_on === 1 && qnticks > 2) {
-                    let totalCandleVolume = 0;
-                    for (let j = 0; j < qnticks; j++) {
-                        totalCandleVolume += candlesdata[i][j][1];
-                    }
-                    let topVol = candlesdata[i][0][1];
-                    let bottomVol = candlesdata[i][qnticks - 1][1];
-                    let avgVol = (totalCandleVolume / qnticks) || 1;
-                    
-                    // Top Absorption
-                    if (length === 0 && candleColors[i] === 'red' && topVol >= (avgVol * extreme_ratio) && topVol >= 15) {
-                        ctx.fillStyle = '#ff0000'; // Alerta Vermelho Forte
-                        ctx.font = 'bolder 20px Verdana';
-                        ctx.fillText('⭍', (candleWidth * ((periodValue - 1) - i)) + (candleWidth / 2) - 10, hitArea.hp - 10);
-                    }
-                    
-                    // Bottom Absorption
-                    if (length === qnticks - 1 && candleColors[i] === 'green' && bottomVol >= (avgVol * extreme_ratio) && bottomVol >= 15) {
-                        ctx.fillStyle = '#00ff00'; // Alerta Verde Forte
-                        ctx.font = 'bolder 20px Verdana';
-                        ctx.fillText('⭏', (candleWidth * ((periodValue - 1) - i)) + (candleWidth / 2) - 10, hitArea.hp + hitArea.hh + 20);
+                    // Apenas calcular uma vez (no primeiro length do candle)
+                    if (length === 0) {
+                        let totalCandleVolume = 0;
+                        for (let j = 0; j < qnticks; j++) totalCandleVolume += candlesdata[i][j][1];
+
+                        // Média interna da vela (adaptativa ao número de níveis)
+                        const internalAvg = (totalCandleVolume / qnticks) || 1;
+
+                        // Média histórica de volumes entre candles (mais robusta)
+                        // candleVols está no escopo externo do loop
+                        const histAvg = candleVols.length > 1
+                            ? candleVols.slice(1).reduce((a, b) => a + b, 0) / (candleVols.length - 1)
+                            : internalAvg;
+
+                        // Volume mínimo adaptativo: 2% do volume histórico médio (mínimo 5)
+                        const minVol = Math.max(5, Math.round(histAvg * 0.02));
+
+                        // === TOP ABSORPTION ===
+                        // Somar os N níveis do topo
+                        const topN = Math.min(extreme_levels, qnticks);
+                        let topNVol = 0;
+                        for (let n = 0; n < topN; n++) topNVol += candlesdata[i][n][1];
+                        const topAvgN = topNVol / topN;
+
+                        // Confirmação de delta: absorção real no topo tem delta NEGATIVO
+                        // (mais vendedores do que compradores puxando o preço de volta)
+                        const deltaConfirmsTop = delta <= 0;
+
+                        if (topAvgN >= (internalAvg * extreme_ratio)
+                            && topNVol >= minVol
+                            && deltaConfirmsTop) {
+                            // Intensidade visual proporcional ao excesso de volume
+                            const intensity = Math.min(topAvgN / (internalAvg * extreme_ratio), 2);
+                            const alpha = Math.min(0.5 + intensity * 0.3, 1.0).toFixed(2);
+                            ctx.fillStyle = `rgba(255,${Math.round(50 * (2 - intensity))},50,${alpha})`;
+                            ctx.font = 'bolder 20px Verdana';
+                            ctx.fillText('⭍', (candleWidth * ((periodValue - 1) - i)) + (candleWidth / 2) - 10, hitArea.hp - 10);
+                        }
+
+                        // === BOTTOM ABSORPTION ===
+                        // Somar os N níveis do fundo
+                        const botN = Math.min(extreme_levels, qnticks);
+                        let botNVol = 0;
+                        for (let n = 0; n < botN; n++) botNVol += candlesdata[i][qnticks - 1 - n][1];
+                        const botAvgN = botNVol / botN;
+
+                        // Confirmação de delta: absorção real no fundo tem delta POSITIVO
+                        // (mais compradores absorvendo a pressão vendedora)
+                        const deltaConfirmsBot = delta >= 0;
+
+                        if (botAvgN >= (internalAvg * extreme_ratio)
+                            && botNVol >= minVol
+                            && deltaConfirmsBot) {
+                            const intensity = Math.min(botAvgN / (internalAvg * extreme_ratio), 2);
+                            const alpha = Math.min(0.5 + intensity * 0.3, 1.0).toFixed(2);
+                            ctx.fillStyle = `rgba(50,${Math.round(200 + 55 * Math.min(intensity, 1))},50,${alpha})`;
+                            ctx.font = 'bolder 20px Verdana';
+                            ctx.fillText('⭏', (candleWidth * ((periodValue - 1) - i)) + (candleWidth / 2) - 10, hitArea.hp + hitArea.hh + 20);
+                        }
                     }
                 }
 
