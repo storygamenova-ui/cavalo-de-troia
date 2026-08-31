@@ -2022,29 +2022,40 @@ const Sign = function () {
                 ctx.fillStyle = '#ffffff';
                 ctx.fillText("T:" + ticks, x, y - (vremya_size * 8.6));
                 
-                // Armazena os dados do Cumulative Delta para calculá-lo do mais antigo para o mais novo
+                // Armazena os dados do Cumulative Delta / VWAP
+            }
+
+            // all_cd_info populado sempre que details=1 OU vwap_on=1
+            // (desacoplado do bloco de desenho do footprint)
+            if (details === 1 || vwap_on === 1) {
                 let poc_y = (candleRowHeight * max_p_find) + ((canvas.height / 2) - ((candleRowHeight * qnticks) / 2)) + (candleRowHeight / 2);
                 let candle_x = (candleWidth * ((periodValue - 1) - i)) + (candleWidth / 2);
-                
                 let highPrice = parseFloat(candlesdata[i][0][0]);
                 let lowPrice = parseFloat(candlesdata[i][qnticks - 1][0]);
 
-                all_cd_info.push({ 
-                    delta: delta, 
-                    x: x, 
-                    y: y, 
+                all_cd_info.push({
+                    delta: delta,
+                    x: x,
+                    y: y,
                     vremya_size: vremya_size,
                     buy: buymaxall,
                     sell: sellmaxall,
-                    isBullish: isBullish,
-                    isBearish: isBearish,
+                    isBullish: candleClose > openPrices[i],
+                    isBearish: candleClose < openPrices[i],
                     pocY: poc_y,
                     pocPrice: parseFloat(pricemax),
                     highPrice: highPrice,
                     lowPrice: lowPrice,
                     pocVol: pocmax,
                     totalVol: buymaxall + sellmaxall,
-                    candleX: candle_x
+                    candleX: candle_x,
+                    candleRowHeight: candleRowHeight,
+                    qnticks: qnticks,
+                    levels: candlesdata[i].map((lv, idx) => ({
+                        price: parseFloat(lv[0]),
+                        vol:   lv[1],
+                        isBuy: tick_color[idx] === 'green'
+                    }))
                 });
             }
 
@@ -2130,6 +2141,24 @@ const Sign = function () {
             }
         }
 
+        // Helper: converte preço real → coordenada Y do footprint
+        // Usa candleRowHeight e qnticks armazenados em each cd_info entry
+        function priceToY(price, c) {
+            if (!c.levels || c.levels.length < 2) return c.y;
+            const high = c.highPrice;
+            const low  = c.lowPrice;
+            if (high === low) return canvas.height - c.candleRowHeight;
+            // Clamp: se VWAP sair do range, prender no extremo
+            const p = Math.max(low, Math.min(high, price));
+            // level index 0 = topo (high), index qnticks-1 = fundo (low)
+            // Y do topo:   canvas.height - candleRowHeight * qnticks
+            // Y do fundo:  canvas.height - candleRowHeight
+            const yTop    = canvas.height - c.candleRowHeight * c.qnticks;
+            const yBottom = canvas.height - c.candleRowHeight;
+            const ratio   = (high - p) / (high - low); // 0=topo, 1=fundo
+            return yTop + ratio * (yBottom - yTop);
+        }
+
         // [NOVOS ANALÍTICOS DE ORDER FLOW]
         if (details === 1 && all_cd_info.length > 0) {
             let running_cd = 0;
@@ -2173,19 +2202,27 @@ const Sign = function () {
                     }
                 }
 
-                // --- 3. Bid/Ask VWAP (Dados) ---
-                if (vwap_on === 1) {
-                    if (current.buy > 0) {
-                        cumBuyVol += current.buy;
-                        cumBuyPV += (current.pocY * current.buy);
+                // --- 3. Bid/Ask VWAP — preço real por nível via tick_color ---
+                if (vwap_on === 1 && current.levels) {
+                    for (const lv of current.levels) {
+                        if (lv.vol <= 0) continue;
+                        if (lv.isBuy) {
+                            cumBuyVol += lv.vol;
+                            cumBuyPV  += lv.price * lv.vol;
+                        } else {
+                            cumSellVol += lv.vol;
+                            cumSellPV  += lv.price * lv.vol;
+                        }
                     }
-                    if (current.sell > 0) {
-                        cumSellVol += current.sell;
-                        cumSellPV += (current.pocY * current.sell);
+                    // Converter preço VWAP → Y usando o mapeamento real do footprint
+                    if (cumBuyVol > 0) {
+                        const buyVwapPrice = cumBuyPV / cumBuyVol;
+                        buyVwapPath.push({ x: current.candleX, y: priceToY(buyVwapPrice, current) });
                     }
-                    
-                    if (cumBuyVol > 0) buyVwapPath.push({ x: current.candleX, y: cumBuyPV / cumBuyVol });
-                    if (cumSellVol > 0) sellVwapPath.push({ x: current.candleX, y: cumSellPV / cumSellVol });
+                    if (cumSellVol > 0) {
+                        const sellVwapPrice = cumSellPV / cumSellVol;
+                        sellVwapPath.push({ x: current.candleX, y: priceToY(sellVwapPrice, current) });
+                    }
                 }
 
                 // --- 4. Naked POCs ---
@@ -2255,50 +2292,39 @@ const Sign = function () {
             ctx.setLineDash([]);
         }
 
-        // [FASE 4] Micro-VWAP Ancorada pelo Fluxo
-        if (vwap_on === 1 && qntcandles > 0) {
-            let cumVol = 0;
-            let cumPV = 0;
+        // [FASE 4] Micro-VWAP Ancorada — versão corrigida
+        // Usa all_cd_info (já populado com levels + candleRowHeight + qnticks)
+        // para garantir que o mapeamento Y é consistente com o footprint
+        if (vwap_on === 1 && all_cd_info.length > 0) {
+
+            // Helper: converte preço real → Y pixel usando o mapeamento do footprint
+            // (mesma função usada pelo Bid/Ask VWAP acima)
+            let cumVol = 0, cumPV = 0;
             let vwapPath = [];
-            
-            for (let i = qntcandles - 1; i >= 0; i--) {
-                if (!candlesdata[i]) continue;
-                let qnticks = candlesdata[i].length;
-                if (qnticks === 0) continue;
-                
-                let candleHigh = parseFloat(candlesdata[i][0][0]);
-                let candleLow = parseFloat(candlesdata[i][qnticks - 1][0]);
-                
-                for (let j = 0; j < qnticks; j++) {
-                    let price = parseFloat(candlesdata[i][j][0]);
-                    let vol = candlesdata[i][j][1];
-                    cumVol += vol;
-                    cumPV += price * vol;
-                }
-                
-                if (cumVol > 0) {
-                    let currentVWAP = cumPV / cumVol;
-                    
-                    let cRowHeight = ((data[i].tick.length / tickScale) * rowHeight) / qnticks;
-                    let y;
-                    if (candleHigh === candleLow) {
-                        y = canvas.height - cRowHeight;
-                    } else {
-                        let priceRatio = (currentVWAP - candleLow) / (candleHigh - candleLow);
-                        // y interpolates between the bottom block and the top block of the candle
-                        y = canvas.height - cRowHeight - (cRowHeight * (qnticks - 1) * priceRatio);
+
+            // Varre do mais velho ao mais novo (all_cd_info[last] = mais velho)
+            for (let k = all_cd_info.length - 1; k >= 0; k--) {
+                const c = all_cd_info[k];
+                if (!c.levels || c.levels.length === 0) continue;
+
+                // Acumular todos os níveis da vela (preço real × volume)
+                for (const lv of c.levels) {
+                    if (lv.vol > 0) {
+                        cumVol += lv.vol;
+                        cumPV  += lv.price * lv.vol;
                     }
-                    
-                    let x = (candleWidth * ((periodValue - 1) - i)) + (candleWidth / 2);
-                    vwapPath.push({ x: x, y: y });
+                }
+
+                if (cumVol > 0) {
+                    const vwapPrice = cumPV / cumVol;
+                    vwapPath.push({ x: c.candleX, y: priceToY(vwapPrice, c) });
                 }
             }
-            
+
             if (vwapPath.length > 1) {
                 ctx.beginPath();
                 ctx.strokeStyle = '#e040fb'; // Roxa Institucional
-                ctx.lineWidth = 3;
-                
+                ctx.lineWidth = 2;
                 for (let k = 0; k < vwapPath.length; k++) {
                     if (k === 0) ctx.moveTo(vwapPath[k].x, vwapPath[k].y);
                     else ctx.lineTo(vwapPath[k].x, vwapPath[k].y);
