@@ -13,7 +13,82 @@
   <link rel="icon" type="image/png" href="icon.png"/>
   <link rel="shortcut icon" type="image/png" href="icon.png"/>
   <!-- jQuery REMOVIDO - usando apenas JavaScript vanilla -->
-  <link rel="stylesheet" href="css/styleshi.css" >
+  <link rel="stylesheet" href="css/styleshi.css?v=5" >
+  <style>
+    /* === BOTÃO REC === */
+    .rec-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 14px;
+      color: #94a3b8;
+      background: #2e3e52;
+      border: 1px solid rgba(99,179,237,0.35);
+      border-radius: 4px;
+      width: 32px;
+      height: 32px;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      padding: 0;
+      flex-shrink: 0;
+    }
+    .rec-btn:hover {
+      background: rgba(99,179,237,0.2);
+      border-color: rgba(99,179,237,0.7);
+      color: #e0f0ff;
+    }
+    .rec-btn.rec-active {
+      color: #ff4444;
+      background: rgba(255,68,68,0.15);
+      border-color: rgba(255,68,68,0.6);
+      animation: rec-pulse 1.2s ease-in-out infinite;
+    }
+    @keyframes rec-pulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(255,68,68,0.4); }
+      50%       { box-shadow: 0 0 0 5px rgba(255,68,68,0); }
+    }
+
+    /* === MODAL WIDE + TABS OVERRIDE === */
+    #Menu {
+      width: 900px !important;
+      max-width: 97vw !important;
+    }
+    /* Tabs nav */
+    .modal-tabs { display: flex !important; }
+    /* Tab panels */
+    .modal-tab-panel { display: none; }
+    .modal-tab-panel.active { display: flex !important; flex-direction: column; flex: 1; overflow: hidden; }
+    /* Geral tab: 2 colunas */
+    #tab-geral .modal-body {
+      display: grid !important;
+      grid-template-columns: 1fr 1fr !important;
+    }
+    #tab-geral .modal-section {
+      border-right: 1px solid rgba(99,179,237,0.07);
+    }
+    #tab-geral .modal-section:nth-child(even) {
+      border-right: none;
+    }
+    #tab-geral .modal-section:nth-last-child(-n+2):not(.section-institutional) {
+      border-bottom: none;
+    }
+    #tab-geral .section-institutional {
+      grid-column: 1 / -1;
+      border-right: none;
+    }
+    /* Odinak tab */
+    .odinak-body {
+      display: flex !important;
+      flex-direction: row !important;
+    }
+    @media (max-width: 700px) {
+      #Menu { width: 95vw !important; }
+      #tab-geral .modal-body { grid-template-columns: 1fr !important; }
+      #tab-geral .modal-section { border-right: none; }
+      #tab-geral .section-institutional { grid-column: 1; }
+      .odinak-body { flex-direction: column !important; }
+    }
+  </style>
 </head>
 
 <body>
@@ -123,6 +198,7 @@
   </select>
   <input id="period" value="1" min="0" placeholder="Período" class="select" />
   <button id="open_menu_btn" title="Configurações">⚙</button>
+  <button id="vamod_rec_btn" title="Iniciar gravação de dados para backteste" onclick="vamodToggleRec()" class="rec-btn">⏺</button>
   <div class="hiden" id="url1"></div>
 
   <!-- Modal Overlay -->
@@ -138,199 +214,317 @@
       <button class="modal-close" id="modal-close-btn" onclick="closeMenuModal()" title="Fechar">✕</button>
     </div>
 
-    <div class="modal-body">
+    <!-- TABS NAV -->
+    <div class="modal-tabs">
+      <button class="modal-tab active" data-tab="tab-geral">⚙ Geral</button>
+      <button class="modal-tab" data-tab="tab-odinak">🔬 Odinak</button>
+    </div>
 
-      <!-- SEÇÃO: Aparência -->
-      <div class="modal-section">
-        <div class="section-title">🎨 Aparência</div>
-        <div class="section-row">
-          <label class="row-label">Cor de Fundo</label>
-          <select id="background" class="modal-select" title="Selecione a cor de fundo desejada">
-            <option value="0">Fundo Nativo</option>
-            <option value="1">Fundo Preto</option>
-            <option value="2">Ultramarino Escuro</option>
-            <option value="3">Fundo Cinza</option>
-            <option value="4">Cinza Concreto</option>
-            <option value="5">Fundo Marrom</option>
-            <option value="6">Fundo Dourado</option>
-            <option value="8">Fundo Branco</option>
-          </select>
-        </div>
-        <div class="section-row">
-          <label class="row-label">Tamanho da Fonte</label>
-          <div class="row-control">
-            <select id="font" class="modal-select" title="Qual fonte alterar?" style="width:140px">
-              <option value="0">Cronômetro</option>
-              <option value="1">Volume Máx.</option>
-              <option value="2">Preço Vol. Vertical</option>
-              <option value="3">Valor POC</option>
-              <option value="4">Seta Grande</option>
-              <option value="5">Seta Pequena</option>
+    <!-- TAB: GERAL -->
+    <div class="modal-tab-panel active" id="tab-geral">
+      <div class="modal-body">
+
+        <!-- SEÇÃO: Aparência -->
+        <div class="modal-section">
+          <div class="section-title">🎨 Aparência</div>
+          <div class="section-row">
+            <label class="row-label">Cor de Fundo</label>
+            <select id="background" class="modal-select" title="Selecione a cor de fundo desejada">
+              <option value="0">Fundo Nativo</option>
+              <option value="1">Fundo Preto</option>
+              <option value="2">Ultramarino Escuro</option>
+              <option value="3">Fundo Cinza</option>
+              <option value="4">Cinza Concreto</option>
+              <option value="5">Fundo Marrom</option>
+              <option value="6">Fundo Dourado</option>
+              <option value="8">Fundo Branco</option>
             </select>
-            <input type="number" id="font_size" value="14" min="1" max="100" title="Tamanho da fonte" class="modal-number" style="width:55px">
+          </div>
+          <div class="section-row">
+            <label class="row-label">Tamanho da Fonte</label>
+            <div class="row-control">
+              <select id="font" class="modal-select" title="Qual fonte alterar?" style="width:140px">
+                <option value="0">Cronômetro</option>
+                <option value="1">Volume Máx.</option>
+                <option value="2">Preço Vol. Vertical</option>
+                <option value="3">Valor POC</option>
+                <option value="4">Seta Grande</option>
+                <option value="5">Seta Pequena</option>
+              </select>
+              <input type="number" id="font_size" value="14" min="1" max="100" title="Tamanho da fonte" class="modal-number" style="width:55px">
+            </div>
+          </div>
+          <div class="section-row">
+            <label class="toggle-label">
+              <input class="modal-toggle" type="checkbox" id="color" title="Cores de valorização">
+              <span class="toggle-track"><span class="toggle-thumb"></span></span>
+              Cores de Valorização
+            </label>
+          </div>
+          <div class="section-row">
+            <label class="toggle-label">
+              <input class="modal-toggle" type="checkbox" id="max_obj_color">
+              <span class="toggle-track"><span class="toggle-thumb"></span></span>
+              Cores no Volume Máx.
+            </label>
           </div>
         </div>
-        <div class="section-row">
-          <label class="toggle-label">
-            <input class="modal-toggle" type="checkbox" id="color" title="Cores de valorização">
-            <span class="toggle-track"><span class="toggle-thumb"></span></span>
-            Cores de Valorização
-          </label>
-        </div>
-        <div class="section-row">
-          <label class="toggle-label">
-            <input class="modal-toggle" type="checkbox" id="max_obj_color">
-            <span class="toggle-track"><span class="toggle-thumb"></span></span>
-            Cores no Volume Máx.
-          </label>
-        </div>
-      </div>
 
-      <!-- SEÇÃO: Visualização -->
-      <div class="modal-section">
-        <div class="section-title">📊 Visualização</div>
-        <div class="section-row">
-          <label class="toggle-label">
-            <input class="modal-toggle" type="checkbox" id="timer" title="Cronômetro descendente">
-            <span class="toggle-track"><span class="toggle-thumb"></span></span>
-            Cronômetro Descendente
-          </label>
-        </div>
-        <div class="section-row">
-          <label class="toggle-label">
-            <input class="modal-toggle" type="checkbox" id="max_obj" title="Volume máximo">
-            <span class="toggle-track"><span class="toggle-thumb"></span></span>
-            Volume Máx.
-          </label>
-        </div>
-        <div class="section-row">
-          <label class="toggle-label">
-            <input class="modal-toggle" type="checkbox" id="poc" title="POC no volume horizontal">
-            <span class="toggle-track"><span class="toggle-thumb"></span></span>
-            Habilitar POC
-          </label>
-        </div>
-        <div class="section-row">
-          <label class="toggle-label">
-            <input class="modal-toggle" type="checkbox" id="fotoprint">
-            <span class="toggle-track"><span class="toggle-thumb"></span></span>
-            Footprint
-          </label>
-        </div>
-        <div class="section-row">
-          <label class="toggle-label">
-            <input class="modal-toggle" type="checkbox" id="odinak" title="Buscar mesmo nível em velas vizinhas">
-            <span class="toggle-track"><span class="toggle-thumb"></span></span>
-            Buscando Mesmos Valores
-          </label>
-        </div>
-        <div class="section-row">
-          <label class="toggle-label">
-            <input class="modal-toggle" type="checkbox" id="onetiksec_on">
-            <span class="toggle-track"><span class="toggle-thumb"></span></span>
-            Um Tick Por Segundo
-          </label>
-        </div>
-        <div class="section-row">
-          <label class="row-label">Linhas Horizontais</label>
-          <div class="row-control">
-            <input type="number" id="gorizontal" value="25" min="1" max="9999" title="Período para linhas horizontais" class="modal-number" style="width:60px">
-            <label class="toggle-label" style="margin-left:8px">
-              <input class="modal-toggle" type="checkbox" id="gorizontal_on">
+        <!-- SEÇÃO: Visualização -->
+        <div class="modal-section">
+          <div class="section-title">📊 Visualização</div>
+          <div class="section-row">
+            <label class="toggle-label">
+              <input class="modal-toggle" type="checkbox" id="timer" title="Cronômetro descendente">
               <span class="toggle-track"><span class="toggle-thumb"></span></span>
-              Ativar
+              Cronômetro Descendente
             </label>
           </div>
-        </div>
-        <div class="section-row">
-          <label class="row-label">Arredondar (dígitos)</label>
-          <div class="row-control">
-            <input type="number" id="okrugl" value="8" min="1" max="16" title="Dígitos após o ponto decimal" class="modal-number" style="width:60px">
-            <label class="toggle-label" style="margin-left:8px">
-              <input class="modal-toggle" type="checkbox" id="okrugl_on">
+          <div class="section-row">
+            <label class="toggle-label">
+              <input class="modal-toggle" type="checkbox" id="max_obj" title="Volume máximo">
               <span class="toggle-track"><span class="toggle-thumb"></span></span>
-              Ativar
+              Volume Máx.
             </label>
           </div>
+          <div class="section-row">
+            <label class="toggle-label">
+              <input class="modal-toggle" type="checkbox" id="poc" title="POC no volume horizontal">
+              <span class="toggle-track"><span class="toggle-thumb"></span></span>
+              Habilitar POC
+            </label>
+          </div>
+          <div class="section-row">
+            <label class="toggle-label">
+              <input class="modal-toggle" type="checkbox" id="fotoprint">
+              <span class="toggle-track"><span class="toggle-thumb"></span></span>
+              Footprint
+            </label>
+          </div>
+          <div class="section-row">
+            <label class="row-label" title="VOL destaque laranja acima de X × média (ex: 1.5 = 50% acima)">VOL spike (× média)</label>
+            <input type="number" id="vol_spike_ratio" value="1.5" min="1.1" max="10" step="0.1" class="modal-number" style="width:60px" title="Destaque laranja quando VOL ≥ este múltiplo da média">
+          </div>
+          <div class="section-row">
+            <label class="toggle-label">
+              <input class="modal-toggle" type="checkbox" id="odinak" title="Buscar mesmo nível em velas vizinhas">
+              <span class="toggle-track"><span class="toggle-thumb"></span></span>
+              Odinak (Níveis Repetidos)
+            </label>
+          </div>
+          <div class="section-row">
+            <label class="toggle-label">
+              <input class="modal-toggle" type="checkbox" id="onetiksec_on">
+              <span class="toggle-track"><span class="toggle-thumb"></span></span>
+              Um Tick Por Segundo
+            </label>
+          </div>
+          <div class="section-row">
+            <label class="row-label">Linhas Horizontais</label>
+            <div class="row-control">
+              <input type="number" id="gorizontal" value="25" min="1" max="9999" title="Período para linhas horizontais" class="modal-number" style="width:60px">
+              <label class="toggle-label" style="margin-left:8px">
+                <input class="modal-toggle" type="checkbox" id="gorizontal_on">
+                <span class="toggle-track"><span class="toggle-thumb"></span></span>
+                Ativar
+              </label>
+            </div>
+          </div>
+          <div class="section-row">
+            <label class="row-label">Arredondar (dígitos)</label>
+            <div class="row-control">
+              <input type="number" id="okrugl" value="8" min="1" max="16" title="Dígitos após o ponto decimal" class="modal-number" style="width:60px">
+              <label class="toggle-label" style="margin-left:8px">
+                <input class="modal-toggle" type="checkbox" id="okrugl_on">
+                <span class="toggle-track"><span class="toggle-thumb"></span></span>
+                Ativar
+              </label>
+            </div>
+          </div>
+          <div class="section-row">
+            <label class="row-label">Cortar Início</label>
+            <input type="number" id="obrez" value="0" min="0" max="12" title="Dígitos a cortar no início" class="modal-number" style="width:60px">
+          </div>
         </div>
-        <div class="section-row">
-          <label class="row-label">Cortar Início</label>
-          <input type="number" id="obrez" value="0" min="0" max="12" title="Dígitos a cortar no início" class="modal-number" style="width:60px">
-        </div>
-      </div>
 
-      <!-- SEÇÃO: Setas -->
-      <div class="modal-section">
-        <div class="section-title">↑↓ Setas &amp; Gatilhos</div>
-        <div class="section-row">
-          <label class="toggle-label">
-            <input class="modal-toggle" type="checkbox" id="strelki_check" title="Seta dependendo do fecho da última vela">
-            <span class="toggle-track"><span class="toggle-thumb"></span></span>
-            Mostrar Setas
-          </label>
+        <!-- SEÇÃO: Setas -->
+        <div class="modal-section">
+          <div class="section-title">↑↓ Setas &amp; Gatilhos</div>
+          <div class="section-row">
+            <label class="toggle-label">
+              <input class="modal-toggle" type="checkbox" id="strelki_check" title="Seta dependendo do fecho da última vela">
+              <span class="toggle-track"><span class="toggle-thumb"></span></span>
+              Mostrar Setas
+            </label>
+          </div>
+          <div class="section-row">
+            <label class="toggle-label">
+              <input class="modal-toggle" type="checkbox" id="strelki_procent" title="Pequenas setas pela cor da vela">
+              <span class="toggle-track"><span class="toggle-thumb"></span></span>
+              Mostrar Pequenas Setas
+            </label>
+          </div>
+          <div class="section-row">
+            <label class="toggle-label">
+              <input class="modal-toggle" type="checkbox" id="blok_shema">
+              <span class="toggle-track"><span class="toggle-thumb"></span></span>
+              Imagem de Padrões
+            </label>
+          </div>
         </div>
-        <div class="section-row">
-          <label class="toggle-label">
-            <input class="modal-toggle" type="checkbox" id="strelki_procent" title="Pequenas setas pela cor da vela">
-            <span class="toggle-track"><span class="toggle-thumb"></span></span>
-            Mostrar Pequenas Setas
-          </label>
-        </div>
-        <div class="section-row">
-          <label class="toggle-label">
-            <input class="modal-toggle" type="checkbox" id="blok_shema">
-            <span class="toggle-track"><span class="toggle-thumb"></span></span>
-            Imagem de Padrões
-          </label>
-        </div>
-      </div>
 
-      <!-- SEÇÃO: Institucional -->
-      <div class="modal-section section-institutional">
-        <div class="section-title">🏛 Institucional — Order Flow</div>
-        <div class="section-row">
-          <label class="row-label">Fator Imbalance</label>
-          <div class="row-control">
-            <input type="number" id="imbalance_ratio" value="3" min="1.1" step="0.1" title="Multiplicador de volume para Imbalance" class="modal-number" style="width:60px">
-            <label class="toggle-label" style="margin-left:8px">
-              <input class="modal-toggle" type="checkbox" id="imbalance_on">
+        <!-- SEÇÃO: Institucional -->
+        <div class="modal-section section-institutional">
+          <div class="section-title">🏛 Institucional — Order Flow</div>
+          <div class="section-row">
+            <label class="row-label">Fator Imbalance</label>
+            <div class="row-control">
+              <input type="number" id="imbalance_ratio" value="3" min="1.1" step="0.1" title="Multiplicador de volume para Imbalance" class="modal-number" style="width:60px">
+              <label class="toggle-label" style="margin-left:8px">
+                <input class="modal-toggle" type="checkbox" id="imbalance_on">
+                <span class="toggle-track"><span class="toggle-thumb"></span></span>
+                Destacar Imbalances
+              </label>
+            </div>
+          </div>
+          <div class="section-row">
+            <label class="row-label">% Value Area</label>
+            <div class="row-control">
+              <input type="number" id="va_ratio" value="70" min="10" max="100" title="Porcentagem de volume para Value Area" class="modal-number" style="width:60px">
+              <label class="toggle-label" style="margin-left:8px">
+                <input class="modal-toggle" type="checkbox" id="va_on">
+                <span class="toggle-track"><span class="toggle-thumb"></span></span>
+                Mostrar Value Area
+              </label>
+            </div>
+          </div>
+          <div class="section-row">
+            <label class="row-label">Fator Absorção</label>
+            <div class="row-control">
+              <input type="number" id="extreme_ratio" value="2" min="1" step="0.5" title="Multiplicador para absorção nos extremos" class="modal-number" style="width:60px">
+              <label class="toggle-label" style="margin-left:8px">
+                <input class="modal-toggle" type="checkbox" id="extreme_on">
+                <span class="toggle-track"><span class="toggle-thumb"></span></span>
+                Alerta Absorção Extremos
+              </label>
+            </div>
+          </div>
+          <div class="section-row">
+            <label class="toggle-label">
+              <input class="modal-toggle" type="checkbox" id="vwap_on">
               <span class="toggle-track"><span class="toggle-thumb"></span></span>
-              Destacar Imbalances
+              Mostrar Micro-VWAP
             </label>
           </div>
         </div>
-        <div class="section-row">
-          <label class="row-label">% Value Area</label>
-          <div class="row-control">
-            <input type="number" id="va_ratio" value="70" min="10" max="100" title="Porcentagem de volume para Value Area" class="modal-number" style="width:60px">
-            <label class="toggle-label" style="margin-left:8px">
-              <input class="modal-toggle" type="checkbox" id="va_on">
-              <span class="toggle-track"><span class="toggle-thumb"></span></span>
-              Mostrar Value Area
-            </label>
-          </div>
-        </div>
-        <div class="section-row">
-          <label class="row-label">Fator Absorção</label>
-          <div class="row-control">
-            <input type="number" id="extreme_ratio" value="2" min="1" step="0.5" title="Multiplicador para absorção nos extremos" class="modal-number" style="width:60px">
-            <label class="toggle-label" style="margin-left:8px">
-              <input class="modal-toggle" type="checkbox" id="extreme_on">
-              <span class="toggle-track"><span class="toggle-thumb"></span></span>
-              Alerta Absorção Extremos
-            </label>
-          </div>
-        </div>
-        <div class="section-row">
-          <label class="toggle-label">
-            <input class="modal-toggle" type="checkbox" id="vwap_on">
-            <span class="toggle-track"><span class="toggle-thumb"></span></span>
-            Mostrar Micro-VWAP
-          </label>
-        </div>
-      </div>
 
-    </div><!-- /modal-body -->
+      </div><!-- /modal-body -->
+    </div><!-- /tab-geral -->
+
+    <!-- TAB: ODINAK -->
+    <div class="modal-tab-panel" id="tab-odinak">
+      <div class="modal-body odinak-body">
+
+        <!-- Coluna Esquerda -->
+        <div class="odinak-col">
+
+          <div class="modal-section" style="border-right:none;border-bottom:none">
+            <div class="section-title">🔬 Filtros &amp; Dados</div>
+
+            <div class="section-row">
+              <label class="row-label" title="Delta mínimo absoluto para exibir o nível">Delta mínimo exibido</label>
+              <div class="row-control">
+                <input type="number" id="odinak_min_delta" value="0" min="0" max="999" class="modal-number" style="width:60px" title="Só exibe níveis com |delta| ≥ este valor">
+                <label class="toggle-label" style="margin-left:8px">
+                  <input class="modal-toggle" type="checkbox" id="odinak_min_delta_on">
+                  <span class="toggle-track"><span class="toggle-thumb"></span></span>
+                  Ativar filtro
+                </label>
+              </div>
+            </div>
+
+            <div class="section-row">
+              <label class="row-label" title="Só mostra níveis que apareceram nas últimas N velas">Nível ativo — últimas N velas</label>
+              <div class="row-control">
+                <input type="number" id="odinak_active_candles" value="5" min="1" max="100" class="modal-number" style="width:60px" title="Ignora níveis não vistos nas últimas N velas">
+                <label class="toggle-label" style="margin-left:8px">
+                  <input class="modal-toggle" type="checkbox" id="odinak_active_on">
+                  <span class="toggle-track"><span class="toggle-thumb"></span></span>
+                  Ativar filtro
+                </label>
+              </div>
+            </div>
+
+            <div class="section-row">
+              <label class="toggle-label" title="Ordena os níveis por |delta| decrescente em vez de por preço">
+                <input class="modal-toggle" type="checkbox" id="odinak_sort_delta">
+                <span class="toggle-track"><span class="toggle-thumb"></span></span>
+                Ordenar por delta (maior primeiro)
+              </label>
+            </div>
+
+          </div>
+        </div>
+
+        <!-- Coluna Direita -->
+        <div class="odinak-col">
+
+          <div class="modal-section" style="border-right:none;border-bottom:none">
+            <div class="section-title">📊 Exibição no Painel</div>
+
+            <div class="section-row">
+              <label class="toggle-label" title="Mostra quantas velas distintas o nível apareceu (ex: x7)">
+                <input class="modal-toggle" type="checkbox" id="odinak_show_count">
+                <span class="toggle-track"><span class="toggle-thumb"></span></span>
+                Mostrar contagem de aparições
+              </label>
+            </div>
+
+            <div class="section-row">
+              <label class="toggle-label" title="Mostra há quantas velas atrás o nível foi visto pela última vez">
+                <input class="modal-toggle" type="checkbox" id="odinak_show_last">
+                <span class="toggle-track"><span class="toggle-thumb"></span></span>
+                Mostrar última aparição (velas atrás)
+              </label>
+            </div>
+
+            <div class="section-row">
+              <label class="toggle-label" title="Barra proporcional ao delta absoluto ao lado de cada linha">
+                <input class="modal-toggle" type="checkbox" id="odinak_show_bar">
+                <span class="toggle-track"><span class="toggle-thumb"></span></span>
+                Barra de intensidade (heatmap)
+              </label>
+            </div>
+
+            <div class="section-row">
+              <label class="toggle-label" title="Cor gradiente por intensidade do delta em vez de binária">
+                <input class="modal-toggle" type="checkbox" id="odinak_gradient_color">
+                <span class="toggle-track"><span class="toggle-thumb"></span></span>
+                Cor gradiente por intensidade
+              </label>
+            </div>
+
+            <div class="section-row">
+              <label class="toggle-label" title="Linha horizontal no footprint nos níveis de alto delta">
+                <input class="modal-toggle" type="checkbox" id="odinak_highlight_line">
+                <span class="toggle-track"><span class="toggle-thumb"></span></span>
+                Destacar nível no footprint (linha)
+              </label>
+            </div>
+
+            <div class="section-row">
+              <label class="toggle-label" title="Aviso visual quando o preço se aproxima de um nível carregado">
+                <input class="modal-toggle" type="checkbox" id="odinak_alert_confluence">
+                <span class="toggle-track"><span class="toggle-thumb"></span></span>
+                Alerta de confluência (⚠ ao vivo)
+              </label>
+            </div>
+
+          </div>
+        </div>
+
+      </div><!-- /modal-body odinak -->
+    </div><!-- /tab-odinak -->
 
     <!-- hidden inputs mantidos por compatibilidade -->
     <input type="list" id="tik" value="0" style="display:none">
@@ -418,6 +612,21 @@
     });
 }());
 // ===== /VAMOD PIN LOGIN =====
+</script>
+<script>
+function vamodToggleRec() {
+    const btn = document.getElementById('vamod_rec_btn');
+    if (typeof vamod_rec === 'undefined') return;
+    vamod_rec = vamod_rec === 1 ? 0 : 1;
+    if (vamod_rec === 1) {
+        btn.classList.add('rec-active');
+        btn.title = '⏺ REC ativo — gravando dados para backteste...';
+        vamod_rec_count = 0;
+    } else {
+        btn.classList.remove('rec-active');
+        btn.title = 'Iniciar gravação de dados para backteste';
+    }
+}
 </script>
 </body>
 </html>

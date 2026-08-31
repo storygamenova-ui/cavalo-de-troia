@@ -29,7 +29,8 @@ WS_SECRET = _WS_SECRET_ENV if _WS_SECRET_ENV else secrets.token_hex(16)
 # Defina VAMOD_APP_PIN no .env. Se vazio, o PIN não é exigido.
 APP_PIN = os.getenv("VAMOD_APP_PIN", "")
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-TICK_LOG_PATH = Path(os.getenv("VAMOD_TICK_LOG", os.path.join(BASE_DIR, "data", "cryptoidx_ticks.jsonl")))
+TICK_LOG_PATH    = Path(os.getenv("VAMOD_TICK_LOG", os.path.join(BASE_DIR, "data", "cryptoidx_ticks.jsonl")))
+BACKTEST_LOG_PATH = Path(os.path.join(BASE_DIR, "data", "vamod_backtest.jsonl"))
 PUBLIC_FILES = {
     "Vamod_Proxy.html",
     "Vamod_Garimpeiro_FK_trader.html",
@@ -217,6 +218,30 @@ async def process_http(reader, writer):
                     f"Connection: close\r\n\r\n"
                 )
                 writer.write(header.encode() + resp_body)
+            await writer.drain()
+            writer.close()
+            return
+        # ── API: POST /api/save-tick ──────────────────────────────────────
+        if method == "POST" and file_path_url == "/api/save-tick":
+            body_raw = raw.split("\r\n\r\n", 1)[1] if "\r\n\r\n" in raw else ""
+            try:
+                payload = json.loads(body_raw)
+                BACKTEST_LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
+                with BACKTEST_LOG_PATH.open("a", encoding="utf-8") as f:
+                    f.write(json.dumps(payload, ensure_ascii=True) + "\n")
+                resp_body = json.dumps({"ok": True}).encode()
+                status = "200 OK"
+            except Exception as e:
+                resp_body = json.dumps({"ok": False, "error": str(e)}).encode()
+                status = "400 Bad Request"
+            header = (
+                f"HTTP/1.1 {status}\r\n"
+                f"Content-Type: application/json\r\n"
+                f"Content-Length: {len(resp_body)}\r\n"
+                f"Access-Control-Allow-Origin: *\r\n"
+                f"Connection: close\r\n\r\n"
+            )
+            writer.write(header.encode() + resp_body)
             await writer.drain()
             writer.close()
             return

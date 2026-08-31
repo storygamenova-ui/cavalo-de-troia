@@ -54,6 +54,9 @@ let gorizontal;
 let testgorizont;
 let details;
 
+// Footprint
+let vol_spike_ratio = 1.5; // multiplica avgVol — destaque laranja acima desse threshold
+
 // Institucional
 let imbalance_on;
 let imbalance_ratio = 3;
@@ -62,6 +65,42 @@ let va_ratio = 70;
 let extreme_on;
 let extreme_ratio = 2;
 let vwap_on;
+
+// Odinak avançado
+let odinak_min_delta_on = 0;
+let odinak_min_delta = 0;
+let odinak_active_on = 0;
+let odinak_active_candles = 5;
+let odinak_sort_delta = 0;
+let odinak_show_count = 0;
+let odinak_show_last = 0;
+let odinak_show_bar = 0;
+let odinak_gradient_color = 0;
+let odinak_highlight_line = 0;
+let odinak_alert_confluence = 0;
+
+// Gravação de dados para backteste
+let vamod_rec = 0;          // 0=off 1=on (controlado pelo botão REC)
+let vamod_rec_last_ts = ''; // evita gravar o mesmo tick duas vezes
+let vamod_rec_count = 0;    // contador de registros gravados na sessão
+
+/**
+ * Grava um snapshot JSON do candle atual no servidor.
+ * Chamado uma vez por tick quando vamod_rec === 1.
+ */
+function vamodSaveSnapshot(snapshot) {
+    fetch('/api/save-tick', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(snapshot)
+    }).then(r => {
+        if (r.ok) {
+            vamod_rec_count++;
+            const btn = document.getElementById('vamod_rec_btn');
+            if (btn) btn.title = '⏺ REC ativo — ' + vamod_rec_count + ' registros gravados';
+        }
+    }).catch(() => {}); // falha silenciosa — não interrompe o render
+}
 
 // ========================================================================
 // 2. REFERÊNCIAS DO DOM (Vanilla JS)
@@ -191,10 +230,23 @@ function ArrowDraw(context, direction, startX, startY, width, height, color, lin
     if (fillMode === 2) context.fill();
 }
 
+function initModalTabs() {
+    bindOnce(document.querySelector('.modal-tabs'), 'click', function (e) {
+        const tab = e.target.closest('.modal-tab');
+        if (!tab) return;
+        document.querySelectorAll('.modal-tab').forEach(t => t.classList.remove('active'));
+        document.querySelectorAll('.modal-tab-panel').forEach(p => p.classList.remove('active'));
+        tab.classList.add('active');
+        const panel = document.getElementById(tab.dataset.tab);
+        if (panel) panel.classList.add('active');
+    }, 'modalTabs');
+}
+
 function openMenuModal() {
     document.getElementById('Menu').classList.add('is-open');
     document.getElementById('modal-overlay').style.display = 'block';
     localStorage.setItem('open_menu', 'true');
+    initModalTabs();
     updateArrowSettings();
 }
 
@@ -370,6 +422,51 @@ function Menu() {
     va_on = handleCheckbox('va_on');
     extreme_on = handleCheckbox('extreme_on');
     vwap_on = handleCheckbox('vwap_on');
+
+    // Footprint — vol spike ratio
+    bindOnce(document.getElementById('vol_spike_ratio'), 'change', function () {
+        vol_spike_ratio = parseFloat(this.value) || 1.5;
+        this.setAttribute('value', vol_spike_ratio);
+        localStorage.setItem('vol_spike_ratio', vol_spike_ratio);
+        requestAnimationFrame(main.indi);
+    }, 'vol_spike_ratio');
+    if (localStorage.getItem('vol_spike_ratio') !== null) {
+        vol_spike_ratio = parseFloat(localStorage.getItem('vol_spike_ratio')) || 1.5;
+        document.getElementById('vol_spike_ratio').value = vol_spike_ratio;
+        document.getElementById('vol_spike_ratio').setAttribute('value', vol_spike_ratio);
+    }
+
+    // Odinak avançado — checkboxes
+    odinak_min_delta_on     = handleCheckbox('odinak_min_delta_on');
+    odinak_active_on        = handleCheckbox('odinak_active_on');
+    odinak_sort_delta       = handleCheckbox('odinak_sort_delta');
+    odinak_show_count       = handleCheckbox('odinak_show_count');
+    odinak_show_last        = handleCheckbox('odinak_show_last');
+    odinak_show_bar         = handleCheckbox('odinak_show_bar');
+    odinak_gradient_color   = handleCheckbox('odinak_gradient_color');
+    odinak_highlight_line   = handleCheckbox('odinak_highlight_line');
+    odinak_alert_confluence = handleCheckbox('odinak_alert_confluence');
+
+    // Odinak avançado — numéricos
+    bindOnce(document.getElementById('odinak_min_delta'), 'change', function () {
+        odinak_min_delta = parseInt(this.value) || 0;
+        localStorage.setItem('odinak_min_delta', odinak_min_delta);
+        requestAnimationFrame(main.indi);
+    }, 'odinak_min_delta');
+    if (localStorage.getItem('odinak_min_delta') !== null) {
+        odinak_min_delta = parseInt(localStorage.getItem('odinak_min_delta')) || 0;
+        document.getElementById('odinak_min_delta').value = odinak_min_delta;
+    }
+
+    bindOnce(document.getElementById('odinak_active_candles'), 'change', function () {
+        odinak_active_candles = parseInt(this.value) || 5;
+        localStorage.setItem('odinak_active_candles', odinak_active_candles);
+        requestAnimationFrame(main.indi);
+    }, 'odinak_active_candles');
+    if (localStorage.getItem('odinak_active_candles') !== null) {
+        odinak_active_candles = parseInt(localStorage.getItem('odinak_active_candles')) || 5;
+        document.getElementById('odinak_active_candles').value = odinak_active_candles;
+    }
 
     bindOnce(document.getElementById('background'), 'change', function () {
         var bgSelect = document.getElementById('background');
@@ -919,6 +1016,7 @@ const Sign = function () {
         let pocmax, pocmaxx, lengthmax;
         let ticksofsell, ticksofbuy, negticksell, negticksbuy, zerocountbuy;
         let buymaxall, sellmaxall, ticks, delta, buyticks, sellticks;
+        let odList = []; // Odinak list — acessível fora do bloco i===qntcandles-1
         let ladderbuyverify, laddersellverify;
         let pocprevmax2, pricenextmax2, middle, colorstyle;
         let lentghzero, zeroSellCount, buyarrow, sellarrow, indecisionarrow, ia;
@@ -1003,7 +1101,8 @@ const Sign = function () {
                 if (i === 0) {
                     let color_tickszerp = '#3afd60';
                     if (candlesdata[i][j][0] <= candleClose) color_tickszerp = '#f54343';
-                    tickszero[j] = [candlesdata[i][j][0], candlesdata[i][j][1], 0, color_tickszerp];
+                    // [0]=preço [1]=vol [2]=lastCandle [3]=cor [4]=count [5]=lastSeen
+                    tickszero[j] = [candlesdata[i][j][0], candlesdata[i][j][1], 0, color_tickszerp, 0, 0];
                 }
             }
 
@@ -1206,7 +1305,12 @@ const Sign = function () {
                             zeroticksell[z].total += candlesdata[i][length][1];
                             if (tick_color[length] === 'red') zeroticksell[z].s -= candlesdata[i][length][1];
                             if (tick_color[length] === 'green') zeroticksell[z].b += candlesdata[i][length][1];
-                            tickszero[z][2] = i;
+                            // Só conta 1x por vela (evita contar múltiplos levels)
+                            if (tickszero[z][2] !== i) {
+                                tickszero[z][4] += 1;          // count de velas distintas
+                            }
+                            tickszero[z][2] = i;               // última vela onde apareceu
+                            tickszero[z][5] = i;               // lastSeen (índice)
                         }
                     }
                 }
@@ -1215,29 +1319,366 @@ const Sign = function () {
             ia = 0;
             if (i === (qntcandles - 1)) {
                 ctx.font = 'bolder 14px Verdana';
+
+                // --- Montar lista de entradas Odinak ---
+                odList = [];
                 for (let z = 0; z <= 10; z++) {
+                    if (!tickszero[z]) continue;
                     let varTotal = zeroticksell[z].total;
-                    if (varTotal > 0) {
-                        if (tickszero[z][2] > 0) {
-                            ia += 15;
-                            ctx.fillStyle = tickszero[z][3];
-                            ctx.fillText(tickszero[z][0].slice(obrez, 12), (canvas.width / 2) + ((canvas.width / 2) - 170), (canvas.height / 2) - ((canvas.height / 2) - (28 + ia)));
-                            let pricelength = tickszero[z][0].slice(obrez, 12).length;
-                            ctx.fillStyle = '#ffffff';
-                            let buyVal = zeroticksell[z].b;
-                            let sellVal = zeroticksell[z].s;
-                            ctx.fillText("  ".repeat(pricelength) + " => " + buyVal + " : " + sellVal + " = ", (canvas.width / 2) + ((canvas.width / 2) - 170), (canvas.height / 2) - ((canvas.height / 2) - (28 + ia)));
-                            let delta_ = (buyVal + sellVal);
-                            let textl = (" => " + buyVal + " : " + sellVal + " =").length;
-                            ctx.fillStyle = delta_ < 0 ? '#f54343' : '#3afd60';
-                            ctx.fillText(("  ".repeat((textl + pricelength) - 2)) + "" + delta_, (canvas.width / 2) + ((canvas.width / 2) - 170), (canvas.height / 2) - ((canvas.height / 2) - (28 + ia)));
+                    if (varTotal <= 0) continue;
+                    if (tickszero[z][2] <= 0) continue;
+
+                    let buyVal  = zeroticksell[z].b;
+                    let sellVal = zeroticksell[z].s;
+                    let delta_  = buyVal + sellVal;
+                    let count_  = tickszero[z][4];
+                    let lastS_  = tickszero[z][5]; // índice da última vela
+
+                    // Filtro: delta mínimo
+                    if (odinak_min_delta_on === 1 && Math.abs(delta_) < odinak_min_delta) continue;
+                    // Filtro: nível ativo nas últimas N velas
+                    if (odinak_active_on === 1 && lastS_ > odinak_active_candles) continue;
+
+                    odList.push({ price: tickszero[z][0], buyVal, sellVal, delta: delta_, count: count_, lastSeen: lastS_, color: tickszero[z][3] });
+                }
+
+                // Ordenação
+                if (odinak_sort_delta === 1) {
+                    odList.sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta));
+                }
+
+                // --- Delta máx para barra de intensidade ---
+                let maxAbsDelta = 1;
+                if (odinak_show_bar === 1) {
+                    for (let e of odList) if (Math.abs(e.delta) > maxAbsDelta) maxAbsDelta = Math.abs(e.delta);
+                }
+
+                // --- Destaque de linhas no footprint (odinak_highlight_line) ---
+                if (odinak_highlight_line === 1) {
+                    for (let e of odList) {
+                        if (Math.abs(e.delta) < 3) continue; // só níveis relevantes
+                        // Encontrar posição Y do nível no footprint da vela i=0
+                        for (let lv = 0; lv < candlesdata[0].length; lv++) {
+                            if (candlesdata[0][lv][0] === e.price) {
+                                let lineY = canvas.height - (candleRowHeight * (candlesdata[0].length - lv));
+                                ctx.beginPath();
+                                ctx.strokeStyle = e.delta < 0 ? 'rgba(245,67,67,0.45)' : 'rgba(58,253,96,0.45)';
+                                ctx.lineWidth = 1;
+                                ctx.setLineDash([3, 4]);
+                                ctx.moveTo(0, lineY);
+                                ctx.lineTo(canvas.width - 120, lineY);
+                                ctx.stroke();
+                                ctx.setLineDash([]);
+                                ctx.lineWidth = 1;
+                                break;
+                            }
                         }
                     }
                 }
+
+                // --- Alerta de confluência ---
+                if (odinak_alert_confluence === 1 && odList.length > 0) {
+                    let currentClose = +data[0].tick[0].close;
+                    for (let e of odList) {
+                        let lvPrice = parseFloat(e.price);
+                        let dist = Math.abs(currentClose - lvPrice) / (lvPrice || 1);
+                        if (dist < 0.0005 && Math.abs(e.delta) >= 3) { // dentro de 0.05%
+                            ctx.font = 'bolder 12px Verdana';
+                            ctx.fillStyle = e.delta < 0 ? '#f54343' : '#3afd60';
+                            ctx.fillText('⚠ Confluência ' + e.price.slice(obrez, 12), canvas.width - 290, 22);
+                            break;
+                        }
+                    }
+                }
+
+                // --- Desenhar painel — visual 2026 estilo Chinese Terminal ---
+                if (odList.length === 0) return;
+
+                const ROW_H   = 18;
+                const COL_ROW = 14;
+                const PAD_X   = 10;
+                const PAD_TOP = 8;
+                const HEADER  = 20;
+                const DATA_FONT = '11px monospace'; // fonte única usada em medição E render
+
+                // === Medir colunas com a fonte exata, antes de qualquer save/restore ===
+                ctx.save();
+                ctx.font = DATA_FONT;
+
+                // Maior preço da lista
+                let maxPriceW = 20;
+                for (const e of odList) {
+                    const w = ctx.measureText(e.price.slice(obrez, 12)).width;
+                    if (w > maxPriceW) maxPriceW = w;
+                }
+                // Maior valor de BUY (pode ser 1-3 dígitos)
+                let maxBuyW = ctx.measureText('00').width;
+                for (const e of odList) {
+                    const w = ctx.measureText(String(e.buyVal)).width;
+                    if (w > maxBuyW) maxBuyW = w;
+                }
+                // Maior valor de SELL (pode ser -1 a -99)
+                let maxSellW = ctx.measureText('-00').width;
+                for (const e of odList) {
+                    const w = ctx.measureText(String(e.sellVal)).width;
+                    if (w > maxSellW) maxSellW = w;
+                }
+                // Maior valor de Delta (pode ser +99 a -99)
+                let maxDeltaW = ctx.measureText('+00').width;
+                for (const e of odList) {
+                    const dStr = (e.delta > 0 ? '+' : '') + e.delta;
+                    const w = ctx.measureText(dStr).width;
+                    if (w > maxDeltaW) maxDeltaW = w;
+                }
+                ctx.restore();
+
+                const GAP = 10; // espaço entre colunas
+                const COL_PRICE = 0;
+                const COL_B   = COL_PRICE + maxPriceW + GAP;
+                const COL_S   = COL_B     + maxBuyW   + GAP;
+                const COL_D   = COL_S     + maxSellW  + GAP;
+                const COL_BAR = COL_D     + maxDeltaW + GAP + 8; // +8 para o badge padding
+                const PANEL_W = PAD_X + COL_BAR + 50;
+
+                const panelX = canvas.width - 120 - PANEL_W - 4; // âncora direita: antes do painel de velas
+                const panelY0 = 50;          // abaixo da barra de controles
+                const panelH  = PAD_TOP + HEADER + COL_ROW + odList.length * ROW_H + 6;
+
+                // === FUNDO glassmorphism ===
+                ctx.save();
+
+                // Sombra suave
+                ctx.shadowColor = 'rgba(99,179,237,0.18)';
+                ctx.shadowBlur  = 18;
+                ctx.fillStyle   = 'rgba(6,10,22,0.82)';
+                ctx.beginPath();
+                ctx.roundRect(panelX, panelY0, PANEL_W, panelH, 8);
+                ctx.fill();
+                ctx.shadowBlur = 0;
+
+                // Borda neon superior (gradiente azul→roxo)
+                const grad = ctx.createLinearGradient(panelX, panelY0, panelX + PANEL_W, panelY0);
+                grad.addColorStop(0,   'rgba(99,179,237,0.7)');
+                grad.addColorStop(0.5, 'rgba(139,92,246,0.7)');
+                grad.addColorStop(1,   'rgba(99,179,237,0.7)');
+                ctx.strokeStyle = grad;
+                ctx.lineWidth   = 1.5;
+                ctx.beginPath();
+                ctx.roundRect(panelX, panelY0, PANEL_W, panelH, 8);
+                ctx.stroke();
+
+                // Linha brilhante no topo
+                ctx.strokeStyle = 'rgba(99,179,237,0.9)';
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                ctx.moveTo(panelX + 8, panelY0 + 1);
+                ctx.lineTo(panelX + PANEL_W - 8, panelY0 + 1);
+                ctx.stroke();
+
+                // === HEADER ===
+                const hdrY = panelY0 + PAD_TOP;
+
+                // Ícone radar pulsante (círculo)
+                ctx.fillStyle = '#3afd60';
+                ctx.beginPath();
+                ctx.arc(panelX + PAD_X + 5, hdrY + 6, 4, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.fillStyle = 'rgba(58,253,96,0.25)';
+                ctx.beginPath();
+                ctx.arc(panelX + PAD_X + 5, hdrY + 6, 7, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.fillStyle = '#a0c4ff';
+                ctx.font = 'bold 10px "Segoe UI", Arial';
+                ctx.fillText('ODINAK  ORDER FLOW', panelX + PAD_X + 16, hdrY + 10);
+
+                // Contador de níveis (badge topo direito)
+                ctx.fillStyle = 'rgba(99,179,237,0.15)';
+                ctx.beginPath();
+                ctx.roundRect(panelX + PANEL_W - 28, hdrY + 1, 22, 14, 4);
+                ctx.fill();
+                ctx.fillStyle = '#63b3ed';
+                ctx.font = 'bold 9px "Segoe UI", Arial';
+                ctx.fillText(odList.length + ' nv', panelX + PANEL_W - 26, hdrY + 11);
+
+                // Linha separadora do header
+                const sepY = hdrY + HEADER;
+                const sepGrad = ctx.createLinearGradient(panelX + 4, sepY, panelX + PANEL_W - 4, sepY);
+                sepGrad.addColorStop(0,   'rgba(99,179,237,0)');
+                sepGrad.addColorStop(0.3, 'rgba(99,179,237,0.4)');
+                sepGrad.addColorStop(0.7, 'rgba(139,92,246,0.4)');
+                sepGrad.addColorStop(1,   'rgba(139,92,246,0)');
+                ctx.strokeStyle = sepGrad;
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                ctx.moveTo(panelX + 4, sepY);
+                ctx.lineTo(panelX + PANEL_W - 4, sepY);
+                ctx.stroke();
+
+                // === COLUNAS HEADER (mini labels) ===
+                // Fundo sutil atrás das labels de coluna
+                ctx.fillStyle = 'rgba(99,179,237,0.05)';
+                ctx.fillRect(panelX + 2, sepY + 2, PANEL_W - 4, COL_ROW);
+
+                ctx.fillStyle = 'rgba(148,163,184,0.75)';
+                ctx.font = 'bold 8px "Segoe UI", Arial';
+                const colLabelY = sepY + COL_ROW - 3;
+                ctx.fillText('PRICE',  panelX + PAD_X + COL_PRICE, colLabelY);
+                ctx.fillText('BUY',    panelX + PAD_X + COL_B,     colLabelY);
+                ctx.fillText('SELL',   panelX + PAD_X + COL_S,     colLabelY);
+                ctx.fillText('Δ',      panelX + PAD_X + COL_D,     colLabelY);
+                if (odinak_show_count === 1 || odinak_show_last === 1) {
+                    ctx.fillText('INF', panelX + PAD_X + COL_BAR, colLabelY);
+                }
+
+                // Linha fina separando labels de dados
+                ctx.strokeStyle = 'rgba(99,179,237,0.18)';
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                ctx.moveTo(panelX + 4, sepY + COL_ROW + 2);
+                ctx.lineTo(panelX + PANEL_W - 4, sepY + COL_ROW + 2);
+                ctx.stroke();
+
+                // === LINHAS DE DADOS ===
+                const dataY0 = sepY + COL_ROW + 6;
+
+                for (let idx = 0; idx < odList.length; idx++) {
+                    const e  = odList[idx];
+                    const ry = dataY0 + idx * ROW_H;
+
+                    // Cor base
+                    let isBear = e.delta < 0;
+                    let intensity = odinak_gradient_color === 1
+                        ? Math.min(Math.abs(e.delta) / maxAbsDelta, 1)
+                        : 1;
+                    let rowColor = isBear
+                        ? `rgba(245,${Math.round(67  + 60*(1-intensity))},67,1)`
+                        : `rgba(${Math.round(30*(1-intensity))},${Math.round(200 + 53*intensity)},${Math.round(60*(1-intensity))},1)`;
+
+                    // Fundo alternado nas linhas
+                    if (idx % 2 === 0) {
+                        ctx.fillStyle = 'rgba(255,255,255,0.03)';
+                        ctx.fillRect(panelX + 2, ry - ROW_H + 5, PANEL_W - 4, ROW_H);
+                    }
+
+                    // Barra de intensidade (faixa esquerda)
+                    if (odinak_show_bar === 1) {
+                        let barW = Math.round((PANEL_W - 4) * 0.85 * (Math.abs(e.delta) / maxAbsDelta));
+                        ctx.fillStyle = isBear ? 'rgba(245,67,67,0.08)' : 'rgba(58,253,96,0.08)';
+                        ctx.fillRect(panelX + 2, ry - ROW_H + 5, barW, ROW_H);
+                    }
+
+                    // Highlight linha ativa (se o preço atual está próximo)
+                    let lvPrice = parseFloat(e.price);
+                    let currentClose2 = data[0] && data[0].tick && data[0].tick[0] ? +data[0].tick[0].close : 0;
+                    let isNear = currentClose2 > 0 && Math.abs(currentClose2 - lvPrice) / (lvPrice || 1) < 0.0005;
+                    if (isNear) {
+                        ctx.fillStyle = isBear ? 'rgba(245,67,67,0.12)' : 'rgba(58,253,96,0.12)';
+                        ctx.fillRect(panelX + 2, ry - ROW_H + 5, PANEL_W - 4, ROW_H);
+                        // Borda esquerda de destaque
+                        ctx.fillStyle = rowColor;
+                        ctx.fillRect(panelX + 2, ry - ROW_H + 5, 2, ROW_H);
+                    }
+
+                    const textY = ry - 3;
+
+                    // PREÇO — mesma fonte DATA_FONT usada na medição
+                    ctx.fillStyle = rowColor;
+                    ctx.font = DATA_FONT;
+                    ctx.fillText(e.price.slice(obrez, 12), panelX + PAD_X + COL_PRICE, textY);
+
+                    // BUY
+                    ctx.fillStyle = '#3afd60';
+                    ctx.font = DATA_FONT;
+                    ctx.fillText(e.buyVal, panelX + PAD_X + COL_B, textY);
+
+                    // SELL
+                    ctx.fillStyle = '#f54343';
+                    ctx.font = DATA_FONT;
+                    ctx.fillText(e.sellVal, panelX + PAD_X + COL_S, textY);
+
+                    // DELTA — badge colorido
+                    ctx.font = DATA_FONT;
+                    let dStr   = (e.delta > 0 ? '+' : '') + e.delta;
+                    let dMeasW = ctx.measureText(dStr).width + 8;
+                    ctx.fillStyle = isBear ? 'rgba(245,67,67,0.22)' : 'rgba(58,253,96,0.22)';
+                    ctx.beginPath();
+                    ctx.roundRect(panelX + PAD_X + COL_D - 2, ry - ROW_H + 6, dMeasW, ROW_H - 2, 3);
+                    ctx.fill();
+                    ctx.fillStyle = rowColor;
+                    ctx.font = DATA_FONT;
+                    ctx.fillText(dStr, panelX + PAD_X + COL_D + 2, textY);
+
+                    // BADGES opcionais (count x / lastSeen v)
+                    let bx = panelX + PAD_X + COL_BAR;
+                    if (odinak_show_count === 1 && e.count > 0) {
+                        ctx.fillStyle = 'rgba(99,179,237,0.18)';
+                        ctx.beginPath();
+                        ctx.roundRect(bx, ry - ROW_H + 6, 22, ROW_H - 2, 3);
+                        ctx.fill();
+                        ctx.fillStyle = '#63b3ed';
+                        ctx.font = 'bold 9px "Segoe UI", Arial';
+                        ctx.fillText('x' + e.count, bx + 3, textY - 1);
+                        bx += 26;
+                    }
+                    if (odinak_show_last === 1) {
+                        ctx.fillStyle = 'rgba(148,163,184,0.15)';
+                        ctx.beginPath();
+                        ctx.roundRect(bx, ry - ROW_H + 6, 22, ROW_H - 2, 3);
+                        ctx.fill();
+                        ctx.fillStyle = '#94a3b8';
+                        ctx.font = 'bold 9px "Segoe UI", Arial';
+                        ctx.fillText(e.lastSeen + 'v', bx + 3, textY - 1);
+                    }
+                }
+
+                // Borda inferior sutil
+                ctx.strokeStyle = 'rgba(99,179,237,0.15)';
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                ctx.moveTo(panelX + 8, panelY0 + panelH - 1);
+                ctx.lineTo(panelX + PANEL_W - 8, panelY0 + panelH - 1);
+                ctx.stroke();
+
+                ctx.restore();
             }
 
             avgdelta += delta > 0 ? delta : delta * -1;
             // cumulativedelta é calculado no final para seguir a ordem cronológica
+
+            // === GRAVAÇÃO PARA BACKTESTE (vela i=0 = mais recente) ===
+            if (vamod_rec === 1 && i === 0 && data[0] && data[0].tick && data[0].tick[0]) {
+                const ts = data[0].tick[0].provider_time || data[0].tick[0].created_at || '';
+                if (ts !== vamod_rec_last_ts) {
+                    vamod_rec_last_ts = ts;
+                    const snap = {
+                        ts,
+                        pair:       $pair.getAttribute('data-val'),
+                        tf:         $size.value,
+                        close:      data[0].tick[0].close,
+                        open:       data[0].open,
+                        high:       +candleHigh,
+                        low:        +candleLow,
+                        poc_price:  +pricemaxx,
+                        poc_vol:    pocmaxx,
+                        total_vol:  candleVols[0] || 0,
+                        delta,
+                        buy_vol:    buymaxall,
+                        sell_vol:   sellmaxall,
+                        ticks,
+                        // Odinak levels snapshot
+                        odinak: odList ? odList.map(e => ({
+                            price:   e.price,
+                            buy:     e.buyVal,
+                            sell:    e.sellVal,
+                            delta:   e.delta,
+                            count:   e.count,
+                            last:    e.lastSeen
+                        })) : []
+                    };
+                    vamodSaveSnapshot(snap);
+                }
+            }
 
             x = X_price[i];
             y = Y_price[i];
@@ -1488,9 +1929,10 @@ const Sign = function () {
                 ctx.fillStyle = '#f54343';
                 ctx.fillText("V:" + (sellmaxall + " - " + sellticks), x, y - (vremya_size * 5.6));
                 let totalVol = sellmaxall + buymaxall;
-                let isHighVol = totalVol > avgVol;
+                // Destaque laranja apenas quando VOL supera a média em ≥50%
+                // (candles com volume normal ficam sem destaque, em amarelo simples)
+                let isHighVol = avgVol > 0 && totalVol >= avgVol * vol_spike_ratio;
                 if (isHighVol) {
-                    // Destaque: fundo laranja + texto em negrito quando VOL acima da média
                     ctx.fillStyle = 'rgba(255, 140, 0, 0.85)';
                     ctx.fillRect(x - 2, y - (vremya_size * 6.6) - 12, 80, 16);
                     ctx.fillStyle = '#000000';
