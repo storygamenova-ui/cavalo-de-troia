@@ -81,7 +81,8 @@ let odinak_highlight_line = 0;
 let odinak_alert_confluence = 0;
 
 // Gravação de dados para backteste
-let assetPrecision = 8; // precisão de exibição — atualizada pelo metadado "precision" da Binomo
+let vamod_rec      = 0;    // 0=off 1=on (controlado pelo botão REC)
+let assetPrecision = 8;    // precisão de exibição — atualizada pelo metadado "precision" da Binomo
 
 /**
  * Formata um preço numérico para exibição.
@@ -1138,11 +1139,8 @@ const Sign = function () {
             if (i === 0) {
                 console.log('[drawHorizontalVolume i=0]', {
                     qnticks,
-                    tickScale: tickScale.toFixed(4),
-                    'data[0].tick.length': data[i].tick.length,
+                    'tick.length': data[i].tick.length,
                     candleRowHeight: candleRowHeight.toFixed(4) + 'px',
-                    candleWidth: candleWidth?.toFixed(2),
-                    canvas_height: canvas?.height,
                     candleClose,
                     candleHigh: candlesdata[i][0]?.[0],
                     candleLow: candlesdata[i][qnticks-1]?.[0],
