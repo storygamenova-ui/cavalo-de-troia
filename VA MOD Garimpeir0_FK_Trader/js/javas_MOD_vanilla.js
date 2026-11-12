@@ -1124,7 +1124,20 @@ const Sign = function () {
             // tick[0] é o mais recente (inserido por unshift), o último elemento é o mais antigo.
             // Para a vela atual (i===0) usamos o close real (último tick recebido = tick[0]).
             // Para velas fechadas usamos o close definitivo (tick[0], que já não muda).
+            // IMPORTANTE: Não arredondar — preservar TODAS as casas decimais da Binomo
             candleClose = data[i].tick[0].close;
+            
+            // DEBUG: Log da precisão do close para verificar se temos 9+ decimais
+            if (i === 1 && Math.random() < 0.05) {
+                const closeStr = String(candleClose);
+                const decimals = closeStr.includes('.') ? closeStr.split('.')[1].length : 0;
+                console.log('[candleClose Precision]', {
+                    value: candleClose,
+                    string: closeStr,
+                    decimals: decimals,
+                    toPrecision16: candleClose.toPrecision(16)
+                });
+            }
 
             open[i] = openPrices[i]; // 'open' agora declarado como let no topo de Sign()
             candleHigh = candlesdata[i][0][0];
@@ -2200,7 +2213,9 @@ const Sign = function () {
                     if (color_text === '#d75c48') {
                         ArrowDraw(ctx, 'up', centerX, centerY, 150, 150, 'green', 1, 'str');
                         ArrowDraw(ctx, 'down', arrow_down_x, arrow_down_y, 150, 150, 'red', 1, 'fill');
-                        ctx.fillText(candleClose, centerX + 30, arrow_down_y / 1.6);
+                        // Formata com máxima precisão - usa toPrecision para garantir todas as casas
+                        const closePrecise = typeof candleClose === 'number' ? candleClose.toPrecision(16).replace(/\.?0+$/, '') : String(candleClose);
+                        ctx.fillText(closePrecise, centerX + 30, arrow_down_y / 1.6);
                         if (strelki_procent === 1) {
                             ctx.fillStyle = '#fff';
                             ctx.fillText(rash_down + '%', centerX + 50, arrow_down_y / po_up * 1.5);
@@ -2209,7 +2224,9 @@ const Sign = function () {
                     } else if (color_text === '#008f1d') {
                         ArrowDraw(ctx, 'up', centerX, centerY, 150, 150, 'green', 1, 'fill');
                         ArrowDraw(ctx, 'down', arrow_down_x, arrow_down_y, 150, 150, 'red', 1, 'str');
-                        ctx.fillText(candleClose, centerX + 30, arrow_down_y / 1.6);
+                        // Formata com máxima precisão
+                        const closePrecise = typeof candleClose === 'number' ? candleClose.toPrecision(16).replace(/\.?0+$/, '') : String(candleClose);
+                        ctx.fillText(closePrecise, centerX + 30, arrow_down_y / 1.6);
                         if (strelki_procent === 1) {
                             ctx.fillStyle = '#fff';
                             ctx.fillText(rash_down + '%', centerX + 50, arrow_down_y / po_up * 1.5);
@@ -2218,7 +2235,9 @@ const Sign = function () {
                     } else if (color_text === '#ffffff') {
                         ArrowDraw(ctx, 'up', centerX, centerY, 150, 150, 'green', 1, 'str');
                         ArrowDraw(ctx, 'down', arrow_down_x, arrow_down_y, 150, 150, 'red', 1, 'str');
-                        ctx.fillText((candleClose + ' fechou no vol. máx.'), centerX + 30, arrow_down_y / 1.6);
+                        // Formata com máxima precisão
+                        const closePrecise = typeof candleClose === 'number' ? candleClose.toPrecision(16).replace(/\.?0+$/, '') : String(candleClose);
+                        ctx.fillText((closePrecise + ' fechou no vol. máx.'), centerX + 30, arrow_down_y / 1.6);
                         if (strelki_procent === 1) {
                             ctx.fillStyle = '#fff';
                             ctx.fillText(rash_down + '%', centerX + 50, arrow_down_y / po_up * 1.5);

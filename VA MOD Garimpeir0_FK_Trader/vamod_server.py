@@ -44,22 +44,34 @@ PUBLIC_DIRECTORIES = {"css", "js", "img"}
 def log_market_message(message):
     """
     Salva ticks com precisão EXATA da Binomo — sem conversões float.
-    Mantém o rate como recebido do JSON para preservar todas as casas decimais.
+    Usa regex para extrair rate como STRING antes do JSON.loads converter.
     """
     try:
+        # ANTES de parsear JSON: extrai rate como string para preservar TODOS os dígitos
+        import re
+        import random
+        
+        if random.random() < 0.15:  # 15% chance de debug
+            # Regex para capturar "rate":NUMERO onde NUMERO pode ter N decimais
+            rate_match = re.search(r'"rate"\s*:\s*([0-9]+\.?[0-9]*)', message)
+            if rate_match:
+                rate_string = rate_match.group(1)
+                decimals_in_json = len(rate_string.split('.')[1]) if '.' in rate_string else 0
+                print(f"[DEBUG STRING EXTRACTION] rate original no JSON: {rate_string} ({decimals_in_json} decimais)")
+        
         # Parseia o JSON mantendo números como estão (max precision)
         payload = json.loads(message)
         assets = payload.get("data", [{}])[0].get("assets", [])
         if not assets:
             return
         
-        # DEBUG: log raw do primeiro asset a cada ~50 mensagens para verificar precisão
-        import random
-        if random.random() < 0.02:
+        # DEBUG: compara string extraída vs valor parseado
+        if random.random() < 0.15:
             asset_sample = assets[0]
-            rate_str = str(asset_sample.get("rate"))
-            decimals = len(rate_str.split('.')[1]) if '.' in rate_str else 0
-            print(f"[DEBUG] rate: {asset_sample.get('rate')} | decimals: {decimals} | precision: {asset_sample.get('precision')}")
+            rate_parsed = asset_sample.get("rate")
+            print(f"[DEBUG APÓS PARSE] rate após json.loads: {rate_parsed} | repr: {repr(rate_parsed)}")
+            print(f"[DEBUG] Diferença: JSON tinha {decimals_in_json if 'decimals_in_json' in locals() else '?'} decimais, após parse: {len(str(rate_parsed).split('.')[1]) if '.' in str(rate_parsed) else 0}")
+            print()
         
         TICK_LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
         with TICK_LOG_PATH.open("a", encoding="utf-8") as log_file:
