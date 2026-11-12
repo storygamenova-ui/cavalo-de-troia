@@ -1042,16 +1042,22 @@ const Sign = function () {
             bucketSize = Math.ceil(bucketSize / magnitude) * magnitude;
             
             convertedData = {};
+            // Calcula quantas casas decimais tem o bucketSize para arredondar corretamente
+            // Ex: bucketSize=0.000001 → decimalPlaces=6 → arredonda a 6 casas
+            const bsStr = bucketSize.toExponential();
+            const bsExp = parseInt(bsStr.split('e')[1] || '0');
+            const decimalPlaces = Math.max(0, -bsExp + 1);
+
             for (let i = 0; i < dataticks; i++) {
                 // Arredondar preço para o bucket mais próximo
                 let rawPrice = data[j].tick[i].close;
-                let bucketPrice = Math.round(rawPrice / bucketSize) * bucketSize;
-                // Chave interna: número fixo de casas para garantir que o mesmo bucket
-                // seja sempre a mesma string, independente de assetPrecision mudar.
-                // Usamos 10 fixo (máximo do Z-CRYPTO IDX) — zeros à direita são inócuos
-                // para a chave de objeto, e Number(key) continua funcionando corretamente.
-                let bucketKey = bucketPrice.toFixed(10);
-                
+                // Arredondamento preciso: round para múltiplo de bucketSize
+                // usando decimalPlaces para evitar erros de ponto flutuante como
+                // Math.round(641.86728014 / 0.000001) * 0.000001 = 641.8672799999999
+                let bucketNum = parseFloat((Math.round(rawPrice / bucketSize) * bucketSize).toFixed(decimalPlaces));
+                // Chave com 10 casas fixas — consistente e legível
+                let bucketKey = bucketNum.toFixed(10);
+
                 // Agregar volumes no mesmo bucket
                 if (!convertedData[bucketKey]) convertedData[bucketKey] = 1;
                 else convertedData[bucketKey]++;
