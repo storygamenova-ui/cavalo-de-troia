@@ -2507,7 +2507,15 @@ const Sign = function () {
                     }
                     if (!parsed.data || !parsed.data[0] || !parsed.data[0].assets) return;
                     if (parsed.data[0].assets && parsed.data[0].assets[0].provider_time) {
-                        console.log('Tick Binomo recebido:', parsed.data[0].assets[0].rate);
+                        const rate = parsed.data[0].assets[0].rate;
+                        const rateStr = String(rate);
+                        const decimals = rateStr.includes('.') ? rateStr.split('.')[1].length : 0;
+                        
+                        // Log apenas a cada 20 ticks para não poluir console
+                        if (Math.random() < 0.05) {
+                            console.log('[Tick Binomo] rate:', rate, 'decimals:', decimals, 'precision:', parsed.data[0].assets[0].precision);
+                        }
+                        
                         hideElement($preload, 'fade');
                         // Usar provider_time (timestamp real do gerador) em vez de created_at
                         // (created_at é sempre ceil(provider_time) truncado ao segundo — inútil para timing)

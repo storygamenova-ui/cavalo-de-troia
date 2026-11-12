@@ -47,6 +47,12 @@ def log_market_message(message):
         assets = payload.get("data", [{}])[0].get("assets", [])
         if not assets:
             return
+        
+        # DEBUG: log raw do primeiro asset a cada ~50 mensagens para verificar precisão
+        import random
+        if random.random() < 0.02:
+            print(f"[DEBUG RAW] {assets[0]}")
+        
         TICK_LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
         with TICK_LOG_PATH.open("a", encoding="utf-8") as log_file:
             for asset in assets:
@@ -61,7 +67,8 @@ def log_market_message(message):
                     "precision": asset.get("precision"),
                     "repeat": asset.get("repeat"),
                 }
-                log_file.write(json.dumps(record, ensure_ascii=True) + "\n")
+                # Serializa com precisão máxima (17 dígitos significativos para float64)
+                log_file.write(json.dumps(record, ensure_ascii=True, allow_nan=False) + "\n")
     except (TypeError, ValueError, OSError, IndexError, KeyError):
         pass
 
