@@ -84,13 +84,15 @@ let odinak_alert_confluence = 0;
 let assetPrecision = 8; // precisão de exibição — atualizada pelo metadado "precision" da Binomo
 
 /**
- * Formata um preço numérico respeitando a precisão do ativo.
- * Usa assetPrecision (vindo do metadado da Binomo) para toFixed.
- * Garante que todos os preços exibidos tenham o mesmo número de casas decimais.
+ * Formata um preço numérico para exibição.
+ * Exibe os dígitos reais que vieram do WebSocket, sem zeros de padding.
+ * String(number) em JS preserva todos os dígitos significativos do float64
+ * sem adicionar zeros extras — ex: 641.86728014 → "641.86728014" (8 decimais reais).
+ * Não usa toFixed() pois isso adicionaria zeros fictícios.
  */
 function fmtPrice(value) {
     if (typeof value !== 'number') return String(value);
-    return value.toFixed(assetPrecision);
+    return String(value);
 }
 let vamod_rec_last_ts = ''; // evita gravar o mesmo tick duas vezes
 let vamod_rec_count = 0;    // contador de registros gravados na sessão
@@ -1051,12 +1053,11 @@ const Sign = function () {
             for (let i = 0; i < dataticks; i++) {
                 // Arredondar preço para o bucket mais próximo
                 let rawPrice = data[j].tick[i].close;
-                // Arredondamento preciso: round para múltiplo de bucketSize
-                // usando decimalPlaces para evitar erros de ponto flutuante como
-                // Math.round(641.86728014 / 0.000001) * 0.000001 = 641.8672799999999
+                // Arredondamento preciso usando decimalPlaces para evitar erros de float
+                // ex: Math.round(641.86728014 / 0.000001) * 0.000001 = 641.8672799999999
                 let bucketNum = parseFloat((Math.round(rawPrice / bucketSize) * bucketSize).toFixed(decimalPlaces));
-                // Chave com 10 casas fixas — consistente e legível
-                let bucketKey = bucketNum.toFixed(10);
+                // Chave = String() do número — sem zeros extras, igual ao que fmtPrice() retorna
+                let bucketKey = String(bucketNum);
 
                 // Agregar volumes no mesmo bucket
                 if (!convertedData[bucketKey]) convertedData[bucketKey] = 1;
@@ -2898,9 +2899,8 @@ const Sign = function () {
 
         for (const [price, count] of priceCounts) {
             if (count > maxCount) maxCount = count;
-            // toFixed(10) fixo — consistente com as chaves dos buckets do footprint
-            // e com o metadado precision=10 da Binomo para Z-CRYPTO IDX
-            priceList.push([price.toFixed(10), count]);
+            // String(price) preserva os dígitos reais do float64 sem zeros extras
+            priceList.push([String(price), count]);
         }
 
         let sortedData = priceList.filter(item => Number(item[0]) > 0).sort((a, b) => Number(b[0]) - Number(a[0]));
