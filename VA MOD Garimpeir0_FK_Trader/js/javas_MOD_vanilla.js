@@ -1046,9 +1046,11 @@ const Sign = function () {
                 // Arredondar preço para o bucket mais próximo
                 let rawPrice = data[j].tick[i].close;
                 let bucketPrice = Math.round(rawPrice / bucketSize) * bucketSize;
-                // Usar fmtPrice para que a chave tenha sempre assetPrecision casas decimais
-                // Isso garante que preços idênticos formem o mesmo bucket e a exibição seja uniforme
-                let bucketKey = fmtPrice(bucketPrice);
+                // Chave interna: número fixo de casas para garantir que o mesmo bucket
+                // seja sempre a mesma string, independente de assetPrecision mudar.
+                // Usamos 10 fixo (máximo do Z-CRYPTO IDX) — zeros à direita são inócuos
+                // para a chave de objeto, e Number(key) continua funcionando corretamente.
+                let bucketKey = bucketPrice.toFixed(10);
                 
                 // Agregar volumes no mesmo bucket
                 if (!convertedData[bucketKey]) convertedData[bucketKey] = 1;
@@ -2890,9 +2892,9 @@ const Sign = function () {
 
         for (const [price, count] of priceCounts) {
             if (count > maxCount) maxCount = count;
-            // Formata com a precisão do ativo (assetPrecision = metadado da Binomo, ex: 10)
-            // Garante que todos os níveis do profile lateral tenham o mesmo nº de casas decimais
-            priceList.push([fmtPrice(price), count]);
+            // toFixed(10) fixo — consistente com as chaves dos buckets do footprint
+            // e com o metadado precision=10 da Binomo para Z-CRYPTO IDX
+            priceList.push([price.toFixed(10), count]);
         }
 
         let sortedData = priceList.filter(item => Number(item[0]) > 0).sort((a, b) => Number(b[0]) - Number(a[0]));
