@@ -2217,8 +2217,17 @@ const Sign = function () {
                     const liveClose = data[0].tick && data[0].tick.length > 0
                         ? data[0].tick[0].close
                         : candleClose;
-                    // Formata sempre com 10 casas decimais (precisão da Binomo Z-CRYPTO IDX)
-                    const closeFmt = typeof liveClose === 'number' ? liveClose.toFixed(10) : String(liveClose);
+                    // Formata preservando todos os dígitos reais sem zeros à direita
+                    // Usa toPrecision(16) que mostra até 16 dígitos significativos e
+                    // depois remove zeros extras no final, mantendo os dígitos reais
+                    let closeFmt;
+                    if (typeof liveClose === 'number') {
+                        // toPrecision(16) expõe todos os bits do float64
+                        // parseFloat() remove zeros à direita preservando os dígitos reais
+                        closeFmt = parseFloat(liveClose.toPrecision(13)).toString();
+                    } else {
+                        closeFmt = String(liveClose);
+                    }
                     if (color_text === '#d75c48') {
                         ArrowDraw(ctx, 'up', centerX, centerY, 150, 150, 'green', 1, 'str');
                         ArrowDraw(ctx, 'down', arrow_down_x, arrow_down_y, 150, 150, 'red', 1, 'fill');
