@@ -1031,15 +1031,18 @@ const Sign = function () {
             let magnitude = Math.pow(10, Math.floor(Math.log10(bucketSize)));
             bucketSize = Math.ceil(bucketSize / magnitude) * magnitude;
             
-            convertedData = [];
+            convertedData = {};
             for (let i = 0; i < dataticks; i++) {
                 // Arredondar preço para o bucket mais próximo
                 let rawPrice = data[j].tick[i].close;
                 let bucketPrice = Math.round(rawPrice / bucketSize) * bucketSize;
+                // Usar toFixed(10) como chave para evitar imprecisão de ponto flutuante
+                // e preservar 10 casas decimais consistentes na exibição
+                let bucketKey = bucketPrice.toFixed(10);
                 
                 // Agregar volumes no mesmo bucket
-                if (!convertedData[bucketPrice]) convertedData[bucketPrice] = 1;
-                else convertedData[bucketPrice]++;
+                if (!convertedData[bucketKey]) convertedData[bucketKey] = 1;
+                else convertedData[bucketKey]++;
             }
 
             rateandpoc = [];
@@ -2164,7 +2167,7 @@ const Sign = function () {
             if (max_obj === 1) {
                 if (max_obj_color === 1) ctx.fillStyle = color_text;
                 else ctx.fillStyle = '#ffffff';
-                pricemax = pricemax.slice(obrez, 12);
+                pricemax = pricemax.slice(obrez);
                 ctx.font = max_size + 'px Verdana';
                 ctx.fillText(pricemax, x, y - (vremya_size * 2.2));
                 ctx.font = "bolder " + max_size + 'px Verdana';
@@ -2210,12 +2213,12 @@ const Sign = function () {
                     arrow_down_x = centerX;
                     arrow_down_y = centerY + 330;
                     ctx.font = ur_str_size + 'px Verdana';
+                    // Formata sempre com 10 casas decimais (precisão da Binomo Z-CRYPTO IDX)
+                    const closeFmt = typeof candleClose === 'number' ? candleClose.toFixed(10) : String(candleClose);
                     if (color_text === '#d75c48') {
                         ArrowDraw(ctx, 'up', centerX, centerY, 150, 150, 'green', 1, 'str');
                         ArrowDraw(ctx, 'down', arrow_down_x, arrow_down_y, 150, 150, 'red', 1, 'fill');
-                        // Formata com máxima precisão - usa toPrecision para garantir todas as casas
-                        const closePrecise = typeof candleClose === 'number' ? candleClose.toPrecision(16).replace(/\.?0+$/, '') : String(candleClose);
-                        ctx.fillText(closePrecise, centerX + 30, arrow_down_y / 1.6);
+                        ctx.fillText(closeFmt, centerX + 30, arrow_down_y / 1.6);
                         if (strelki_procent === 1) {
                             ctx.fillStyle = '#fff';
                             ctx.fillText(rash_down + '%', centerX + 50, arrow_down_y / po_up * 1.5);
@@ -2224,9 +2227,7 @@ const Sign = function () {
                     } else if (color_text === '#008f1d') {
                         ArrowDraw(ctx, 'up', centerX, centerY, 150, 150, 'green', 1, 'fill');
                         ArrowDraw(ctx, 'down', arrow_down_x, arrow_down_y, 150, 150, 'red', 1, 'str');
-                        // Formata com máxima precisão
-                        const closePrecise = typeof candleClose === 'number' ? candleClose.toPrecision(16).replace(/\.?0+$/, '') : String(candleClose);
-                        ctx.fillText(closePrecise, centerX + 30, arrow_down_y / 1.6);
+                        ctx.fillText(closeFmt, centerX + 30, arrow_down_y / 1.6);
                         if (strelki_procent === 1) {
                             ctx.fillStyle = '#fff';
                             ctx.fillText(rash_down + '%', centerX + 50, arrow_down_y / po_up * 1.5);
@@ -2235,9 +2236,7 @@ const Sign = function () {
                     } else if (color_text === '#ffffff') {
                         ArrowDraw(ctx, 'up', centerX, centerY, 150, 150, 'green', 1, 'str');
                         ArrowDraw(ctx, 'down', arrow_down_x, arrow_down_y, 150, 150, 'red', 1, 'str');
-                        // Formata com máxima precisão
-                        const closePrecise = typeof candleClose === 'number' ? candleClose.toPrecision(16).replace(/\.?0+$/, '') : String(candleClose);
-                        ctx.fillText((closePrecise + ' fechou no vol. máx.'), centerX + 30, arrow_down_y / 1.6);
+                        ctx.fillText((closeFmt + ' fechou no vol. máx.'), centerX + 30, arrow_down_y / 1.6);
                         if (strelki_procent === 1) {
                             ctx.fillStyle = '#fff';
                             ctx.fillText(rash_down + '%', centerX + 50, arrow_down_y / po_up * 1.5);
