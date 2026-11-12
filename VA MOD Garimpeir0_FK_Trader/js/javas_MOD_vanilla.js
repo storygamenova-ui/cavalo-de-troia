@@ -81,7 +81,17 @@ let odinak_highlight_line = 0;
 let odinak_alert_confluence = 0;
 
 // Gravação de dados para backteste
-let vamod_rec = 0;          // 0=off 1=on (controlado pelo botão REC)
+let assetPrecision = 8; // precisão de exibição — atualizada pelo metadado "precision" da Binomo
+
+/**
+ * Formata um preço numérico respeitando a precisão do ativo.
+ * Usa assetPrecision (vindo do metadado da Binomo) para toFixed.
+ * Garante que todos os preços exibidos tenham o mesmo número de casas decimais.
+ */
+function fmtPrice(value) {
+    if (typeof value !== 'number') return String(value);
+    return value.toFixed(assetPrecision);
+}
 let vamod_rec_last_ts = ''; // evita gravar o mesmo tick duas vezes
 let vamod_rec_count = 0;    // contador de registros gravados na sessão
 
@@ -1036,10 +1046,9 @@ const Sign = function () {
                 // Arredondar preço para o bucket mais próximo
                 let rawPrice = data[j].tick[i].close;
                 let bucketPrice = Math.round(rawPrice / bucketSize) * bucketSize;
-                // Preservar dígitos reais sem zeros de padding:
-                // toPrecision(13) = 3 inteiros + 10 decimais para preços tipo 641.xxxxxxxxxx
-                // parseFloat().toString() remove zeros à direita mantendo os dígitos significativos
-                let bucketKey = parseFloat(bucketPrice.toPrecision(13)).toString();
+                // Usar fmtPrice para que a chave tenha sempre assetPrecision casas decimais
+                // Isso garante que preços idênticos formem o mesmo bucket e a exibição seja uniforme
+                let bucketKey = fmtPrice(bucketPrice);
                 
                 // Agregar volumes no mesmo bucket
                 if (!convertedData[bucketKey]) convertedData[bucketKey] = 1;
@@ -2218,17 +2227,8 @@ const Sign = function () {
                     const liveClose = data[0].tick && data[0].tick.length > 0
                         ? data[0].tick[0].close
                         : candleClose;
-                    // Formata preservando todos os dígitos reais sem zeros à direita
-                    // Usa toPrecision(16) que mostra até 16 dígitos significativos e
-                    // depois remove zeros extras no final, mantendo os dígitos reais
-                    let closeFmt;
-                    if (typeof liveClose === 'number') {
-                        // toPrecision(16) expõe todos os bits do float64
-                        // parseFloat() remove zeros à direita preservando os dígitos reais
-                        closeFmt = parseFloat(liveClose.toPrecision(13)).toString();
-                    } else {
-                        closeFmt = String(liveClose);
-                    }
+                    // Formata com a precisão do ativo (assetPrecision vindo do metadado da Binomo)
+                    const closeFmt = fmtPrice(liveClose);
                     if (color_text === '#d75c48') {
                         ArrowDraw(ctx, 'up', centerX, centerY, 150, 150, 'green', 1, 'str');
                         ArrowDraw(ctx, 'down', arrow_down_x, arrow_down_y, 150, 150, 'red', 1, 'fill');
@@ -2546,6 +2546,11 @@ const Sign = function () {
                     if (parsed.data[0].assets && parsed.data[0].assets[0].provider_time) {
                         const asset = parsed.data[0].assets[0];
                         const rate = asset.rate;
+                        
+                        // Atualiza a precisão global com o metadado da Binomo
+                        if (asset.precision && Number.isInteger(asset.precision) && asset.precision > 0) {
+                            assetPrecision = asset.precision; // ex: 10 para Z-CRYPTO IDX
+                        }
                         
                         // Log de debug para verificar precisão (5% dos ticks)
                         if (Math.random() < 0.05) {
@@ -2885,8 +2890,9 @@ const Sign = function () {
 
         for (const [price, count] of priceCounts) {
             if (count > maxCount) maxCount = count;
-            // Converte price para string — drawVerticalVolume usa .split('.') e .length
-            priceList.push([String(price), count]);
+            // Formata com a precisão do ativo (assetPrecision = metadado da Binomo, ex: 10)
+            // Garante que todos os níveis do profile lateral tenham o mesmo nº de casas decimais
+            priceList.push([fmtPrice(price), count]);
         }
 
         let sortedData = priceList.filter(item => Number(item[0]) > 0).sort((a, b) => Number(b[0]) - Number(a[0]));
