@@ -1827,6 +1827,36 @@ const Sign = function () {
                     }
                 }
 
+                // Linha de preço atual flutuante — referência visual dentro do painel
+                const currentClose2 = data[0]?.tick?.[0]?.close;
+                if (currentClose2 && odList.length >= 2) {
+                    const topPrice    = parseFloat(odList[0].price);
+                    const bottomPrice = parseFloat(odList[odList.length - 1].price);
+                    const priceRange  = topPrice - bottomPrice;
+                    if (priceRange > 0) {
+                        const ratio  = (topPrice - currentClose2) / priceRange;
+                        const clampR = Math.max(0, Math.min(1, ratio));
+                        const lineY  = dataY0 + clampR * (odList.length * ROW_H);
+                        // Linha pontilhada branca
+                        ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+                        ctx.lineWidth   = 1;
+                        ctx.setLineDash([2, 3]);
+                        ctx.beginPath();
+                        ctx.moveTo(panelX + 4,           lineY);
+                        ctx.lineTo(panelX + PANEL_W - 4, lineY);
+                        ctx.stroke();
+                        ctx.setLineDash([]);
+                        // Triângulo indicador à esquerda
+                        ctx.fillStyle = 'rgba(255,255,255,0.75)';
+                        ctx.beginPath();
+                        ctx.moveTo(panelX + 4,  lineY - 4);
+                        ctx.lineTo(panelX + 4,  lineY + 4);
+                        ctx.lineTo(panelX + 11, lineY);
+                        ctx.closePath();
+                        ctx.fill();
+                    }
+                }
+
                 // Borda inferior sutil
                 ctx.strokeStyle = 'rgba(99,179,237,0.15)';
                 ctx.lineWidth = 1;
