@@ -1003,10 +1003,43 @@ const Sign = function () {
             dataticks = data[j].tick.length;
             if (dataticks > ticksmax) ticksmax = dataticks;
 
+            // === AGREGAÇÃO ADAPTATIVA DE NÍVEIS ===
+            // Para Z-CRYPTO IDX com precision=10, cada tick é único (200-300 níveis/min).
+            // Profile fica ilegível. Solução: agregar ticks em buckets baseados na
+            // amplitude real da barra (high - low).
+            //
+            // Estratégia:
+            // 1. Calcular amplitude da barra (spread entre high e low)
+            // 2. Definir tamanho de bucket para ~15-25 níveis visíveis
+            // 3. Arredondar cada tick para o bucket mais próximo
+            // 4. Somar volumes dos ticks no mesmo bucket
+            
+            // Encontrar high e low da barra atual
+            let tickPrices = data[j].tick.map(t => t.close);
+            let barHigh = Math.max(...tickPrices);
+            let barLow = Math.min(...tickPrices);
+            let amplitude = barHigh - barLow;
+            
+            // Evitar divisão por zero para barras planas
+            if (amplitude === 0) amplitude = barHigh * 0.0001; // 0.01% do preço
+            
+            // Definir tamanho do bucket para ter ~20 níveis
+            const TARGET_LEVELS = 20;
+            let bucketSize = amplitude / TARGET_LEVELS;
+            
+            // Arredondar bucketSize para um valor "limpo" (potência de 10 próxima)
+            let magnitude = Math.pow(10, Math.floor(Math.log10(bucketSize)));
+            bucketSize = Math.ceil(bucketSize / magnitude) * magnitude;
+            
             convertedData = [];
             for (let i = 0; i < dataticks; i++) {
-                if (!convertedData[data[j].tick[i].close]) convertedData[data[j].tick[i].close] = 1;
-                else convertedData[data[j].tick[i].close]++;
+                // Arredondar preço para o bucket mais próximo
+                let rawPrice = data[j].tick[i].close;
+                let bucketPrice = Math.round(rawPrice / bucketSize) * bucketSize;
+                
+                // Agregar volumes no mesmo bucket
+                if (!convertedData[bucketPrice]) convertedData[bucketPrice] = 1;
+                else convertedData[bucketPrice]++;
             }
 
             rateandpoc = [];
@@ -1017,6 +1050,16 @@ const Sign = function () {
                 .filter(item => Number(item[0]) > 0)
                 .sort((a, b) => Number(b[0]) - Number(a[0]));
             candlesdata.push(rapconverted);
+            
+            // DEBUG: primeira barra
+            if (j === 0) {
+                console.log('[Profile Agregação]', {
+                    barHigh, barLow, amplitude: amplitude.toFixed(6),
+                    bucketSize: bucketSize.toFixed(6),
+                    ticks_originais: dataticks,
+                    niveis_agregados: rapconverted.length
+                });
+            }
         }
 
         let qntcandles = candlesdata.length;
@@ -1061,19 +1104,16 @@ const Sign = function () {
             let qnticks = candlesdata[i].length;
             if (qnticks === 0) continue; // Skip candles sem níveis de preço
             
-            // Cálculo original da altura da barra por nível
-            let rawCandleRowHeight = ((data[i].tick.length / tickScale) * rowHeight) / qnticks;
+            candleRowHeight = ((data[i].tick.length / tickScale) * rowHeight) / qnticks;
             
-            // GARANTIR ALTURA MÍNIMA: quando há muitos níveis (precision alta),
-            // candleRowHeight fica < 1px e as barras somem. Força mínimo de 1.5px.
-            // Com isso, o profile pode ultrapassar a barra vertical — isso é OK,
-            // o importante é que as barras horizontais fiquem visíveis.
-            const MIN_ROW_HEIGHT = 1.5;
-            candleRowHeight = Math.max(rawCandleRowHeight, MIN_ROW_HEIGHT);
-            
-            // DEBUG: verificar se candleRowHeight é muito pequeno
+            // DEBUG: verificar altura resultante após agregação
             if (i === 0) {
-                console.log('[drawHorizontalVolume] qnticks:', qnticks, 'rawHeight:', rawCandleRowHeight.toFixed(3), 'candleRowHeight:', candleRowHeight.toFixed(3), 'tickScale:', tickScale, 'rowHeight:', rowHeight, 'data[i].tick.length:', data[i].tick.length);
+                console.log('[drawHorizontalVolume] Após agregação:', {
+                    qnticks, 
+                    candleRowHeight: candleRowHeight.toFixed(2) + 'px',
+                    tickScale, 
+                    'data[i].tick.length': data[i].tick.length
+                });
             }
             // Usar o tick mais antigo como close de referência para classificação Buy/Sell.
             // tick[0] é o mais recente (inserido por unshift), o último elemento é o mais antigo.
