@@ -1735,9 +1735,12 @@ const Sign = function () {
                     let intensity = odinak_gradient_color === 1
                         ? Math.min(Math.abs(e.delta) / maxAbsDelta, 1)
                         : 1;
+                    // Fade por idade: lastSeen=1 → alpha 1.0 | lastSeen=5+ → alpha 0.4
+                    // Nível recente = cor viva. Nível velho = cor apagada.
+                    const ageAlpha = Math.max(0.4, 1.0 - (e.lastSeen - 1) * 0.15);
                     let rowColor = isBear
-                        ? `rgba(245,${Math.round(67  + 60*(1-intensity))},67,1)`
-                        : `rgba(${Math.round(30*(1-intensity))},${Math.round(200 + 53*intensity)},${Math.round(60*(1-intensity))},1)`;
+                        ? `rgba(245,${Math.round(67  + 60*(1-intensity))},67,${ageAlpha})`
+                        : `rgba(${Math.round(30*(1-intensity))},${Math.round(200 + 53*intensity)},${Math.round(60*(1-intensity))},${ageAlpha})`;
 
                     // Fundo alternado nas linhas
                     if (idx % 2 === 0) {
