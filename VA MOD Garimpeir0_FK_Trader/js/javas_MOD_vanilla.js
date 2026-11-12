@@ -1054,10 +1054,15 @@ const Sign = function () {
             // DEBUG: primeira barra
             if (j === 0) {
                 console.log('[Profile Agregação]', {
-                    barHigh, barLow, amplitude: amplitude.toFixed(6),
-                    bucketSize: bucketSize.toFixed(6),
+                    pair: data[j].tick[0]?.pair || 'N/A',
+                    barHigh: barHigh.toPrecision(12),
+                    barLow: barLow.toPrecision(12),
+                    amplitude: amplitude.toExponential(4),
+                    bucketSize: bucketSize.toExponential(4),
                     ticks_originais: dataticks,
-                    niveis_agregados: rapconverted.length
+                    niveis_agregados: rapconverted.length,
+                    exemplo_preco_original: tickPrices[0],
+                    exemplo_preco_bucket: rapconverted[0] ? Number(rapconverted[0][0]).toPrecision(12) : 'N/A'
                 });
             }
         }
@@ -2507,13 +2512,21 @@ const Sign = function () {
                     }
                     if (!parsed.data || !parsed.data[0] || !parsed.data[0].assets) return;
                     if (parsed.data[0].assets && parsed.data[0].assets[0].provider_time) {
-                        const rate = parsed.data[0].assets[0].rate;
-                        const rateStr = String(rate);
-                        const decimals = rateStr.includes('.') ? rateStr.split('.')[1].length : 0;
+                        const asset = parsed.data[0].assets[0];
+                        const rate = asset.rate;
                         
-                        // Log apenas a cada 20 ticks para não poluir console
+                        // Log de debug para verificar precisão (5% dos ticks)
                         if (Math.random() < 0.05) {
-                            console.log('[Tick Binomo] rate:', rate, 'decimals:', decimals, 'precision:', parsed.data[0].assets[0].precision);
+                            const rateStr = rate.toPrecision(16); // Mostra até 16 dígitos significativos
+                            const decimals = String(rate).includes('.') ? String(rate).split('.')[1].length : 0;
+                            console.log('[Tick Binomo]', {
+                                rate: rateStr,
+                                rate_float: rate,
+                                decimals_js: decimals,
+                                precision_metadata: asset.precision,
+                                bid: asset.bid,
+                                ask: asset.ask
+                            });
                         }
                         
                         hideElement($preload, 'fade');
@@ -2768,11 +2781,12 @@ const Sign = function () {
                     let KF = Math.pow(10, okrugl);
                     arrayprice.rate = Math.trunc(num * KF) / KF;
                 } else {
-                    // SEM arredondamento automático — mantém valores absolutos da Binomo.
-                    // Z-CRYPTO IDX virá com precision=10 (12 casas decimais) — cada tick único.
-                    // O profile terá muitos níveis, mas a escala visual será ajustada no
-                    // drawHorizontalVolume para garantir candleRowHeight mínimo de 1-2px.
-                    // Se o usuário quiser arredondar, deve ligar okrugl_on manualmente.
+                    // SEM arredondamento automático — mantém valores ABSOLUTOS da Binomo.
+                    // O rate vem como número float64 do JSON (15-17 dígitos de precisão).
+                    // JavaScript preserva essa precisão em operações aritméticas.
+                    // O profile usa agregação adaptativa por amplitude para criar níveis
+                    // visualmente úteis (~20 níveis) sem perder informação crítica.
+                    // Se o usuário quiser arredondar manualmente, deve ligar okrugl_on.
                 }
 
                 // provider_time: timestamp real do gerador Binomo (granularidade 200ms).

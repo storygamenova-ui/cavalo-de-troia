@@ -42,7 +42,12 @@ PUBLIC_DIRECTORIES = {"css", "js", "img"}
 
 
 def log_market_message(message):
+    """
+    Salva ticks com precisão EXATA da Binomo — sem conversões float.
+    Mantém o rate como recebido do JSON para preservar todas as casas decimais.
+    """
     try:
+        # Parseia o JSON mantendo números como estão (max precision)
         payload = json.loads(message)
         assets = payload.get("data", [{}])[0].get("assets", [])
         if not assets:
@@ -51,7 +56,10 @@ def log_market_message(message):
         # DEBUG: log raw do primeiro asset a cada ~50 mensagens para verificar precisão
         import random
         if random.random() < 0.02:
-            print(f"[DEBUG RAW] {assets[0]}")
+            asset_sample = assets[0]
+            rate_str = str(asset_sample.get("rate"))
+            decimals = len(rate_str.split('.')[1]) if '.' in rate_str else 0
+            print(f"[DEBUG] rate: {asset_sample.get('rate')} | decimals: {decimals} | precision: {asset_sample.get('precision')}")
         
         TICK_LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
         with TICK_LOG_PATH.open("a", encoding="utf-8") as log_file:
@@ -61,14 +69,14 @@ def log_market_message(message):
                     "pair": asset.get("ric"),
                     "created_at": asset.get("created_at"),
                     "provider_time": asset.get("provider_time"),
-                    "rate": asset.get("rate"),
+                    "rate": asset.get("rate"),  # Mantém como veio do JSON
                     "bid": asset.get("bid"),
                     "ask": asset.get("ask"),
                     "precision": asset.get("precision"),
                     "repeat": asset.get("repeat"),
                 }
-                # Serializa com precisão máxima (17 dígitos significativos para float64)
-                log_file.write(json.dumps(record, ensure_ascii=True, allow_nan=False) + "\n")
+                # Serializa com separadores compactos, sem espaços
+                log_file.write(json.dumps(record, ensure_ascii=True, allow_nan=False, separators=(',', ':')) + "\n")
     except (TypeError, ValueError, OSError, IndexError, KeyError):
         pass
 
