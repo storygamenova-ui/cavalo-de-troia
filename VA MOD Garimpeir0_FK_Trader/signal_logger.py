@@ -73,6 +73,13 @@ COOLDOWN = {
     "R7": 2,   # press_NEUTRA pode persistir varios candles
 }
 
+# Filtro de horário — só emite sinais nas janelas com edge confirmado
+# Baseado em análise de 2.672 sinais: horários bons = 57.3% (n=1.621), ruins = 46.7% (n=875)
+# HOUR_FILTER_ON = False desliga o filtro sem apagar a configuracao
+# Horários em UTC (provider_time da Binomo é UTC)
+ALLOWED_HOURS  = {0, 1, 2, 16, 17, 18, 22}  # 57.3% de acerto confirmado
+HOUR_FILTER_ON = True
+
 
 # ============================================================
 # UTILITARIOS
@@ -327,6 +334,11 @@ class SignalDetector:
             # 3) Detecta novos sinais no candle recem-fechado
             # --------------------------------------------------------
             if closed is None:
+                continue
+
+            # Filtro de horário — ignora candles fora da janela operacional
+            # Os buffers continuam acumulando histórico normalmente
+            if HOUR_FILTER_ON and prov.hour not in ALLOWED_HOURS:
                 continue
 
             candles = buf.last_n(8)
@@ -712,6 +724,10 @@ def run(history_only=False):
     print("[*] Regras ativas: R2 R3 R6 (OOS validadas) + R4 R5 R7 (candidatas)")
     print(f"[*] Payout: {PAYOUT * 100:.0f}%  Break-even: {BREAK_EVEN}%")
     print("[*] Anti-autocorrelacao: cooldown ativo por regra")
+    if HOUR_FILTER_ON:
+        print(f"[*] Filtro de horario: ATIVO — operando em {sorted(ALLOWED_HOURS)}h UTC")
+    else:
+        print("[*] Filtro de horario: DESLIGADO — coletando todos os horarios")
 
     if not TICK_LOG.exists():
         print(f"[!] Arquivo de ticks nao encontrado: {TICK_LOG}")
