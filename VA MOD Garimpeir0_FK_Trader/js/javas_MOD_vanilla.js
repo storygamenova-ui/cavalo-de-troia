@@ -1782,15 +1782,28 @@ const Sign = function () {
                     ctx.font = DATA_FONT;
                     ctx.fillText(e.price.slice(obrez), panelX + PAD_X + COL_PRICE, textY);
 
-                    // BUY
-                    ctx.fillStyle = '#3afd60';
-                    ctx.font = DATA_FONT;
-                    ctx.fillText(e.buyVal, panelX + PAD_X + COL_B, textY);
-
-                    // SELL
-                    ctx.fillStyle = '#f54343';
-                    ctx.font = DATA_FONT;
-                    ctx.fillText(e.sellVal, panelX + PAD_X + COL_S, textY);
+                    // BUY/SELL — mini barra de proporção visual
+                    const totalVS  = Math.abs(e.buyVal) + Math.abs(e.sellVal);
+                    const buyRatio = totalVS > 0 ? Math.abs(e.buyVal) / totalVS : 0.5;
+                    const barX     = panelX + PAD_X + COL_B;
+                    const barW     = maxBuyW + GAP + maxSellW; // ocupa espaço das duas colunas
+                    const buyBarW  = Math.round(barW * buyRatio);
+                    const sellBarW = barW - buyBarW;
+                    const barTop   = ry - ROW_H + 7;
+                    const barH     = ROW_H - 6;
+                    // fundo escuro
+                    ctx.fillStyle = 'rgba(255,255,255,0.06)';
+                    ctx.fillRect(barX, barTop, barW, barH);
+                    // segmento BUY (verde)
+                    ctx.fillStyle = 'rgba(58,253,96,0.55)';
+                    ctx.fillRect(barX, barTop, buyBarW, barH);
+                    // segmento SELL (vermelho)
+                    ctx.fillStyle = 'rgba(245,67,67,0.55)';
+                    ctx.fillRect(barX + buyBarW, barTop, sellBarW, barH);
+                    // percentual BUY sobre a barra (ex: "73%")
+                    ctx.fillStyle = '#ffffff';
+                    ctx.font = 'bold 8px "Segoe UI", Arial';
+                    ctx.fillText(Math.round(buyRatio * 100) + '%', barX + 2, textY - 1);
 
                     // DELTA — badge colorido
                     ctx.font = DATA_FONT;
