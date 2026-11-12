@@ -147,6 +147,40 @@ def wilson_ci(wins, n, z=1.96):
     return (max(0, (center - spread) * 100), min(100, (center + spread) * 100))
 
 
+def classify_regime(candles):
+    """
+    Classifica o regime atual com base na amplitude das ultimas velas.
+    Retorna: 'TRENDING' | 'RANGING' | 'VOLATILE' | 'DEAD' | 'NORMAL' | 'UNKNOWN'
+
+    Logica (ratio = amplitude_atual / media_amplitude_ultimas_velas):
+      DEAD     : ratio < 0.1  — mercado parado, sem participantes
+      RANGING  : ratio < 0.5  — oscilacao estreita
+      TRENDING : ratio > 2.0  E pressao consistente (todos up ou todos down)
+      VOLATILE : ratio > 2.0  E pressao mista (sem direcao definida)
+      NORMAL   : demais casos (0.5 <= ratio <= 2.0)
+    """
+    if len(candles) < 5:
+        return 'UNKNOWN'
+    amplitudes = [c['high'] - c['low'] for c in candles if c['high'] > c['low']]
+    if not amplitudes:
+        return 'UNKNOWN'
+    avg_amp = sum(amplitudes) / len(amplitudes)
+    if avg_amp == 0:
+        return 'DEAD'
+    curr_amp = candles[-1]['high'] - candles[-1]['low']
+    ratio = curr_amp / avg_amp
+    if ratio < 0.1:
+        return 'DEAD'
+    if ratio < 0.5:
+        return 'RANGING'
+    if ratio > 2.0:
+        presses = [c.get('press5', 0) for c in candles[-5:]]
+        all_bull = all(p > 0 for p in presses)
+        all_bear = all(p < 0 for p in presses)
+        return 'TRENDING' if (all_bull or all_bear) else 'VOLATILE'
+    return 'NORMAL'
+
+
 def atomic_write_jsonl(path, lines):
     """Grava o arquivo JSONL de forma atomica."""
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -347,11 +381,14 @@ class SignalDetector:
             if nc < 2:
                 continue
 
+            # Classificar regime antes de emitir qualquer sinal desta vela
+            regime = classify_regime(candles)
+
             # Candle de resultado = proximo candle
             next_cid   = closed["id"] + 1
             result_key = f"{cs}:{next_cid}"
 
-            # ── R6 [30s] POC_FUNDO -> CALL ──────────────────────────
+            # -- R6 [30s] POC_FUNDO -> CALL --------------------------
             if cs == TF_30S:
                 if (zone(closed["poc_pos"]) == "FUNDO"
                         and not self._in_cooldown("R6", cs, closed["id"])):
@@ -359,14 +396,14 @@ class SignalDetector:
                         rule="R6", tf=tf_label, cs=TF_30S,
                         direction="CALL", trigger_candle=closed,
                         signal_time=prov, is_pct=58.0, oos_pct=59.4,
-                        validated_oos=True
+                        validated_oos=True, regime=regime
                     )
                     self._register_pending(result_key, sig)
                     self._set_cooldown("R6", cs, closed["id"])
                     events.append(("signal", sig))
                     self.total_signals += 1
 
-            # ── R2 [M1] 5xCALL -> CALL ──────────────────────────────
+            # -- R2 [M1] 5xCALL -> CALL ------------------------------
             if cs == TF_M1 and nc >= 5:
                 last5_bin = [
                     binary_result(c["open"], c["close"])
@@ -378,14 +415,14 @@ class SignalDetector:
                         rule="R2", tf=tf_label, cs=TF_M1,
                         direction="CALL", trigger_candle=closed,
                         signal_time=prov, is_pct=63.3, oos_pct=70.0,
-                        validated_oos=True
+                        validated_oos=True, regime=regime
                     )
                     self._register_pending(result_key, sig)
                     self._set_cooldown("R2", cs, closed["id"])
                     events.append(("signal", sig))
                     self.total_signals += 1
 
-            # ── R7 [M1] press_NEUTRA + POC_FUNDO -> CALL ────────────
+            # -- R7 [M1] press_NEUTRA + POC_FUNDO -> CALL ------------
             if cs == TF_M1:
                 if (closed["press5"] == 0
                         and zone(closed["poc_pos"]) == "FUNDO"
@@ -394,14 +431,14 @@ class SignalDetector:
                         rule="R7", tf=tf_label, cs=TF_M1,
                         direction="CALL", trigger_candle=closed,
                         signal_time=prov, is_pct=63.9, oos_pct=None,
-                        validated_oos=False
+                        validated_oos=False, regime=regime
                     )
                     self._register_pending(result_key, sig)
                     self._set_cooldown("R7", cs, closed["id"])
                     events.append(("signal", sig))
                     self.total_signals += 1
 
-            # ── R3 [M2] POC_SUBIU -> CALL ───────────────────────────
+            # -- R3 [M2] POC_SUBIU -> CALL ---------------------------
             if cs == TF_M2 and nc >= 2:
                 prev = candles[-2]
                 curr = candles[-1]
@@ -412,14 +449,14 @@ class SignalDetector:
                         rule="R3", tf=tf_label, cs=TF_M2,
                         direction="CALL", trigger_candle=closed,
                         signal_time=prov, is_pct=60.4, oos_pct=59.3,
-                        validated_oos=True
+                        validated_oos=True, regime=regime
                     )
                     self._register_pending(result_key, sig)
                     self._set_cooldown("R3", cs, closed["id"])
                     events.append(("signal", sig))
                     self.total_signals += 1
 
-            # ── R4 [M2] 3xCALL -> CALL ──────────────────────────────
+            # -- R4 [M2] 3xCALL -> CALL ------------------------------
             if cs == TF_M2 and nc >= 3:
                 last3_bin = [
                     binary_result(c["open"], c["close"])
@@ -431,14 +468,14 @@ class SignalDetector:
                         rule="R4", tf=tf_label, cs=TF_M2,
                         direction="CALL", trigger_candle=closed,
                         signal_time=prov, is_pct=63.5, oos_pct=None,
-                        validated_oos=False
+                        validated_oos=False, regime=regime
                     )
                     self._register_pending(result_key, sig)
                     self._set_cooldown("R4", cs, closed["id"])
                     events.append(("signal", sig))
                     self.total_signals += 1
 
-            # ── R5 [M2] 3xPUT -> PUT ────────────────────────────────
+            # -- R5 [M2] 3xPUT -> PUT --------------------------------
             if cs == TF_M2 and nc >= 3:
                 last3_bin = [
                     binary_result(c["open"], c["close"])
@@ -450,7 +487,7 @@ class SignalDetector:
                         rule="R5", tf=tf_label, cs=TF_M2,
                         direction="PUT", trigger_candle=closed,
                         signal_time=prov, is_pct=64.3, oos_pct=None,
-                        validated_oos=False
+                        validated_oos=False, regime=regime
                     )
                     self._register_pending(result_key, sig)
                     self._set_cooldown("R5", cs, closed["id"])
@@ -460,7 +497,7 @@ class SignalDetector:
         return events
 
     def _make_signal(self, rule, tf, cs, direction, trigger_candle,
-                     signal_time, is_pct, oos_pct, validated_oos):
+                     signal_time, is_pct, oos_pct, validated_oos, regime='UNKNOWN'):
         return {
             "signal_id":        f"{rule}_{tf}_{int(trigger_candle['id'])}",
             "signal_at":        signal_time.isoformat(),
@@ -473,6 +510,7 @@ class SignalDetector:
             "trigger_poc":      trigger_candle["poc"],
             "trigger_poc_zone": zone(trigger_candle["poc_pos"]),
             "trigger_press5":   trigger_candle.get("press5", None),
+            "regime":           regime,
             "is_pct":           is_pct,
             "oos_pct":          oos_pct,
             "validated_oos":    validated_oos,
@@ -586,7 +624,7 @@ def report():
         print("\n  Nenhum sinal resolvido ainda.\n")
         return
 
-    # ── Por regra ────────────────────────────────────────────────────────
+    # -- Por regra --------------------------------------------------------
     print()
     print(f"  {'Regra':<6} {'n':>4}  {'Acerto':>7}  {'IC95%':>18}  "
           f"{'PnL/op':>7}  {'IS%':>6}  {'OOS%':>6}  {'Status':<12}  Dir [TF]")
@@ -656,11 +694,11 @@ def report():
         status = "POSITIVO — continuar coletando." if total_pnl_op > 0 else "NEGATIVO — revisar regras."
         print(f"  Status: {status}")
 
-    # ── Por hora do dia ───────────────────────────────────────────────────
+    # -- Por hora do dia ---------------------------------------------------
     print()
-    print(f"  {'─' * 50}")
+    print(f"  {'-' * 50}")
     print(f"  DESEMPENHO POR HORA DO DIA (todas as regras)")
-    print(f"  {'─' * 50}")
+    print(f"  {'-' * 50}")
     print(f"  {'Hora':>5}  {'n':>4}  {'Acerto':>7}  {'PnL/op':>7}")
 
     by_hour = defaultdict(list)
@@ -683,10 +721,34 @@ def report():
         acerto    = 100 * wins / decisivos if decisivos > 0 else 0
         pnl_op    = pnl / n if n else 0
         beat      = ">" if acerto >= BREAK_EVEN else "<"
-        flag      = " ★" if acerto >= 60 and n >= 5 else ""
+        flag      = " *" if acerto >= 60 and n >= 5 else ""
         print(f"  {hora:02d}h    n={n:4d}  {acerto:6.1f}%{beat}  {pnl_op:+.3f}{flag}")
 
-    # ── Ultimos sinais ────────────────────────────────────────────────────
+    # -- Por regime -------------------------------------------------------
+    print()
+    print(f"  {'-' * 50}")
+    print(f"  DESEMPENHO POR REGIME (campo coletado a partir desta versao)")
+    print(f"  {'-' * 50}")
+    print(f"  {'Regime':<10}  {'n':>4}  {'Acerto':>7}  {'PnL/op':>7}")
+
+    by_regime = defaultdict(list)
+    for s in resolvidos:
+        by_regime[s.get('regime', 'UNKNOWN')].append(s)
+
+    for reg in sorted(by_regime.keys()):
+        sigs      = by_regime[reg]
+        n         = len(sigs)
+        wins      = sum(1 for s in sigs if s.get('pnl', -1) > 0)
+        ties      = sum(1 for s in sigs if s.get('pnl') == 0.0)
+        pnl       = sum(s.get('pnl', 0) for s in sigs)
+        decisivos = n - ties
+        acerto    = 100 * wins / decisivos if decisivos > 0 else 0
+        pnl_op    = pnl / n if n else 0
+        beat      = ">" if acerto >= BREAK_EVEN else "<"
+        flag      = " *" if acerto >= 60 and n >= 10 else ""
+        print(f"  {reg:<10}  n={n:4d}  {acerto:6.1f}%{beat}  {pnl_op:+.3f}{flag}")
+
+    # -- Ultimos sinais ----------------------------------------------------
     print()
     print(f"  Ultimos {min(10, len(resolvidos))} sinais resolvidos:")
     print(f"  {'Data':>12}  {'Regra':>4}  {'TF':>3}  {'Dir':>4}  "
