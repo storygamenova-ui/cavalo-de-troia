@@ -1036,9 +1036,10 @@ const Sign = function () {
                 // Arredondar preço para o bucket mais próximo
                 let rawPrice = data[j].tick[i].close;
                 let bucketPrice = Math.round(rawPrice / bucketSize) * bucketSize;
-                // Usar toFixed(10) como chave para evitar imprecisão de ponto flutuante
-                // e preservar 10 casas decimais consistentes na exibição
-                let bucketKey = bucketPrice.toFixed(10);
+                // Preservar dígitos reais sem zeros de padding:
+                // toPrecision(13) = 3 inteiros + 10 decimais para preços tipo 641.xxxxxxxxxx
+                // parseFloat().toString() remove zeros à direita mantendo os dígitos significativos
+                let bucketKey = parseFloat(bucketPrice.toPrecision(13)).toString();
                 
                 // Agregar volumes no mesmo bucket
                 if (!convertedData[bucketKey]) convertedData[bucketKey] = 1;
@@ -1432,7 +1433,7 @@ const Sign = function () {
                 if (main.hitTest(hitArea) || (selectedPrice === candlesdata[i][length][0])) {
                     const priceStr = candlesdata[i][length][0];
                     ctx.fillStyle = 'rgba(0, 33, 56, 0.61)';
-                    ctx.fillRect((candleWidth * ((periodValue - 1) - i)) + hitArea.ww - 1, hitArea.hp + (hitArea.hh / 2) - 20, priceStr.slice(obrez, 12).length * 10, 20);
+                    ctx.fillRect((candleWidth * ((periodValue - 1) - i)) + hitArea.ww - 1, hitArea.hp + (hitArea.hh / 2) - 20, priceStr.slice(obrez).length * 10, 20);
                     ctx.fillStyle = 'rgba(210, 59, 59, 1)';
                     if (candlesdata[i][length][0] <= candleClose) ctx.fillStyle = 'rgba(86, 176, 104, 1)';
                     ctx.fillRect((candleWidth * ((periodValue - 1) - i)) + hitArea.ww - 1, hitArea.hp + (hitArea.hh / 2) - 40, String(candlesdata[i][length][1]).length * 15, 20);
@@ -1444,7 +1445,7 @@ const Sign = function () {
                     ctx.fillStyle = '#fff';
                     ctx.font = '14px Verdana';
                     if (odinak > 0) selectedPrice = priceStr;
-                    ctx.fillText(priceStr.slice(obrez, 12), (candleWidth * ((periodValue - 1) - i)) + hitArea.ww, hitArea.hp + (hitArea.hh / 2) - 5);
+                    ctx.fillText(priceStr.slice(obrez), (candleWidth * ((periodValue - 1) - i)) + hitArea.ww, hitArea.hp + (hitArea.hh / 2) - 5);
                     ctx.fillText(candlesdata[i][length][1], (candleWidth * ((periodValue - 1) - i)) + hitArea.ww, hitArea.hp + (hitArea.hh / 2) - 25);
                 }
 
@@ -1544,7 +1545,7 @@ const Sign = function () {
                         if (dist < 0.0005 && Math.abs(e.delta) >= 3) { // dentro de 0.05%
                             ctx.font = 'bolder 12px Verdana';
                             ctx.fillStyle = e.delta < 0 ? '#f54343' : '#3afd60';
-                            ctx.fillText('⚠ Confluência ' + e.price.slice(obrez, 12), canvas.width - 290, 22);
+                            ctx.fillText('⚠ Confluência ' + e.price.slice(obrez), canvas.width - 290, 22);
                             break;
                         }
                     }
@@ -1567,7 +1568,7 @@ const Sign = function () {
                 // Maior preço da lista
                 let maxPriceW = 20;
                 for (const e of odList) {
-                    const w = ctx.measureText(e.price.slice(obrez, 12)).width;
+                    const w = ctx.measureText(e.price.slice(obrez)).width;
                     if (w > maxPriceW) maxPriceW = w;
                 }
                 // Maior valor de BUY (pode ser 1-3 dígitos)
@@ -1744,7 +1745,7 @@ const Sign = function () {
                     // PREÇO — mesma fonte DATA_FONT usada na medição
                     ctx.fillStyle = rowColor;
                     ctx.font = DATA_FONT;
-                    ctx.fillText(e.price.slice(obrez, 12), panelX + PAD_X + COL_PRICE, textY);
+                    ctx.fillText(e.price.slice(obrez), panelX + PAD_X + COL_PRICE, textY);
 
                     // BUY
                     ctx.fillStyle = '#3afd60';
