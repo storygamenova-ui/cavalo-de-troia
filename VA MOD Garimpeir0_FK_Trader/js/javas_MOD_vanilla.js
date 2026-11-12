@@ -1061,11 +1061,19 @@ const Sign = function () {
             let qnticks = candlesdata[i].length;
             if (qnticks === 0) continue; // Skip candles sem níveis de preço
             
-            candleRowHeight = ((data[i].tick.length / tickScale) * rowHeight) / qnticks;
+            // Cálculo original da altura da barra por nível
+            let rawCandleRowHeight = ((data[i].tick.length / tickScale) * rowHeight) / qnticks;
+            
+            // GARANTIR ALTURA MÍNIMA: quando há muitos níveis (precision alta),
+            // candleRowHeight fica < 1px e as barras somem. Força mínimo de 1.5px.
+            // Com isso, o profile pode ultrapassar a barra vertical — isso é OK,
+            // o importante é que as barras horizontais fiquem visíveis.
+            const MIN_ROW_HEIGHT = 1.5;
+            candleRowHeight = Math.max(rawCandleRowHeight, MIN_ROW_HEIGHT);
             
             // DEBUG: verificar se candleRowHeight é muito pequeno
             if (i === 0) {
-                console.log('[drawHorizontalVolume] qnticks:', qnticks, 'candleRowHeight:', candleRowHeight, 'tickScale:', tickScale, 'rowHeight:', rowHeight, 'data[i].tick.length:', data[i].tick.length);
+                console.log('[drawHorizontalVolume] qnticks:', qnticks, 'rawHeight:', rawCandleRowHeight.toFixed(3), 'candleRowHeight:', candleRowHeight.toFixed(3), 'tickScale:', tickScale, 'rowHeight:', rowHeight, 'data[i].tick.length:', data[i].tick.length);
             }
             // Usar o tick mais antigo como close de referência para classificação Buy/Sell.
             // tick[0] é o mais recente (inserido por unshift), o último elemento é o mais antigo.
@@ -2712,35 +2720,11 @@ const Sign = function () {
                     let KF = Math.pow(10, okrugl);
                     arrayprice.rate = Math.trunc(num * KF) / KF;
                 } else {
-                    // Arredondamento adaptativo automático baseado na escala do preço.
-                    // Problema: Z-CRYPTO IDX tem precision=10 (12 casas) mas rate ~641.
-                    // Com 10+ casas, cada tick é único → profile granular demais.
-                    // 
-                    // Estratégia: calcular número máximo de casas razoável pela escala,
-                    // e usar o MÍNIMO entre precision nativa e esse máximo.
-                    //
-                    // Escala de preço | Máx casas | Tick mínimo
-                    // ----------------|-----------|-------------
-                    // >= 100          | 2         | 0.01
-                    // >= 10           | 3         | 0.001
-                    // >= 1            | 4         | 0.0001
-                    // < 1             | 5         | 0.00001
-                    //
-                    // Exemplos:
-                    // - EUR/USD (rate ~1.10, precision=5): max=4, efetivo=min(5,4)=4
-                    // - Z-CRYPTO IDX (rate ~641, precision=10): max=2, efetivo=min(10,2)=2
-                    // - BTC/USD (rate ~50000, precision=8): max=2, efetivo=min(8,2)=2
-                    let rate = arrayprice.rate;
-                    let nativePrecision = arrayprice.precision || 5;
-                    let maxCasasPorEscala;
-                    if (rate >= 100)      maxCasasPorEscala = 2;
-                    else if (rate >= 10)  maxCasasPorEscala = 3;
-                    else if (rate >= 1)   maxCasasPorEscala = 4;
-                    else                  maxCasasPorEscala = 5;
-                    
-                    let effectivePrecision = Math.min(nativePrecision, maxCasasPorEscala);
-                    let KF = Math.pow(10, effectivePrecision);
-                    arrayprice.rate = Math.round(rate * KF) / KF;
+                    // SEM arredondamento automático — mantém valores absolutos da Binomo.
+                    // Z-CRYPTO IDX virá com precision=10 (12 casas decimais) — cada tick único.
+                    // O profile terá muitos níveis, mas a escala visual será ajustada no
+                    // drawHorizontalVolume para garantir candleRowHeight mínimo de 1-2px.
+                    // Se o usuário quiser arredondar, deve ligar okrugl_on manualmente.
                 }
 
                 // provider_time: timestamp real do gerador Binomo (granularidade 200ms).
