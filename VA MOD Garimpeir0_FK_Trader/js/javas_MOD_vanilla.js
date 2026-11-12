@@ -2205,16 +2205,20 @@ const Sign = function () {
                 po_up = 2;
             }
 
-            // Setas grandes
+            // Setas grandes — taxa em tempo real (vela atual i===0)
             if (Strelki_On === 1) {
-                if (i === 1) {
+                if (i === 0) {
                     const centerX = (canvas.width / 2);
                     const centerY = (canvas.height / 10);
                     arrow_down_x = centerX;
                     arrow_down_y = centerY + 330;
                     ctx.font = ur_str_size + 'px Verdana';
+                    // Pega o tick mais recente da vela atual (tick[0] = mais recente por unshift)
+                    const liveClose = data[0].tick && data[0].tick.length > 0
+                        ? data[0].tick[0].close
+                        : candleClose;
                     // Formata sempre com 10 casas decimais (precisão da Binomo Z-CRYPTO IDX)
-                    const closeFmt = typeof candleClose === 'number' ? candleClose.toFixed(10) : String(candleClose);
+                    const closeFmt = typeof liveClose === 'number' ? liveClose.toFixed(10) : String(liveClose);
                     if (color_text === '#d75c48') {
                         ArrowDraw(ctx, 'up', centerX, centerY, 150, 150, 'green', 1, 'str');
                         ArrowDraw(ctx, 'down', arrow_down_x, arrow_down_y, 150, 150, 'red', 1, 'fill');
