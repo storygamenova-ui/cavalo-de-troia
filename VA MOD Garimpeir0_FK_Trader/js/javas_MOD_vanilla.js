@@ -1073,18 +1073,19 @@ const Sign = function () {
                 .sort((a, b) => Number(b[0]) - Number(a[0]));
             candlesdata.push(rapconverted);
             
-            // DEBUG: primeira barra
+            // DEBUG: primeira barra — log completo para diagnóstico do footprint
             if (j === 0) {
-                console.log('[Profile Agregação]', {
-                    pair: data[j].tick[0]?.pair || 'N/A',
-                    barHigh: barHigh.toPrecision(12),
-                    barLow: barLow.toPrecision(12),
+                console.log('[Profile Agregação j=0]', {
+                    dataticks,
+                    ticksmax,
+                    tickScale,
+                    barHigh, barLow,
                     amplitude: amplitude.toExponential(4),
                     bucketSize: bucketSize.toExponential(4),
-                    ticks_originais: dataticks,
+                    decimalPlaces,
                     niveis_agregados: rapconverted.length,
-                    exemplo_preco_original: tickPrices[0],
-                    exemplo_preco_bucket: rapconverted[0] ? Number(rapconverted[0][0]).toPrecision(12) : 'N/A'
+                    primeiros_3_buckets: rapconverted.slice(0, 3).map(r => r[0] + ':' + r[1]),
+                    candleRowHeight_estimado: ((data[j].tick.length / (dataticks/100)) * (((canvas?.height||400) / 100) * 20) / 100) / (rapconverted.length || 1)
                 });
             }
         }
@@ -1133,13 +1134,20 @@ const Sign = function () {
             
             candleRowHeight = ((data[i].tick.length / tickScale) * rowHeight) / qnticks;
             
-            // DEBUG: verificar altura resultante após agregação
+            // DEBUG: altura das barras após agregação
             if (i === 0) {
-                console.log('[drawHorizontalVolume] Após agregação:', {
-                    qnticks, 
-                    candleRowHeight: candleRowHeight.toFixed(2) + 'px',
-                    tickScale, 
-                    'data[i].tick.length': data[i].tick.length
+                console.log('[drawHorizontalVolume i=0]', {
+                    qnticks,
+                    tickScale: tickScale.toFixed(4),
+                    'data[0].tick.length': data[i].tick.length,
+                    candleRowHeight: candleRowHeight.toFixed(4) + 'px',
+                    candleWidth: candleWidth?.toFixed(2),
+                    canvas_height: canvas?.height,
+                    candleClose,
+                    candleHigh: candlesdata[i][0]?.[0],
+                    candleLow: candlesdata[i][qnticks-1]?.[0],
+                    details,
+                    poc_on: poc
                 });
             }
             // Usar o tick mais antigo como close de referência para classificação Buy/Sell.
