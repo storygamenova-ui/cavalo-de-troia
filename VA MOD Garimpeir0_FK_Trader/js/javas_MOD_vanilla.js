@@ -1685,6 +1685,14 @@ const Sign = function () {
                 ctx.font = 'bold 9px "Segoe UI", Arial';
                 ctx.fillText(odList.length + ' nv', panelX + PANEL_W - 26, hdrY + 11);
 
+                // Badge de tendência — delta cumulativo de todos os níveis
+                const cumDelta = odList.reduce((acc, e) => acc + e.delta, 0);
+                const trendStr = (cumDelta > 0 ? '↑ +' : '↓ ') + cumDelta;
+                const trendColor = cumDelta > 0 ? '#3afd60' : '#f54343';
+                ctx.font = 'bold 9px "Segoe UI", Arial';
+                ctx.fillStyle = trendColor;
+                ctx.fillText(trendStr, panelX + PAD_X + 16 + ctx.measureText('ODINAK  ORDER FLOW').width + 8, hdrY + 10);
+
                 // Linha separadora do header
                 const sepY = hdrY + HEADER;
                 const sepGrad = ctx.createLinearGradient(panelX + 4, sepY, panelX + PANEL_W - 4, sepY);
