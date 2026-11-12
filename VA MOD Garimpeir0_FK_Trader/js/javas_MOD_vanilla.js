@@ -1059,7 +1059,14 @@ const Sign = function () {
         for (let i = 0; i < qntcandles; i++) {
             // P3: 'teste = []' era variável órfã nunca lida — removida
             let qnticks = candlesdata[i].length;
+            if (qnticks === 0) continue; // Skip candles sem níveis de preço
+            
             candleRowHeight = ((data[i].tick.length / tickScale) * rowHeight) / qnticks;
+            
+            // DEBUG: verificar se candleRowHeight é muito pequeno
+            if (i === 0) {
+                console.log('[drawHorizontalVolume] qnticks:', qnticks, 'candleRowHeight:', candleRowHeight, 'tickScale:', tickScale, 'rowHeight:', rowHeight, 'data[i].tick.length:', data[i].tick.length);
+            }
             // Usar o tick mais antigo como close de referência para classificação Buy/Sell.
             // tick[0] é o mais recente (inserido por unshift), o último elemento é o mais antigo.
             // Para a vela atual (i===0) usamos o close real (último tick recebido = tick[0]).
@@ -1176,6 +1183,16 @@ const Sign = function () {
             }
 
             for (let length = 0; length < qnticks; length++) {
+                // DEBUG: primeiro nível da primeira vela
+                if (i === 0 && length === 0) {
+                    console.log('[drawHorizontalVolume] Loop de níveis - primeiro nível:', {
+                        qnticks: qnticks,
+                        price: candlesdata[i][0][0],
+                        vol: candlesdata[i][0][1],
+                        pocmaxx: pocmaxx
+                    });
+                }
+
                 if (length > 0) {
                     if (candlesdata[i][length][1] - candlesdata[i][length - 1][1] < 0 && candlesdata[i][length][0] > candleClose) negticksell++;
                     if (candlesdata[i][length][0] <= candleClose) {
@@ -1238,6 +1255,24 @@ const Sign = function () {
                 if (candlesdata[i][length][1] == 1) ctx.fillStyle = '#ffffff';
 
                 candleWidthCalc = (candleWidth / 100) * (candlesdata[i][length][1] / (pocmaxx / 100));
+                
+                // DEBUG: primeira barra da primeira vela
+                if (i === 0 && length === 0) {
+                    const barY = canvas.height - (candleRowHeight * (qnticks - length));
+                    const barHeight = candleRowHeight - (candleRowHeight / 100);
+                    console.log('[fillRect] Desenhando primeira barra horizontal:', {
+                        x: candleWidth * ((periodValue - 1) - i),
+                        y: barY,
+                        width: candleWidthCalc - ((candleWidthCalc / 100) * 10),
+                        height: barHeight,
+                        fillStyle: ctx.fillStyle,
+                        candleWidth, candleWidthCalc, candleRowHeight, qnticks, length,
+                        canvas_height: canvas.height,
+                        y_fora_canvas: barY < 0 || barY > canvas.height,
+                        height_negativa: barHeight <= 0
+                    });
+                }
+                
                 ctx.fillRect(candleWidth * ((periodValue - 1) - i), canvas.height - (candleRowHeight * (qnticks - length)), candleWidthCalc - ((candleWidthCalc / 100) * 10), candleRowHeight - (candleRowHeight / 100));
 
                 // [FASE 1] Imbalances (Desequilíbrios)
@@ -2677,20 +2712,33 @@ const Sign = function () {
                     let KF = Math.pow(10, okrugl);
                     arrayprice.rate = Math.trunc(num * KF) / KF;
                 } else {
-                    // Arredondamento automático baseado na precision do ativo.
-                    // Z-CRYPTO IDX tem precision=10 mas o rate é ~641 — sem arredondamento
-                    // cada tick gera um nível único no profile e as barras somem.
-                    // Usa a precision real do ativo, mas limita ao número de casas
-                    // que faz sentido para a escala do preço:
-                    //   preço >= 100  → no máx 3 casas (tick mínimo 0.001)
-                    //   preço >= 10   → no máx 4 casas (tick mínimo 0.0001)
-                    //   preço < 10    → usa a precision do ativo (máx 6)
-                    // EUR/USD (~1.10): precision=5 → fica em 5 casas (correto)
-                    // Z-CRYPTO IDX (~641): precision=10 → limitado a 3 casas
+                    // Arredondamento adaptativo automático baseado na escala do preço.
+                    // Problema: Z-CRYPTO IDX tem precision=10 (12 casas) mas rate ~641.
+                    // Com 10+ casas, cada tick é único → profile granular demais.
+                    // 
+                    // Estratégia: calcular número máximo de casas razoável pela escala,
+                    // e usar o MÍNIMO entre precision nativa e esse máximo.
+                    //
+                    // Escala de preço | Máx casas | Tick mínimo
+                    // ----------------|-----------|-------------
+                    // >= 100          | 2         | 0.01
+                    // >= 10           | 3         | 0.001
+                    // >= 1            | 4         | 0.0001
+                    // < 1             | 5         | 0.00001
+                    //
+                    // Exemplos:
+                    // - EUR/USD (rate ~1.10, precision=5): max=4, efetivo=min(5,4)=4
+                    // - Z-CRYPTO IDX (rate ~641, precision=10): max=2, efetivo=min(10,2)=2
+                    // - BTC/USD (rate ~50000, precision=8): max=2, efetivo=min(8,2)=2
                     let rate = arrayprice.rate;
-                    let nativePrecision = arrayprice.precision || 6;
-                    let maxCasas = rate >= 100 ? 3 : (rate >= 10 ? 4 : Math.min(nativePrecision, 6));
-                    let effectivePrecision = Math.min(nativePrecision, maxCasas);
+                    let nativePrecision = arrayprice.precision || 5;
+                    let maxCasasPorEscala;
+                    if (rate >= 100)      maxCasasPorEscala = 2;
+                    else if (rate >= 10)  maxCasasPorEscala = 3;
+                    else if (rate >= 1)   maxCasasPorEscala = 4;
+                    else                  maxCasasPorEscala = 5;
+                    
+                    let effectivePrecision = Math.min(nativePrecision, maxCasasPorEscala);
                     let KF = Math.pow(10, effectivePrecision);
                     arrayprice.rate = Math.round(rate * KF) / KF;
                 }
