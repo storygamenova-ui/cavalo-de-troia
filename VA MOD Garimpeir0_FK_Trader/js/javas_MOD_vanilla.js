@@ -2569,16 +2569,18 @@ const Sign = function () {
                     newCandle.barsize = +$size.value;
                     newCandle.data = [];
                     newCandle.pair = arrayprice.p;
-                    let baseCandle = {};
-                    baseCandle.pair = arrayprice.p;
-                    baseCandle.time = timestamp - (timestamp % $size.value);
-                    baseCandle.open = +arrayprice.q;
-                    baseCandle.low = +arrayprice.q;
-                    baseCandle.high = +arrayprice.q;
-                    baseCandle.close = +arrayprice.q;
+                    let baseTime = timestamp - (timestamp % $size.value);
+                    let basePrice = +arrayprice.q;
                     for (index = 0; index < 72; index++) {
-                        newCandle.data.push(baseCandle);
-                        baseCandle.time = timestamp - $size.value;
+                        newCandle.data.push({
+                            pair: arrayprice.p,
+                            time: baseTime - (index * $size.value),
+                            open: basePrice,
+                            low: basePrice,
+                            high: basePrice,
+                            close: basePrice,
+                            tick: []
+                        });
                     }
                 }
             }
@@ -2626,16 +2628,18 @@ const Sign = function () {
                     newCandle.barsize = +$size.value;
                     newCandle.data = [];
                     newCandle.pair = arrayprice.symbol;
-                    let baseCandle = {};
-                    baseCandle.pair = arrayprice.symbol;
-                    baseCandle.time = timestamp - (timestamp % $size.value);
-                    baseCandle.open = +arrayprice.quote;
-                    baseCandle.low = +arrayprice.quote;
-                    baseCandle.high = +arrayprice.quote;
-                    baseCandle.close = +arrayprice.quote;
+                    let baseTime = timestamp - (timestamp % $size.value);
+                    let basePrice = +arrayprice.quote;
                     for (index = 0; index < 72; index++) {
-                        newCandle.data.push(baseCandle);
-                        baseCandle.time = timestamp - $size.value;
+                        newCandle.data.push({
+                            pair: arrayprice.symbol,
+                            time: baseTime - (index * $size.value),
+                            open: basePrice,
+                            low: basePrice,
+                            high: basePrice,
+                            close: basePrice,
+                            tick: []
+                        });
                     }
                 }
             }
@@ -2672,6 +2676,23 @@ const Sign = function () {
                     let num = arrayprice.rate;
                     let KF = Math.pow(10, okrugl);
                     arrayprice.rate = Math.trunc(num * KF) / KF;
+                } else {
+                    // Arredondamento automático baseado na precision do ativo.
+                    // Z-CRYPTO IDX tem precision=10 mas o rate é ~641 — sem arredondamento
+                    // cada tick gera um nível único no profile e as barras somem.
+                    // Usa a precision real do ativo, mas limita ao número de casas
+                    // que faz sentido para a escala do preço:
+                    //   preço >= 100  → no máx 3 casas (tick mínimo 0.001)
+                    //   preço >= 10   → no máx 4 casas (tick mínimo 0.0001)
+                    //   preço < 10    → usa a precision do ativo (máx 6)
+                    // EUR/USD (~1.10): precision=5 → fica em 5 casas (correto)
+                    // Z-CRYPTO IDX (~641): precision=10 → limitado a 3 casas
+                    let rate = arrayprice.rate;
+                    let nativePrecision = arrayprice.precision || 6;
+                    let maxCasas = rate >= 100 ? 3 : (rate >= 10 ? 4 : Math.min(nativePrecision, 6));
+                    let effectivePrecision = Math.min(nativePrecision, maxCasas);
+                    let KF = Math.pow(10, effectivePrecision);
+                    arrayprice.rate = Math.round(rate * KF) / KF;
                 }
 
                 // provider_time: timestamp real do gerador Binomo (granularidade 200ms).
@@ -2696,16 +2717,18 @@ const Sign = function () {
                     newCandle.barsize = +$size.value;
                     newCandle.data = [];
                     newCandle.pair = arrayprice.ric;
-                    let baseCandle = {};
-                    baseCandle.pair = arrayprice.ric;
-                    baseCandle.time = timestamp - (timestamp % $size.value);
-                    baseCandle.open = +arrayprice.rate;
-                    baseCandle.low = +arrayprice.rate;
-                    baseCandle.high = +arrayprice.rate;
-                    baseCandle.close = +arrayprice.rate;
+                    let baseTime = timestamp - (timestamp % $size.value);
+                    let basePrice = +arrayprice.rate;
                     for (index = 0; index < 72; index++) {
-                        newCandle.data.push(baseCandle);
-                        baseCandle.time = timestamp - $size.value;
+                        newCandle.data.push({
+                            pair: arrayprice.ric,
+                            time: baseTime - (index * $size.value),
+                            open: basePrice,
+                            low: basePrice,
+                            high: basePrice,
+                            close: basePrice,
+                            tick: [] // Array vazio único para cada candle
+                        });
                     }
                 }
             }
@@ -2772,15 +2795,16 @@ const Sign = function () {
                     serverErrorCount = 0;
                     if (main.data.data[0].high < candleData.high) main.data.data[0].high = candleData.high;
                     if (main.data.data[0].low > candleData.low) main.data.data[0].low = candleData.low;
+                    main.data.data[0].close = candleData.close;
                     document.getElementById('tikokrugl').setAttribute('value', main.data.data[0].close);
-                    if (main.data.data[0].close !== candleData.close) {
-                        main.data.data[0].close = candleData.close;
-                        if (!main.data.data[0].tick) {
-                            main.data.data[0].tick = [];
-                            main.data.data[0].tick.push(candleData);
-                        } else {
-                            main.data.data[0].tick.unshift(candleData);
-                        }
+                    // Sempre adiciona o tick ao array — independente de o preço ter mudado.
+                    // A condição anterior (close !== candleData.close) bloqueava ativos com
+                    // ticks de preço repetido (ex: Z-CRYPTO IDX), impedindo a formação de barras.
+                    if (!main.data.data[0].tick) {
+                        main.data.data[0].tick = [];
+                        main.data.data[0].tick.push(candleData);
+                    } else {
+                        main.data.data[0].tick.unshift(candleData);
                     }
                 }
             }
@@ -2793,7 +2817,10 @@ const Sign = function () {
                     const savedData = JSON.parse(localStorage.getItem(lsKey));
                     if (savedData) {
                         if (savedData.pair === candleData.pair && savedData.barsize === candleData.barsize) {
-                            main.data = savedData;
+                            // Validação: dados salvos devem ter ticks para serem usáveis.
+                            // Sem ticks, o indi() retorna imediatamente e o gráfico não aparece.
+                            const hasUsableTicks = savedData.data && savedData.data[0] && savedData.data[0].tick && savedData.data[0].tick.length > 0;
+                            main.data = hasUsableTicks ? savedData : candleData;
                         } else {
                             main.data = candleData;
                         }
