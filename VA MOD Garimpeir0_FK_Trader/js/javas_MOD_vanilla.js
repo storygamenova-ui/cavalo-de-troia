@@ -2961,8 +2961,8 @@ const Sign = function () {
             }
             if (allPrices.length > 0) {
                 // 2. Calcular amplitude global e bucketSize (mesmo algoritmo do drawHorizontalVolume)
-                let gHigh = Math.max(...allPrices);
-                let gLow  = Math.min(...allPrices);
+                let gHigh = allPrices.reduce((a, b) => a > b ? a : b, allPrices[0]);
+                let gLow  = allPrices.reduce((a, b) => a < b ? a : b, allPrices[0]);
                 let amp   = gHigh - gLow || gHigh * 0.0001;
                 let bSize = amp / 20;
                 let mag   = Math.pow(10, Math.floor(Math.log10(bSize)));
