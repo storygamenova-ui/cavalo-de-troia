@@ -32,7 +32,7 @@ Modo de uso:
 IMPORTANTE:
   - Nenhuma ordem real e enviada.
   - Os sinais sao hipoteticos para fins de estudo (Fase 3 do Roadmap).
-  - R4, R5, R7 ainda nao foram validadas OOS — sao candidatas em coleta.
+  - R4, R5, R7 ainda nao foram validadas OOS -- sao candidatas em coleta.
 """
 
 import json
@@ -65,7 +65,7 @@ TF_M2  = 120
 # Cooldown por regra (em numero de candles do mesmo TF apos o sinal)
 # Evita sinais autocorrelacionados em sequencias de candles adjacentes
 COOLDOWN = {
-    "R2": 5,   # janela de 5 M1 — bloqueia ate condicao mudar
+    "R2": 5,   # janela de 5 M1 -- bloqueia ate condicao mudar
     "R3": 2,   # POC subiu 2x seguidas sao eventos distintos, mas dependentes
     "R4": 3,   # janela de 3 M2
     "R5": 3,   # janela de 3 M2
@@ -74,7 +74,7 @@ COOLDOWN = {
     "R8": 2,   # divergencia de delta nao se repete em candles adjacentes
 }
 
-# Filtro de horário — só emite sinais nas janelas com edge confirmado
+# Filtro de horário -- só emite sinais nas janelas com edge confirmado
 # Baseado em análise de 2.672 sinais: horários bons = 57.3% (n=1.621), ruins = 46.7% (n=875)
 # HOUR_FILTER_ON = False desliga o filtro sem apagar a configuracao
 # Horários em UTC (provider_time da Binomo é UTC)
@@ -154,8 +154,8 @@ def classify_regime(candles):
     Retorna: 'TRENDING' | 'RANGING' | 'VOLATILE' | 'DEAD' | 'NORMAL' | 'UNKNOWN'
 
     Logica (ratio = amplitude_atual / media_amplitude_ultimas_velas):
-      DEAD     : ratio < 0.1  — mercado parado, sem participantes
-      RANGING  : ratio < 0.5  — oscilacao estreita
+      DEAD     : ratio < 0.1  -- mercado parado, sem participantes
+      RANGING  : ratio < 0.5  -- oscilacao estreita
       TRENDING : ratio > 2.0  E pressao consistente (todos up ou todos down)
       VOLATILE : ratio > 2.0  E pressao mista (sem direcao definida)
       NORMAL   : demais casos (0.5 <= ratio <= 2.0)
@@ -384,7 +384,7 @@ class SignalDetector:
             if closed is None:
                 continue
 
-            # Filtro de horário — ignora candles fora da janela operacional
+            # Filtro de horário -- ignora candles fora da janela operacional
             # Os buffers continuam acumulando histórico normalmente
             if HOUR_FILTER_ON and prov.hour not in ALLOWED_HOURS:
                 continue
@@ -657,7 +657,7 @@ def report():
 
     print()
     print("=" * 72)
-    print("  RELATORIO DE SINAIS HIPOTETICOS — VAMOD Fase 3")
+    print("  RELATORIO DE SINAIS HIPOTETICOS -- VAMOD Fase 3")
     print("=" * 72)
     print(f"  Arquivo    : {SIGNAL_LOG}")
     print(f"  Total      : {total}")
@@ -706,12 +706,13 @@ def report():
         direcao = sigs[0]["direction"]
         tf      = sigs[0]["tf"]
 
+        is_pct_str = f"{is_pct:5.1f}%" if is_pct is not None else "  N/A "
         print(
             f"  {rule:<6} n={n:4d}  "
             f"{acerto:6.1f}%{beat}  "
             f"{ci_str:>18}  "
             f"{pnl_op:+.3f}  "
-            f"{is_pct:5.1f}%  "
+            f"{is_pct_str}  "
             f"{oos_str:>6}  "
             f"{marker:<12}  "
             f"{direcao} [{tf}]"
@@ -737,7 +738,7 @@ def report():
         print()
         print(f"  PnL acumulado (unidades): {total_pnl:+.2f}")
         print(f"  Expectativa por op:       {total_pnl_op:+.4f}")
-        status = "POSITIVO — continuar coletando." if total_pnl_op > 0 else "NEGATIVO — revisar regras."
+        status = "POSITIVO -- continuar coletando." if total_pnl_op > 0 else "NEGATIVO -- revisar regras."
         print(f"  Status: {status}")
 
     # -- Por hora do dia ---------------------------------------------------
@@ -826,16 +827,16 @@ def run(history_only=False):
     errors      = 0
 
     print()
-    print("[*] VAMOD Signal Logger — Fase 3")
+    print("[*] VAMOD Signal Logger -- Fase 3")
     print(f"[*] Tick log  : {TICK_LOG}")
     print(f"[*] Signal log: {SIGNAL_LOG}")
     print("[*] Regras ativas: R2 R3 R6 (OOS validadas) + R4 R5 R7 (candidatas)")
     print(f"[*] Payout: {PAYOUT * 100:.0f}%  Break-even: {BREAK_EVEN}%")
     print("[*] Anti-autocorrelacao: cooldown ativo por regra")
     if HOUR_FILTER_ON:
-        print(f"[*] Filtro de horario: ATIVO — operando em {sorted(ALLOWED_HOURS)}h UTC")
+        print(f"[*] Filtro de horario: ATIVO -- operando em {sorted(ALLOWED_HOURS)}h UTC")
     else:
-        print("[*] Filtro de horario: DESLIGADO — coletando todos os horarios")
+        print("[*] Filtro de horario: DESLIGADO -- coletando todos os horarios")
 
     if not TICK_LOG.exists():
         print(f"[!] Arquivo de ticks nao encontrado: {TICK_LOG}")
@@ -933,7 +934,7 @@ def run(history_only=False):
 # ENTRY POINT
 # ============================================================
 def main():
-    parser = argparse.ArgumentParser(description="VAMOD Signal Logger — Fase 3")
+    parser = argparse.ArgumentParser(description="VAMOD Signal Logger -- Fase 3")
     parser.add_argument("--history", action="store_true",
                         help="Processa apenas o historico e sai")
     parser.add_argument("--report",  action="store_true",
@@ -948,3 +949,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+
