@@ -1496,12 +1496,31 @@ const Sign = function () {
                         if (topAvgN >= (internalAvg * extreme_ratio)
                             && topNVol >= minVol
                             && deltaConfirmsTop) {
-                            // Intensidade visual proporcional ao excesso de volume
                             const intensity = Math.min(topAvgN / (internalAvg * extreme_ratio), 2);
                             const alpha = Math.min(0.5 + intensity * 0.3, 1.0).toFixed(2);
-                            ctx.fillStyle = `rgba(255,${Math.round(50 * (2 - intensity))},50,${alpha})`;
-                            ctx.font = 'bolder 20px Verdana';
-                            ctx.fillText('⭍', (candleWidth * ((periodValue - 1) - i)) + (candleWidth / 2) - 10, hitArea.hp - 10);
+                            const cx = (candleWidth * ((periodValue - 1) - i)) + (candleWidth / 2);
+                            // OF-3: distinguir ABSORCAO vs AGRESSAO no topo
+                            // Absorcao: preco recuou do topo (close <= high - 10% da amplitude)
+                            // Agressao: preco ficou proximo do topo (close > high - 10% da amplitude)
+                            const amp10 = (Number(candleHigh) - Number(candleLow)) * 0.10;
+                            const isTopAbsorption = candleClose <= (Number(candleHigh) - amp10);
+                            if (isTopAbsorption) {
+                                // ABSORCAO — vermelho (barrou a subida, preco voltou)
+                                ctx.fillStyle = `rgba(255,${Math.round(50 * (2 - intensity))},50,${alpha})`;
+                                ctx.font = 'bolder 20px Verdana';
+                                ctx.fillText('\u2b4d', cx - 10, hitArea.hp - 10);
+                                ctx.font = 'bold 9px Verdana';
+                                ctx.fillStyle = '#ff9999';
+                                ctx.fillText('ABS', cx - 10, hitArea.hp - 26);
+                            } else {
+                                // AGRESSAO — laranja (empurrou para cima, preco ficou no topo)
+                                ctx.fillStyle = `rgba(255,165,0,${alpha})`;
+                                ctx.font = 'bolder 20px Verdana';
+                                ctx.fillText('\u2b4d', cx - 10, hitArea.hp - 10);
+                                ctx.font = 'bold 9px Verdana';
+                                ctx.fillStyle = '#ffaa44';
+                                ctx.fillText('AGR', cx - 10, hitArea.hp - 26);
+                            }
                         }
 
                         // === BOTTOM ABSORPTION ===
@@ -1520,9 +1539,29 @@ const Sign = function () {
                             && deltaConfirmsBot) {
                             const intensity = Math.min(botAvgN / (internalAvg * extreme_ratio), 2);
                             const alpha = Math.min(0.5 + intensity * 0.3, 1.0).toFixed(2);
-                            ctx.fillStyle = `rgba(50,${Math.round(200 + 55 * Math.min(intensity, 1))},50,${alpha})`;
-                            ctx.font = 'bolder 20px Verdana';
-                            ctx.fillText('⭏', (candleWidth * ((periodValue - 1) - i)) + (candleWidth / 2) - 10, hitArea.hp + hitArea.hh + 20);
+                            const cx = (candleWidth * ((periodValue - 1) - i)) + (candleWidth / 2);
+                            // OF-3: distinguir ABSORCAO vs AGRESSAO no fundo
+                            // Absorcao: preco subiu do fundo (close >= low + 10% da amplitude)
+                            // Agressao: preco ficou proximo do fundo (close < low + 10% da amplitude)
+                            const amp10b = (Number(candleHigh) - Number(candleLow)) * 0.10;
+                            const isBotAbsorption = candleClose >= (Number(candleLow) + amp10b);
+                            if (isBotAbsorption) {
+                                // ABSORCAO — verde (barrou a queda, preco voltou)
+                                ctx.fillStyle = `rgba(50,${Math.round(200 + 55 * Math.min(intensity, 1))},50,${alpha})`;
+                                ctx.font = 'bolder 20px Verdana';
+                                ctx.fillText('\u2b4f', cx - 10, hitArea.hp + hitArea.hh + 20);
+                                ctx.font = 'bold 9px Verdana';
+                                ctx.fillStyle = '#99ff99';
+                                ctx.fillText('ABS', cx - 10, hitArea.hp + hitArea.hh + 34);
+                            } else {
+                                // AGRESSAO — laranja (empurrou para baixo, preco ficou no fundo)
+                                ctx.fillStyle = `rgba(255,165,0,${alpha})`;
+                                ctx.font = 'bolder 20px Verdana';
+                                ctx.fillText('\u2b4f', cx - 10, hitArea.hp + hitArea.hh + 20);
+                                ctx.font = 'bold 9px Verdana';
+                                ctx.fillStyle = '#ffaa44';
+                                ctx.fillText('AGR', cx - 10, hitArea.hp + hitArea.hh + 34);
+                            }
                         }
                     }
                 }

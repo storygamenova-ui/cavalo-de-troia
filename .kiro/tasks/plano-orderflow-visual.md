@@ -87,9 +87,9 @@ Hoje extreme_on detecta volume alto nos extremos mas nao distingue:
 ### Status
 | Status | Tarefa |
 |--------|--------|
-| [ ] | Analisar comportamento dos ticks apos volume extremo |
-| [ ] | Separar classificacao ABSORCAO vs AGRESSAO |
-| [ ] | Icone/cor diferente para cada tipo |
+| [x] | Analisar comportamento dos ticks apos volume extremo |
+| [x] | Separar classificacao ABSORCAO vs AGRESSAO |
+| [x] | Icone/cor diferente para cada tipo |
 | [ ] | Campo absorptionType no snapshot de backteste |
 
 ---
