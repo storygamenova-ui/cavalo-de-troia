@@ -60,6 +60,7 @@ let vol_spike_ratio = 1.5; // multiplica avgVol — destaque laranja acima desse
 // Institucional
 let imbalance_on;
 let imbalance_ratio = 3;
+let imbalance_stack_min = 3;  // minimo de imbalances consecutivos para ser "stacked"
 let va_on;
 let va_ratio = 70;
 let extreme_on;
@@ -1275,6 +1276,19 @@ const Sign = function () {
                 ctx.fillRect(candleWidth * ((periodValue - 1) - i), yVA_top, candleWidth - (candleWidth / 100), yVA_bottom - yVA_top);
             }
 
+            // [OF-2] Pre-calcula quais niveis sao imbalance para detectar stacks
+            const isImbalance = new Array(qnticks).fill(false);
+            if (imbalance_on === 1 && qnticks > 2) {
+                for (let n = 0; n < qnticks; n++) {
+                    let prevV = candlesdata[i][n === 0 ? 0 : n - 1][1];
+                    let currV = candlesdata[i][n][1];
+                    let nextV = candlesdata[i][n === qnticks - 1 ? n : n + 1][1];
+                    if (currV >= 15 && currV >= prevV * imbalance_ratio && currV >= nextV * imbalance_ratio) {
+                        isImbalance[n] = true;
+                    }
+                }
+            }
+
             for (let length = qnticks - 1; length >= 0; length--) {
                 if (candlesdata[i][length][1] - candlesdata[i][length === 0 ? length : length - 1][1] > 0 && candlesdata[i][length][0] < candleClose) negticksbuy++;
                 if (candlesdata[i][length][0] < candleClose) {
@@ -1412,18 +1426,34 @@ const Sign = function () {
                     }
                 }
 
-                // [FASE 1] Imbalances (Desequilíbrios)
-                if (imbalance_on === 1 && qnticks > 2) {
-                    let prevVol = candlesdata[i][length === 0 ? 0 : length - 1][1];
-                    let currentVol = candlesdata[i][length][1];
-                    let nextVol = candlesdata[i][length === qnticks - 1 ? length : length + 1][1];
-                    
-                    // Se o volume atual for X vezes maior que os vizinhos e tiver um volume mínimo de relevância
-                    if (currentVol >= 15 && currentVol >= (prevVol * imbalance_ratio) && currentVol >= (nextVol * imbalance_ratio)) {
+                // [FASE 1 + OF-2] Imbalances individuais e Stacked Imbalances
+                if (imbalance_on === 1 && isImbalance[length]) {
+                    // Contar quantos consecutivos incluindo este nivel
+                    let stackCount = 0;
+                    for (let s = length; s >= 0 && isImbalance[s]; s--) stackCount++;
+                    for (let s = length + 1; s < qnticks && isImbalance[s]; s++) stackCount++;
+
+                    const isStacked = stackCount >= imbalance_stack_min;
+                    const bx = candleWidth * ((periodValue - 1) - i);
+                    const by = canvas.height - (candleRowHeight * (qnticks - length));
+                    const bw = candleWidthCalc - ((candleWidthCalc / 100) * 10);
+                    const bh = candleRowHeight - (candleRowHeight / 100);
+
+                    if (isStacked) {
+                        // Stacked: borda laranja grossa + label com tamanho da faixa
+                        ctx.strokeStyle = '#ff6600';
+                        ctx.lineWidth   = 3;
+                        ctx.strokeRect(bx, by, bw, bh);
+                        ctx.lineWidth   = 1;
+                        ctx.font        = 'bold 7px Verdana';
+                        ctx.fillStyle   = '#ff6600';
+                        ctx.fillText(stackCount + 'S', bx + bw - 14, by + 8);
+                    } else {
+                        // Imbalance individual: borda amarela fina (comportamento anterior)
                         ctx.strokeStyle = '#ffff00';
-                        ctx.lineWidth = 2;
-                        ctx.strokeRect(candleWidth * ((periodValue - 1) - i), canvas.height - (candleRowHeight * (qnticks - length)), candleWidthCalc - ((candleWidthCalc / 100) * 10), candleRowHeight - (candleRowHeight / 100));
-                        ctx.lineWidth = 1; // P2: reset explícito após imbalance stroke
+                        ctx.lineWidth   = 2;
+                        ctx.strokeRect(bx, by, bw, bh);
+                        ctx.lineWidth   = 1;
                     }
                 }
 

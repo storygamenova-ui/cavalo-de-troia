@@ -58,11 +58,11 @@ muito mais forte que indica posicionamento institucional numa faixa.
 ### Status
 | Status | Tarefa |
 |--------|--------|
-| [ ] | Adicionar variavel global imbalance_stack_min = 3 |
-| [ ] | Contador stackCount no loop de niveis |
-| [ ] | Detectar faixa de stacked imbalances |
-| [ ] | Renderizar faixa com destaque visual diferenciado |
-| [ ] | Label com tamanho do stack na borda da faixa |
+| [x] | Adicionar variavel global imbalance_stack_min = 3 |
+| [x] | Contador stackCount no loop de niveis |
+| [x] | Detectar faixa de stacked imbalances |
+| [x] | Renderizar faixa com destaque visual diferenciado |
+| [x] | Label com tamanho do stack na borda da faixa |
 
 ---
 
