@@ -2945,22 +2945,43 @@ const Sign = function () {
         if (!data[0].tick) return;
 
         let periodValue = $period.value;
-        // P1: era array esparso com índice float — substituído por Map para evitar
-        // array esparso em memória e garantir iteração correta
-        let priceCounts = new Map(), maxCount = 0, priceList = [];
-
-        for (i = 0; i < periodValue; i++) {
-            if (!data[i].tick) break;
-            for (length = 0; length < data[i].tick.length; length++) {
-                let p = data[i].tick[length].close;
-                priceCounts.set(p, (priceCounts.get(p) || 0) + 1);
+        // Profile lateral usa o mesmo bucket aggregation do footprint
+        // para garantir que quando ha 1 vela os dois displays sejam identicos.
+        // Calcula amplitude global (high/low de todos os ticks do periodo),
+        // define bucketSize por TARGET_LEVELS=20 e agrupa os ticks.
+        let priceList = [], maxCount = 0;
+        {
+            // 1. Coletar todos os ticks do periodo
+            let allPrices = [];
+            for (i = 0; i < periodValue; i++) {
+                if (!data[i].tick) break;
+                for (length = 0; length < data[i].tick.length; length++) {
+                    allPrices.push(data[i].tick[length].close);
+                }
             }
-        }
-
-        for (const [price, count] of priceCounts) {
-            if (count > maxCount) maxCount = count;
-            // String(price) preserva os dígitos reais do float64 sem zeros extras
-            priceList.push([String(price), count]);
+            if (allPrices.length > 0) {
+                // 2. Calcular amplitude global e bucketSize (mesmo algoritmo do drawHorizontalVolume)
+                let gHigh = Math.max(...allPrices);
+                let gLow  = Math.min(...allPrices);
+                let amp   = gHigh - gLow || gHigh * 0.0001;
+                let bSize = amp / 20;
+                let mag   = Math.pow(10, Math.floor(Math.log10(bSize)));
+                bSize = Math.ceil(bSize / mag) * mag;
+                const bsExp = parseInt(bSize.toExponential().split('e')[1] || '0');
+                const dp    = Math.max(0, -bsExp + 1);
+                // 3. Agregar em buckets
+                let buckets = {};
+                for (let p of allPrices) {
+                    let bn  = parseFloat((Math.round(p / bSize) * bSize).toFixed(dp));
+                    let key = bn.toFixed(10);
+                    buckets[key] = (buckets[key] || 0) + 1;
+                }
+                // 4. Montar priceList
+                for (const [key, count] of Object.entries(buckets)) {
+                    if (count > maxCount) maxCount = count;
+                    priceList.push([key, count]);
+                }
+            }
         }
 
         let sortedData = priceList.filter(item => Number(item[0]) > 0).sort((a, b) => Number(b[0]) - Number(a[0]));
