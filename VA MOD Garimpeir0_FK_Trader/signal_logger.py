@@ -71,6 +71,7 @@ COOLDOWN = {
     "R5": 3,   # janela de 3 M2
     "R6": 2,   # POC_FUNDO consecutivos sao dependentes
     "R7": 2,   # press_NEUTRA pode persistir varios candles
+    "R8": 2,   # divergencia de delta nao se repete em candles adjacentes
 }
 
 # Filtro de horário — só emite sinais nas janelas com edge confirmado
@@ -226,7 +227,8 @@ class CandleBuffer:
         if self.current is None:
             self.current = {
                 "id": cid, "open": r, "close": r,
-                "high": r, "low": r, "rates": [r]
+                "high": r, "low": r, "rates": [r],
+                "buy_ticks": 0, "sell_ticks": 0
             }
             return None, 0
 
@@ -236,13 +238,17 @@ class CandleBuffer:
 
             if len(self.current["rates"]) >= 3:
                 press5 = calc_press5(self.current["rates"])
+                delta  = self.current["buy_ticks"] - self.current["sell_ticks"]
                 closed = {
-                    "id":    self.current["id"],
-                    "open":  self.current["open"],
-                    "close": self.current["close"],
-                    "high":  self.current["high"],
-                    "low":   self.current["low"],
-                    "press5": press5,
+                    "id":        self.current["id"],
+                    "open":      self.current["open"],
+                    "close":     self.current["close"],
+                    "high":      self.current["high"],
+                    "low":       self.current["low"],
+                    "press5":    press5,
+                    "delta":     delta,
+                    "buy_ticks": self.current["buy_ticks"],
+                    "sell_ticks":self.current["sell_ticks"],
                 }
                 closed["poc"] = calc_poc(self.current["rates"])
                 rng = closed["high"] - closed["low"]
@@ -254,9 +260,17 @@ class CandleBuffer:
 
             self.current = {
                 "id": cid, "open": r, "close": r,
-                "high": r, "low": r, "rates": [r]
+                "high": r, "low": r, "rates": [r],
+                "buy_ticks": 0, "sell_ticks": 0
             }
             return closed, press5
+
+        # Classifica o tick como buy ou sell pela variacao do rate
+        prev_rate = self.current["rates"][-1]
+        if r > prev_rate:
+            self.current["buy_ticks"] += 1
+        elif r < prev_rate:
+            self.current["sell_ticks"] += 1
 
         self.current["close"] = r
         self.current["high"]  = max(self.current["high"], r)
@@ -435,6 +449,38 @@ class SignalDetector:
                     )
                     self._register_pending(result_key, sig)
                     self._set_cooldown("R7", cs, closed["id"])
+                    events.append(("signal", sig))
+                    self.total_signals += 1
+
+            # -- R8 [M1] Delta Divergencia -> reversao ---------------
+            # Vela bull + delta fortemente negativo = venda oculta -> PUT
+            # Vela bear + delta fortemente positivo = compra oculta -> CALL
+            if cs == TF_M1:
+                delta_c  = closed.get("delta", 0)
+                is_bull  = closed["close"] > closed["open"]
+                is_bear  = closed["close"] < closed["open"]
+                if (is_bull and delta_c < -2
+                        and not self._in_cooldown("R8", cs, closed["id"])):
+                    sig = self._make_signal(
+                        rule="R8", tf=tf_label, cs=TF_M1,
+                        direction="PUT", trigger_candle=closed,
+                        signal_time=prov, is_pct=None, oos_pct=None,
+                        validated_oos=False, regime=regime
+                    )
+                    self._register_pending(result_key, sig)
+                    self._set_cooldown("R8", cs, closed["id"])
+                    events.append(("signal", sig))
+                    self.total_signals += 1
+                elif (is_bear and delta_c > 2
+                        and not self._in_cooldown("R8", cs, closed["id"])):
+                    sig = self._make_signal(
+                        rule="R8", tf=tf_label, cs=TF_M1,
+                        direction="CALL", trigger_candle=closed,
+                        signal_time=prov, is_pct=None, oos_pct=None,
+                        validated_oos=False, regime=regime
+                    )
+                    self._register_pending(result_key, sig)
+                    self._set_cooldown("R8", cs, closed["id"])
                     events.append(("signal", sig))
                     self.total_signals += 1
 
