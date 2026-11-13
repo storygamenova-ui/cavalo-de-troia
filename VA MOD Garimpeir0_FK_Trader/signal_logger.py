@@ -557,6 +557,7 @@ class SignalDetector:
             "trigger_poc_zone": zone(trigger_candle["poc_pos"]),
             "trigger_press5":   trigger_candle.get("press5", None),
             "regime":           regime,
+            "concurrent_rules": [],   # regras que dispararam na mesma janela de resultado
             "is_pct":           is_pct,
             "oos_pct":          oos_pct,
             "validated_oos":    validated_oos,
@@ -570,6 +571,13 @@ class SignalDetector:
     def _register_pending(self, key, sig):
         if key not in self.pending:
             self.pending[key] = []
+        # Registra regras ja pendentes nessa janela como concorrentes
+        existing_rules = [s["rule"] for s in self.pending[key]]
+        if existing_rules:
+            sig["concurrent_rules"] = existing_rules
+            # Atualiza os sinais ja pendentes para saber que esta nova chegou
+            for s in self.pending[key]:
+                s.setdefault("concurrent_rules", []).append(sig["rule"])
         self.pending[key].append(sig)
 
     def load_pending_from_log(self):
@@ -770,6 +778,27 @@ def report():
         beat      = ">" if acerto >= BREAK_EVEN else "<"
         flag      = " *" if acerto >= 60 and n >= 5 else ""
         print(f"  {hora:02d}h    n={n:4d}  {acerto:6.1f}%{beat}  {pnl_op:+.3f}{flag}")
+
+    # -- Por confluencia ------------------------------------------
+    print()
+    print(f"  {'-'*50}")
+    print(f"  DESEMPENHO POR CONFLUENCIA")
+    print(f"  {'-'*50}")
+    solo = [s for s in resolvidos if not s.get('concurrent_rules')]
+    conf = [s for s in resolvidos if s.get('concurrent_rules')]
+    for label, lst in [('Solo (sem confluencia)', solo), ('Com confluencia (2+ regras)', conf)]:
+        n = len(lst)
+        if not n:
+            continue
+        wins  = sum(1 for s in lst if s.get('pnl', -1) > 0)
+        ties  = sum(1 for s in lst if s.get('pnl') == 0.0)
+        pnl   = sum(s.get('pnl', 0) for s in lst)
+        dec   = n - ties
+        ac    = 100 * wins / dec if dec > 0 else 0
+        pnl_op = pnl / n
+        beat  = '>' if ac >= BREAK_EVEN else '<'
+        flag  = ' *' if ac >= 60 and n >= 10 else ''
+        print(f"  {label:<30}  n={n:4d}  {ac:6.1f}%{beat}  {pnl_op:+.3f}{flag}")
 
     # -- Por regime -------------------------------------------------------
     print()
