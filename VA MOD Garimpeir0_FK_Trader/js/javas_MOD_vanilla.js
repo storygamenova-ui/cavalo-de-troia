@@ -818,6 +818,13 @@ const Sign = function () {
 
             ctx.fillRect(0, rowHeight * index, (barWidth / volumeScale) * volumeBarWidth, rowHeight - (rowHeight / 100));
 
+            // Volume e preco absoluto permanentes a direita de cada barra
+            const barEndX = (barWidth / volumeScale) * volumeBarWidth;
+            const priceAbs = parseFloat(priceData[index][0]).toString();
+            ctx.fillStyle = 'rgba(255,255,255,0.55)';
+            ctx.font = '9px Verdana';
+            ctx.fillText(priceData[index][1] + '  ' + priceAbs, barEndX + 4, rowHeight * index + rowHeight * 0.72);
+
             if (priceData[index][0] === main.data.data[0].close) {
                 cena_gist = (rowHeight * index);
                 ctx.beginPath();
@@ -877,7 +884,8 @@ const Sign = function () {
                 ctx.fillStyle = '#fff';
                 ctx.font = gis_size + 'px Verdana';
                 if (odinak > 0) selectedPrice = priceData[index][0];
-                ctx.fillText(priceData[index][0], ((canvas.width / 100) * 15.5), (rowHeight * index + (rowHeight / 2)) + 14);
+                const hoverPriceAbs = parseFloat(priceData[index][0]).toString();
+                ctx.fillText(hoverPriceAbs, ((canvas.width / 100) * 15.5), (rowHeight * index + (rowHeight / 2)) + 14);
                 ctx.fillText(priceData[index][1], ((canvas.width / 100) * 15.5), (rowHeight * index + (rowHeight / 2)) - 5);
             }
 
