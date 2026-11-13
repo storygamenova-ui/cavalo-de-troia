@@ -818,12 +818,20 @@ const Sign = function () {
 
             ctx.fillRect(0, rowHeight * index, (barWidth / volumeScale) * volumeBarWidth, rowHeight - (rowHeight / 100));
 
-            // Volume e preco absoluto permanentes a direita de cada barra
+            // Volume, delta buy/sell e preco absoluto permanentes a direita de cada barra
             const barEndX = (barWidth / volumeScale) * volumeBarWidth;
             const priceAbs = parseFloat(priceData[index][0]).toString();
-            ctx.fillStyle = 'rgba(255,255,255,0.55)';
+            const buyV  = priceData[index][2] || 0;
+            const sellV = priceData[index][3] || 0;
+            const delta = buyV - sellV;
+            const dStr  = (delta >= 0 ? '+' : '') + delta;
+            ctx.fillStyle = delta > 0
+                ? 'rgba(58,253,96,0.75)'
+                : delta < 0
+                    ? 'rgba(245,67,67,0.75)'
+                    : 'rgba(255,255,255,0.55)';
             ctx.font = '9px Verdana';
-            ctx.fillText(priceData[index][1] + '  ' + priceAbs, barEndX + 4, rowHeight * index + rowHeight * 0.72);
+            ctx.fillText(priceData[index][1] + ' ' + dStr + '  ' + priceAbs, barEndX + 4, rowHeight * index + rowHeight * 0.72);
 
             if (priceData[index][0] === main.data.data[0].close) {
                 cena_gist = (rowHeight * index);
@@ -2977,17 +2985,24 @@ const Sign = function () {
                 bSize = Math.ceil(bSize / mag) * mag;
                 const bsExp = parseInt(bSize.toExponential().split('e')[1] || '0');
                 const dp    = Math.max(0, -bsExp + 1);
-                // 3. Agregar em buckets
+                // 3. Agregar em buckets com buy/sell por variacao tick-a-tick
                 let buckets = {};
-                for (let p of allPrices) {
+                for (let k = 0; k < allPrices.length; k++) {
+                    let p   = allPrices[k];
                     let bn  = parseFloat((Math.round(p / bSize) * bSize).toFixed(dp));
                     let key = bn.toFixed(10);
-                    buckets[key] = (buckets[key] || 0) + 1;
+                    if (!buckets[key]) buckets[key] = { total: 0, buy: 0, sell: 0 };
+                    buckets[key].total++;
+                    // Direcao: rate subiu vs tick anterior = buy, desceu = sell
+                    if (k > 0) {
+                        if (p > allPrices[k-1])      buckets[key].buy++;
+                        else if (p < allPrices[k-1]) buckets[key].sell++;
+                    }
                 }
-                // 4. Montar priceList
-                for (const [key, count] of Object.entries(buckets)) {
-                    if (count > maxCount) maxCount = count;
-                    priceList.push([key, count]);
+                // 4. Montar priceList: [key, total, buy, sell]
+                for (const [key, v] of Object.entries(buckets)) {
+                    if (v.total > maxCount) maxCount = v.total;
+                    priceList.push([key, v.total, v.buy, v.sell]);
                 }
             }
         }
