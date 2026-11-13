@@ -1385,6 +1385,33 @@ const Sign = function () {
                 
                 ctx.fillRect(candleWidth * ((periodValue - 1) - i), canvas.height - (candleRowHeight * (qnticks - length)), candleWidthCalc - ((candleWidthCalc / 100) * 10), candleRowHeight - (candleRowHeight / 100));
 
+                // [OF-1] Buy/Sell por celula — mostra buyVol e sellVol dentro de cada nivel
+                if (details === 1 && candleRowHeight >= 8) {
+                    const levelVol  = candlesdata[i][length][1];
+                    const isBuyLvl  = tick_color[length] === 'green';
+                    const lvBuy     = isBuyLvl ? levelVol : 0;
+                    const lvSell    = isBuyLvl ? 0 : levelVol;
+                    const cellX     = candleWidth * ((periodValue - 1) - i);
+                    const cellY     = canvas.height - (candleRowHeight * (qnticks - length));
+                    const cellW     = candleWidthCalc - ((candleWidthCalc / 100) * 10);
+                    ctx.font        = 'bold 8px Verdana';
+                    // Buy (verde) a esquerda da celula
+                    ctx.fillStyle   = 'rgba(58,253,96,0.90)';
+                    ctx.fillText(lvBuy, cellX + 2, cellY + candleRowHeight * 0.65);
+                    // Sell (vermelho) a direita da celula
+                    ctx.fillStyle   = 'rgba(245,67,67,0.90)';
+                    const sellLabel = String(lvSell);
+                    ctx.fillText(sellLabel, cellX + cellW - (sellLabel.length * 5) - 2, cellY + candleRowHeight * 0.65);
+                    // Destaque de borda se delta do nivel for forte (|buy - sell| >= 5)
+                    const lvDelta = lvBuy - lvSell;
+                    if (Math.abs(lvDelta) >= 5) {
+                        ctx.strokeStyle = lvDelta > 0 ? 'rgba(58,253,96,0.6)' : 'rgba(245,67,67,0.6)';
+                        ctx.lineWidth   = 1.5;
+                        ctx.strokeRect(cellX, cellY, cellW, candleRowHeight - (candleRowHeight / 100));
+                        ctx.lineWidth   = 1;
+                    }
+                }
+
                 // [FASE 1] Imbalances (Desequilíbrios)
                 if (imbalance_on === 1 && qnticks > 2) {
                     let prevVol = candlesdata[i][length === 0 ? 0 : length - 1][1];

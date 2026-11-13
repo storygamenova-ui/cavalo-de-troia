@@ -29,10 +29,10 @@ mas nao sao renderizados por celula.
 ### Status
 | Status | Tarefa |
 |--------|--------|
-| [ ] | Acumular buyVol/sellVol por nivel no loop de candlesdata |
-| [ ] | Renderizar "buyVol x sellVol" dentro de cada celula |
-| [ ] | Cor verde/vermelho proporcional ao ratio |
-| [ ] | Destaque de borda para celulas com delta >= threshold |
+| [x] | Acumular buyVol/sellVol por nivel no loop de candlesdata |
+| [x] | Renderizar "buyVol x sellVol" dentro de cada celula |
+| [x] | Cor verde/vermelho proporcional ao ratio |
+| [x] | Destaque de borda para celulas com delta >= threshold |
 
 ---
 
