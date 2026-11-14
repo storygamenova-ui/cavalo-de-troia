@@ -894,6 +894,8 @@ def run(history_only=False):
                             save_signal(sig)
                             ts    = sig["signal_at"][:19]
                             vmark = "[V]" if sig.get("validated_oos") else "[C]"
+                            conf  = sig.get("concurrent_rules", [])
+                            cmark = f"  *** CONFLUENCIA {conf} ***" if conf else ""
                             print(
                                 f"  [SINAL]{vmark} {ts}  "
                                 f"{sig['rule']} [{sig['tf']}]  "
@@ -901,6 +903,7 @@ def run(history_only=False):
                                 f"zone={sig['trigger_poc_zone']}  "
                                 f"press5={sig.get('trigger_press5', '?')}  "
                                 f"OOS={sig['oos_pct'] or 'coleta'}"
+                                f"{cmark}"
                             )
 
                         elif etype == "resolved":
