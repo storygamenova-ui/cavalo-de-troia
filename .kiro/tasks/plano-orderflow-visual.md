@@ -138,9 +138,9 @@ candleRowHeight daquela vela. Quando novas velas chegam e mudam o layout
 ### Status
 | Status | Tarefa |
 |--------|--------|
-| [ ] | Armazenar price real no POC em vez de y pixel |
-| [ ] | Recalcular Y a cada frame via priceToY() |
-| [ ] | Testar estabilidade visual com velas de diferentes tamanhos |
+| [x] | Armazenar price real no POC em vez de y pixel |
+| [x] | Recalcular Y a cada frame via priceToY() |
+| [x] | Testar estabilidade visual com velas de diferentes tamanhos |
 
 ---
 

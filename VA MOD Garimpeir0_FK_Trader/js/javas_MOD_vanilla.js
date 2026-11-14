@@ -2578,8 +2578,7 @@ const Sign = function () {
                 let imbalance = Math.abs(current.delta) / current.totalVol;
                 if (imbalance >= 0.65 && current.totalVol > 15) {
                     nakedPOCs.push({
-                        price: current.pocPrice,
-                        y: current.pocY,
+                        price: current.pocPrice,  // OF-5: armazena preco real, Y recalculado a cada frame
                         startX: current.candleX,
                         endX: canvas.width,
                         isBuy: current.delta > 0,
@@ -2614,14 +2613,19 @@ const Sign = function () {
             }
 
             // --- Desenhar Naked POCs ---
+            // OF-5: usa preco real + priceToY() para recalcular Y a cada frame
+            // Evita posicionamento incorreto quando candleRowHeight muda com novos ticks
+            const pocRef = all_cd_info.length > 0 ? all_cd_info[0] : null;
             ctx.setLineDash([2, 2]);
             ctx.lineWidth = 1.5;
             for (let poc of nakedPOCs) {
+                if (!pocRef) continue;
+                const pocY = priceToY(poc.price, pocRef);
                 ctx.beginPath();
                 ctx.strokeStyle = poc.isBuy ? '#00ff00' : '#ff0000';
                 let finalX = poc.active ? canvas.width : poc.endX;
-                ctx.moveTo(poc.startX, poc.y);
-                ctx.lineTo(finalX, poc.y);
+                ctx.moveTo(poc.startX, pocY);
+                ctx.lineTo(finalX, pocY);
                 ctx.stroke();
             }
             ctx.setLineDash([]);
