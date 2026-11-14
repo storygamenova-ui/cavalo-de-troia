@@ -114,9 +114,9 @@ da velocidade/direcao dos ticks recentes.
 ### Status
 | Status | Tarefa |
 |--------|--------|
-| [ ] | Calcular press5 em tempo real a partir de data[0].tick |
-| [ ] | Mini barra visual de pressao ao lado do preco atual |
-| [ ] | Escala de cores proporcional a intensidade |
+| [x] | Calcular press5 em tempo real a partir de data[0].tick |
+| [x] | Mini barra visual de pressao ao lado do preco atual |
+| [x] | Escala de cores proporcional a intensidade |
 
 ---
 

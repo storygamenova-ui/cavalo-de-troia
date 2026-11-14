@@ -2410,6 +2410,40 @@ const Sign = function () {
                         : candleClose;
                     // Formata com a precisão do ativo (assetPrecision vindo do metadado da Binomo)
                     const closeFmt = fmtPrice(liveClose);
+
+                    // OF-4: Press5 — pressao dos ultimos 5 ticks em tempo real
+                    // +1 por tick que subiu, -1 por tick que desceu, 0 = igual
+                    let press5val = 0;
+                    if (data[0].tick && data[0].tick.length >= 2) {
+                        const last5 = data[0].tick.slice(0, Math.min(5, data[0].tick.length));
+                        for (let p = 0; p < last5.length - 1; p++) {
+                            // tick[0]=mais recente, entao comparamos tick[p] vs tick[p+1]
+                            if (last5[p].close > last5[p+1].close)      press5val++;
+                            else if (last5[p].close < last5[p+1].close) press5val--;
+                        }
+                    }
+                    // Mini barra de pressao: segmentos coloridos abaixo do preco
+                    {
+                        const barBaseX = centerX + 30;
+                        const barBaseY = arrow_down_y / 1.6 + 18;
+                        const segW = 10, segH = 6, segGap = 2;
+                        const totalSegs = 4; // range -4 a +4
+                        for (let s = -totalSegs; s <= totalSegs; s++) {
+                            const sx = barBaseX + (s + totalSegs) * (segW + segGap);
+                            const active = press5val >= 0 ? (s >= 0 && s <= press5val)
+                                                          : (s <= 0 && s >= press5val);
+                            ctx.fillStyle = active
+                                ? (press5val > 0 ? 'rgba(58,253,96,0.85)' : 'rgba(245,67,67,0.85)')
+                                : 'rgba(255,255,255,0.15)';
+                            ctx.fillRect(sx, barBaseY, segW, segH);
+                        }
+                        // Valor numerico ao lado
+                        ctx.font = 'bold 10px Verdana';
+                        ctx.fillStyle = press5val > 0 ? '#3afd60' : press5val < 0 ? '#f54343' : '#ffffff';
+                        ctx.fillText((press5val > 0 ? '+' : '') + press5val,
+                            barBaseX + (totalSegs * 2 + 1) * (segW + segGap) + 4,
+                            barBaseY + segH);
+                    }
                     if (color_text === '#d75c48') {
                         ArrowDraw(ctx, 'up', centerX, centerY, 150, 150, 'green', 1, 'str');
                         ArrowDraw(ctx, 'down', arrow_down_x, arrow_down_y, 150, 150, 'red', 1, 'fill');
