@@ -68,10 +68,10 @@ COOLDOWN = {
     "R2": 5,   # janela de 5 M1 -- bloqueia ate condicao mudar
     "R3": 2,   # POC subiu 2x seguidas sao eventos distintos, mas dependentes
     "R4": 3,   # janela de 3 M2
-    "R5": 3,   # janela de 3 M2
+    # R5 descartada -- 41.4% IC=[25.5%,59.3%] n=29, edge negativo confirmado
     "R6": 2,   # POC_FUNDO consecutivos sao dependentes
     "R7": 2,   # press_NEUTRA pode persistir varios candles
-    "R8": 2,   # divergencia de delta nao se repete em candles adjacentes
+    "R8": 2,   # delta confirmacao nao se repete em candles adjacentes
 }
 
 # Filtro de horário -- só emite sinais nas janelas com edge confirmado
@@ -523,24 +523,9 @@ class SignalDetector:
                     events.append(("signal", sig))
                     self.total_signals += 1
 
-            # -- R5 [M2] 3xPUT -> PUT --------------------------------
-            if cs == TF_M2 and nc >= 3:
-                last3_bin = [
-                    binary_result(c["open"], c["close"])
-                    for c in candles[-3:]
-                ]
-                if (all(b == "PUT" for b in last3_bin)
-                        and not self._in_cooldown("R5", cs, closed["id"])):
-                    sig = self._make_signal(
-                        rule="R5", tf=tf_label, cs=TF_M2,
-                        direction="PUT", trigger_candle=closed,
-                        signal_time=prov, is_pct=64.3, oos_pct=None,
-                        validated_oos=False, regime=regime
-                    )
-                    self._register_pending(result_key, sig)
-                    self._set_cooldown("R5", cs, closed["id"])
-                    events.append(("signal", sig))
-                    self.total_signals += 1
+            # -- R5 [M2] DESCARTADA (41.4%, IC=[25.5%,59.3%], n=29) --
+            # Evidencia clara de edge negativo. Nao emite novos sinais.
+            # Dados historicos preservados no JSONL para referencia.
 
         return events
 
