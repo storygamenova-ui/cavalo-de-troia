@@ -452,18 +452,20 @@ class SignalDetector:
                     events.append(("signal", sig))
                     self.total_signals += 1
 
-            # -- R8 [M1] Delta Divergencia -> reversao ---------------
-            # Vela bull + delta fortemente negativo = venda oculta -> PUT
-            # Vela bear + delta fortemente positivo = compra oculta -> CALL
+            # -- R8 [M1] Delta Confirmacao -> continuacao -------------
+            # Dados confirmaram: delta divergencia (reversao) nao tem edge (47.1%, n=85).
+            # Delta confirmando a vela = sinal de continuacao (edge real).
+            # Vela bull + delta fortemente positivo = compradores dominaram -> CALL
+            # Vela bear + delta fortemente negativo = vendedores dominaram -> PUT
             if cs == TF_M1:
                 delta_c  = closed.get("delta", 0)
                 is_bull  = closed["close"] > closed["open"]
                 is_bear  = closed["close"] < closed["open"]
-                if (is_bull and delta_c < -2
+                if (is_bull and delta_c > 2
                         and not self._in_cooldown("R8", cs, closed["id"])):
                     sig = self._make_signal(
                         rule="R8", tf=tf_label, cs=TF_M1,
-                        direction="PUT", trigger_candle=closed,
+                        direction="CALL", trigger_candle=closed,
                         signal_time=prov, is_pct=None, oos_pct=None,
                         validated_oos=False, regime=regime
                     )
@@ -471,11 +473,11 @@ class SignalDetector:
                     self._set_cooldown("R8", cs, closed["id"])
                     events.append(("signal", sig))
                     self.total_signals += 1
-                elif (is_bear and delta_c > 2
+                elif (is_bear and delta_c < -2
                         and not self._in_cooldown("R8", cs, closed["id"])):
                     sig = self._make_signal(
                         rule="R8", tf=tf_label, cs=TF_M1,
-                        direction="CALL", trigger_candle=closed,
+                        direction="PUT", trigger_candle=closed,
                         signal_time=prov, is_pct=None, oos_pct=None,
                         validated_oos=False, regime=regime
                     )
