@@ -493,6 +493,7 @@ class SignalDetector:
                 curr = candles[-1]
                 if (curr["poc"] is not None and prev["poc"] is not None
                         and curr["poc"] > prev["poc"]
+                        and regime == 'NORMAL'  # 59.5% IC=[55.5%,63.3%] em NORMAL vs 52.4% em UNKNOWN
                         and not self._in_cooldown("R3", cs, closed["id"])):
                     sig = self._make_signal(
                         rule="R3", tf=tf_label, cs=TF_M2,
