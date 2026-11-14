@@ -444,8 +444,8 @@ class SignalDetector:
                     sig = self._make_signal(
                         rule="R7", tf=tf_label, cs=TF_M1,
                         direction="CALL", trigger_candle=closed,
-                        signal_time=prov, is_pct=63.9, oos_pct=None,
-                        validated_oos=False, regime=regime
+                        signal_time=prov, is_pct=63.9, oos_pct=71.6,
+                        validated_oos=True, regime=regime
                     )
                     self._register_pending(result_key, sig)
                     self._set_cooldown("R7", cs, closed["id"])
