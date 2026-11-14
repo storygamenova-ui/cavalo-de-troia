@@ -440,6 +440,7 @@ class SignalDetector:
             if cs == TF_M1:
                 if (closed["press5"] == 0
                         and zone(closed["poc_pos"]) == "FUNDO"
+                        and prov.hour != 16   # 0% as 16h UTC (n=8), abertura europeia desordenada
                         and not self._in_cooldown("R7", cs, closed["id"])):
                     sig = self._make_signal(
                         rule="R7", tf=tf_label, cs=TF_M1,
