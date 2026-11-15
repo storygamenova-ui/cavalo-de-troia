@@ -72,6 +72,7 @@ COOLDOWN = {
     "R6": 2,   # POC_FUNDO consecutivos sao dependentes
     "R7": 2,   # press_NEUTRA pode persistir varios candles
     "R8": 2,   # delta confirmacao nao se repete em candles adjacentes
+    "R9": 3,   # alta atividade -- lag+2 = aguarda 3 candles antes de reutilizar
 }
 
 # Filtro de horário -- só emite sinais nas janelas com edge confirmado
@@ -80,6 +81,10 @@ COOLDOWN = {
 # Horários em UTC (provider_time da Binomo é UTC)
 ALLOWED_HOURS  = {0, 1, 2, 16, 17, 18, 22}  # 57.3% de acerto confirmado
 HOUR_FILTER_ON = True
+
+# R9: threshold de n_ticks definido no teste IS (P90% do treino = 149 ticks)
+# IS=54.9% (n=133) OOS=65.4% IC=[51.8%,76.8%] n=52 -- candidata, n insuficiente
+R9_TICK_THRESHOLD = 149
 
 
 # ============================================================
@@ -247,6 +252,7 @@ class CandleBuffer:
                     "low":       self.current["low"],
                     "press5":    press5,
                     "delta":     delta,
+                    "n_ticks":   len(self.current["rates"]),  # R9: contagem de ticks da vela
                     "buy_ticks": self.current["buy_ticks"],
                     "sell_ticks":self.current["sell_ticks"],
                 }
@@ -484,6 +490,31 @@ class SignalDetector:
                     )
                     self._register_pending(result_key, sig)
                     self._set_cooldown("R8", cs, closed["id"])
+                    events.append(("signal", sig))
+                    self.total_signals += 1
+
+            # -- R9 [M1] Alta atividade de ticks -> continuacao lag+2 -
+            # Vela com n_ticks > R9_TICK_THRESHOLD -> operar na mesma
+            # direcao 2 velas depois (lag+2).
+            # IS=54.9% (n=133) OOS=65.4% IC=[51.8%,76.8%] n=52
+            # Candidata -- n_oos insuficiente para validar formalmente.
+            if cs == TF_M1:
+                n_tks = closed.get("n_ticks", 0)
+                bull  = closed["close"] > closed["open"]
+                bear  = closed["close"] < closed["open"]
+                if (n_tks > R9_TICK_THRESHOLD
+                        and (bull or bear)
+                        and not self._in_cooldown("R9", cs, closed["id"])):
+                    direction = "CALL" if bull else "PUT"
+                    result_key_r9 = f"{cs}:{closed['id'] + 2}"  # lag+2
+                    sig = self._make_signal(
+                        rule="R9", tf=tf_label, cs=TF_M1,
+                        direction=direction, trigger_candle=closed,
+                        signal_time=prov, is_pct=54.9, oos_pct=65.4,
+                        validated_oos=False, regime=regime
+                    )
+                    self._register_pending(result_key_r9, sig)
+                    self._set_cooldown("R9", cs, closed["id"])
                     events.append(("signal", sig))
                     self.total_signals += 1
 
