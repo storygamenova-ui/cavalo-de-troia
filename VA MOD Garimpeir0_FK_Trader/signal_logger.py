@@ -365,6 +365,19 @@ class SignalDetector:
                     signals_to_resolve = self.pending.pop(result_key)
 
                     for sig in signals_to_resolve:
+                        # TTL: descartar sinais pendentes por mais de 3x o expiry_sec
+                        # Evita resolucao com preco errado quando servidor fica offline
+                        signal_dt = parse_dt(sig.get("signal_at"))
+                        if signal_dt:
+                            elapsed = (prov - signal_dt).total_seconds()
+                            if elapsed > sig.get("expiry_sec", 60) * 3:
+                                sig["result"]      = "EXPIRADO"
+                                sig["resolved_at"] = prov.isoformat()
+                                sig["pnl"]         = None
+                                events.append(("resolved", sig))
+                                self.total_resolved += 1
+                                continue
+
                         if sig["entry_price"] is None:
                             sig["entry_price"] = closed["open"]
 
@@ -549,10 +562,12 @@ class SignalDetector:
         # Registra regras ja pendentes nessa janela como concorrentes
         existing_rules = [s["rule"] for s in self.pending[key]]
         if existing_rules:
-            sig["concurrent_rules"] = existing_rules
-            # Atualiza os sinais ja pendentes para saber que esta nova chegou
+            # dict.fromkeys preserva ordem e remove duplicatas
+            sig["concurrent_rules"] = list(dict.fromkeys(existing_rules))
+            # Atualiza os sinais ja pendentes — evita adicionar a mesma regra duas vezes
             for s in self.pending[key]:
-                s.setdefault("concurrent_rules", []).append(sig["rule"])
+                if sig["rule"] not in s.get("concurrent_rules", []):
+                    s.setdefault("concurrent_rules", []).append(sig["rule"])
         self.pending[key].append(sig)
 
     def load_pending_from_log(self):
@@ -636,7 +651,8 @@ def report():
 
     total      = len(sinais)
     pendentes  = [s for s in sinais if s.get("result") == "PENDENTE"]
-    resolvidos = [s for s in sinais if s.get("result") not in (None, "PENDENTE")]
+    expirados  = [s for s in sinais if s.get("result") == "EXPIRADO"]
+    resolvidos = [s for s in sinais if s.get("result") not in (None, "PENDENTE", "EXPIRADO")]
 
     print()
     print("=" * 72)
@@ -645,6 +661,7 @@ def report():
     print(f"  Arquivo    : {SIGNAL_LOG}")
     print(f"  Total      : {total}")
     print(f"  Resolvidos : {len(resolvidos)}")
+    print(f"  Expirados  : {len(expirados)}  (servidor offline -- excluidos dos calculos)")
     print(f"  Pendentes  : {len(pendentes)}")
     print(f"  Break-even : {BREAK_EVEN}% (payout 84%)")
     print(f"  [V]=OOS validada  [C]=candidata em coleta")
