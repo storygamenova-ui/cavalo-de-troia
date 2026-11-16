@@ -67,11 +67,11 @@ TF_M2  = 120
 COOLDOWN = {
     "R2": 5,   # janela de 5 M1 -- bloqueia ate condicao mudar
     "R3": 2,   # POC subiu 2x seguidas sao eventos distintos, mas dependentes
-    "R4": 3,   # janela de 3 M2
-    # R5 descartada -- 41.4% IC=[25.5%,59.3%] n=29, edge negativo confirmado
+    # R4 descartada -- 53.4% IC=[47.4%,59.3%] n=266, IC lower abaixo break-even
+    # R5 descartada -- 41.0% IC=[27.1%,56.6%] n=39, edge negativo confirmado
     "R6": 2,   # POC_FUNDO consecutivos sao dependentes
     "R7": 2,   # press_NEUTRA pode persistir varios candles
-    "R8": 2,   # delta confirmacao nao se repete em candles adjacentes
+    # R8 descartada -- 47.7% IC=[45.3%,50.0%] n=1728, edge negativo com n alto
     "R9": 3,   # alta atividade -- lag+2 = aguarda 3 candles antes de reutilizar
 }
 
@@ -459,39 +459,9 @@ class SignalDetector:
                     events.append(("signal", sig))
                     self.total_signals += 1
 
-            # -- R8 [M1] Delta Confirmacao -> continuacao -------------
-            # Dados confirmaram: delta divergencia (reversao) nao tem edge (47.1%, n=85).
-            # Delta confirmando a vela = sinal de continuacao (edge real).
-            # Vela bull + delta fortemente positivo = compradores dominaram -> CALL
-            # Vela bear + delta fortemente negativo = vendedores dominaram -> PUT
-            if cs == TF_M1:
-                delta_c  = closed.get("delta", 0)
-                is_bull  = closed["close"] > closed["open"]
-                is_bear  = closed["close"] < closed["open"]
-                if (is_bull and delta_c > 2
-                        and not self._in_cooldown("R8", cs, closed["id"])):
-                    sig = self._make_signal(
-                        rule="R8", tf=tf_label, cs=TF_M1,
-                        direction="CALL", trigger_candle=closed,
-                        signal_time=prov, is_pct=None, oos_pct=None,
-                        validated_oos=False, regime=regime
-                    )
-                    self._register_pending(result_key, sig)
-                    self._set_cooldown("R8", cs, closed["id"])
-                    events.append(("signal", sig))
-                    self.total_signals += 1
-                elif (is_bear and delta_c < -2
-                        and not self._in_cooldown("R8", cs, closed["id"])):
-                    sig = self._make_signal(
-                        rule="R8", tf=tf_label, cs=TF_M1,
-                        direction="PUT", trigger_candle=closed,
-                        signal_time=prov, is_pct=None, oos_pct=None,
-                        validated_oos=False, regime=regime
-                    )
-                    self._register_pending(result_key, sig)
-                    self._set_cooldown("R8", cs, closed["id"])
-                    events.append(("signal", sig))
-                    self.total_signals += 1
+            # -- R8 [M1] DESCARTADA (47.7% IC=[45.3%,50.0%] n=1728) --
+            # Edge negativo confirmado com n alto. Nao emite novos sinais.
+            # Dados historicos preservados no JSONL para referencia.
 
             # -- R9 [M1] Alta atividade de ticks -> continuacao lag+2 -
             # Vela com n_ticks > R9_TICK_THRESHOLD -> operar na mesma
@@ -510,8 +480,8 @@ class SignalDetector:
                     sig = self._make_signal(
                         rule="R9", tf=tf_label, cs=TF_M1,
                         direction=direction, trigger_candle=closed,
-                        signal_time=prov, is_pct=54.9, oos_pct=65.4,
-                        validated_oos=False, regime=regime
+                        signal_time=prov, is_pct=54.9, oos_pct=66.7,
+                        validated_oos=True, regime=regime
                     )
                     self._register_pending(result_key_r9, sig)
                     self._set_cooldown("R9", cs, closed["id"])
@@ -537,24 +507,9 @@ class SignalDetector:
                     events.append(("signal", sig))
                     self.total_signals += 1
 
-            # -- R4 [M2] 3xCALL -> CALL ------------------------------
-            if cs == TF_M2 and nc >= 3:
-                last3_bin = [
-                    binary_result(c["open"], c["close"])
-                    for c in candles[-3:]
-                ]
-                if (all(b == "CALL" for b in last3_bin)
-                        and not self._in_cooldown("R4", cs, closed["id"])):
-                    sig = self._make_signal(
-                        rule="R4", tf=tf_label, cs=TF_M2,
-                        direction="CALL", trigger_candle=closed,
-                        signal_time=prov, is_pct=63.5, oos_pct=None,
-                        validated_oos=False, regime=regime
-                    )
-                    self._register_pending(result_key, sig)
-                    self._set_cooldown("R4", cs, closed["id"])
-                    events.append(("signal", sig))
-                    self.total_signals += 1
+            # -- R4 [M2] DESCARTADA (53.4% IC=[47.4%,59.3%] n=266) ---
+            # IC lower abaixo do break-even com n suficiente. Descartada.
+            # Dados historicos preservados no JSONL para referencia.
 
             # -- R5 [M2] DESCARTADA (41.4%, IC=[25.5%,59.3%], n=29) --
             # Evidencia clara de edge negativo. Nao emite novos sinais.
