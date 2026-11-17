@@ -28,6 +28,12 @@ WS_SECRET = _WS_SECRET_ENV if _WS_SECRET_ENV else secrets.token_hex(16)
 # PIN de acesso à tela de login (digitado pelo usuário na interface).
 # Defina VAMOD_APP_PIN no .env. Se vazio, o PIN não é exigido.
 APP_PIN = os.getenv("VAMOD_APP_PIN", "")
+
+# Diagnostico de precisao decimal no caminho quente dos ticks.
+# Desligado por padrao: quando ligado imprime varias linhas POR TICK.
+# Ligar com VAMOD_DEBUG_TICKS=1 no .env.
+DEBUG_TICKS = os.getenv("VAMOD_DEBUG_TICKS", "").strip().lower() in ("1", "true", "yes", "on")
+
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 TICK_LOG_PATH    = Path(os.getenv("VAMOD_TICK_LOG", os.path.join(BASE_DIR, "data", "cryptoidx_ticks.jsonl")))
 BACKTEST_LOG_PATH = Path(os.path.join(BASE_DIR, "data", "vamod_backtest.jsonl"))
@@ -43,36 +49,34 @@ PUBLIC_DIRECTORIES = {"css", "js", "img"}
 
 def log_market_message(message):
     """
-    Salva ticks com precisão EXATA da Binomo — sem conversões float.
-    Usa regex para extrair rate como STRING antes do JSON.loads converter.
+    Salva ticks com a precisao EXATA que a Binomo envia: o rate e gravado como
+    veio no JSON, sem conversao para float. Diagnostico de precisao decimal sob
+    demanda: VAMOD_DEBUG_TICKS=1.
     """
     try:
-        # ANTES de parsear JSON: extrai rate como string para preservar TODOS os dígitos
-        import re
-        import random
-        
-        if random.random() < 0.15:  # 15% chance de debug
-            # Regex para capturar "rate":NUMERO onde NUMERO pode ter N decimais
-            rate_match = re.search(r'"rate"\s*:\s*([0-9]+\.?[0-9]*)', message)
-            if rate_match:
-                rate_string = rate_match.group(1)
-                decimals_in_json = len(rate_string.split('.')[1]) if '.' in rate_string else 0
-                print(f"[DEBUG STRING EXTRACTION] rate original no JSON: {rate_string} ({decimals_in_json} decimais)")
-        
-        # Parseia o JSON mantendo números como estão (max precision)
+        # json.loads preserva o literal do "rate" -- nenhuma conversao aqui.
         payload = json.loads(message)
         assets = payload.get("data", [{}])[0].get("assets", [])
         if not assets:
             return
-        
-        # DEBUG: compara string extraída vs valor parseado
-        if random.random() < 0.15:
-            asset_sample = assets[0]
-            rate_parsed = asset_sample.get("rate")
-            print(f"[DEBUG APÓS PARSE] rate após json.loads: {rate_parsed} | repr: {repr(rate_parsed)}")
-            print(f"[DEBUG] Diferença: JSON tinha {decimals_in_json if 'decimals_in_json' in locals() else '?'} decimais, após parse: {len(str(rate_parsed).split('.')[1]) if '.' in str(rate_parsed) else 0}")
-            print()
-        
+
+        # Diagnostico de precisao: compara o literal "rate" do JSON com o valor
+        # apos o parse. Custa uma regex por tick, por isso so roda com
+        # VAMOD_DEBUG_TICKS=1.
+        if DEBUG_TICKS:
+            import re
+            rate_match = re.search(r'"rate"\s*:\s*([0-9]+\.?[0-9]*)', message)
+            if rate_match:
+                rate_string     = rate_match.group(1)
+                decimals_json   = len(rate_string.split('.')[1]) if '.' in rate_string else 0
+                rate_parsed     = assets[0].get("rate")
+                decimals_parsed = (len(str(rate_parsed).split('.')[1])
+                                   if '.' in str(rate_parsed) else 0)
+                print(f"[DEBUG TICKS] rate no JSON={rate_string} ({decimals_json} dec) | "
+                      f"apos parse={rate_parsed!r} ({decimals_parsed} dec)")
+                if decimals_json != decimals_parsed:
+                    print("[DEBUG TICKS] ATENCAO: precisao alterada no parse")
+
         TICK_LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
         with TICK_LOG_PATH.open("a", encoding="utf-8") as log_file:
             for asset in assets:
@@ -203,11 +207,83 @@ def get_content_type(path):
     }.get(ext, "application/octet-stream")
 
 
+HTTP_HEADER_LIMIT = 64 * 1024          # cabecalho maximo aceito
+HTTP_BODY_LIMIT   = 8 * 1024 * 1024    # corpo maximo aceito (8 MB)
+HTTP_TIMEOUT      = 10                 # segundos por leitura
+
+
+async def send_json(writer, status, payload, cors=False):
+    body = json.dumps(payload).encode()
+    cors_header = "Access-Control-Allow-Origin: *\r\n" if cors else ""
+    header = (
+        f"HTTP/1.1 {status}\r\n"
+        f"Content-Type: application/json; charset=utf-8\r\n"
+        f"Content-Length: {len(body)}\r\n"
+        f"{cors_header}"
+        f"Connection: close\r\n\r\n"
+    )
+    writer.write(header.encode() + body)
+    await writer.drain()
+    writer.close()
+
+
+async def read_http_request(reader):
+    """
+    Le o request inteiro: cabecalho ate CRLFCRLF e depois exatamente
+    Content-Length bytes de corpo.
+
+    Um read() unico truncava corpos maiores que o buffer; o JSON truncado
+    falhava e, em /api/login, o erro aparecia como "PIN incorreto" em vez de
+    erro de protocolo.
+    """
+    buffer = b""
+    while b"\r\n\r\n" not in buffer:
+        chunk = await asyncio.wait_for(reader.read(4096), timeout=HTTP_TIMEOUT)
+        if not chunk:
+            break
+        buffer += chunk
+        if len(buffer) > HTTP_HEADER_LIMIT:
+            raise ValueError("cabecalho HTTP grande demais")
+
+    if b"\r\n\r\n" not in buffer:
+        raise ValueError("request HTTP incompleto")
+
+    head, body = buffer.split(b"\r\n\r\n", 1)
+    header_text = head.decode(errors="ignore")
+
+    content_length = 0
+    for line in header_text.split("\r\n")[1:]:
+        if line.lower().startswith("content-length:"):
+            try:
+                content_length = int(line.split(":", 1)[1].strip())
+            except ValueError:
+                raise ValueError("Content-Length invalido")
+            break
+
+    if content_length < 0 or content_length > HTTP_BODY_LIMIT:
+        raise ValueError(f"corpo HTTP grande demais ({content_length} bytes)")
+
+    while len(body) < content_length:
+        chunk = await asyncio.wait_for(
+            reader.read(content_length - len(body)), timeout=HTTP_TIMEOUT
+        )
+        if not chunk:
+            raise ValueError("corpo HTTP truncado")
+        body += chunk
+
+    return header_text, body
+
+
 async def process_http(reader, writer):
     try:
-        data = await reader.read(4096)
-        raw = data.decode(errors="ignore")
-        request_line = raw.split("\r\n")[0]
+        try:
+            header_text, body = await read_http_request(reader)
+        except (ValueError, asyncio.TimeoutError) as exc:
+            print(f"[HTTP] Request invalido: {exc}")
+            await send_json(writer, "400 Bad Request", {"ok": False, "error": str(exc)})
+            return
+
+        request_line = header_text.split("\r\n")[0]
         parts = request_line.split(" ", 2)
         if len(parts) < 2:
             writer.close()
@@ -218,13 +294,13 @@ async def process_http(reader, writer):
 
         # ── API: POST /api/login ──────────────────────────────────────────
         if method == "POST" and file_path_url == "/api/login":
-            # Extrai body (após \r\n\r\n)
-            body_raw = raw.split("\r\n\r\n", 1)[1] if "\r\n\r\n" in raw else ""
             try:
-                payload = json.loads(body_raw)
-                pin_submitted = payload.get("pin", "")
-            except Exception:
-                pin_submitted = ""
+                payload = json.loads(body.decode("utf-8", errors="replace") or "{}")
+            except ValueError:
+                await send_json(writer, "400 Bad Request",
+                                {"ok": False, "message": "corpo JSON invalido"})
+                return
+            pin_submitted = payload.get("pin", "")
 
             if APP_PIN and pin_submitted != APP_PIN:
                 resp_body = json.dumps({"ok": False, "message": "PIN incorreto"}).encode()
@@ -250,9 +326,8 @@ async def process_http(reader, writer):
             return
         # ── API: POST /api/save-tick ──────────────────────────────────────
         if method == "POST" and file_path_url == "/api/save-tick":
-            body_raw = raw.split("\r\n\r\n", 1)[1] if "\r\n\r\n" in raw else ""
             try:
-                payload = json.loads(body_raw)
+                payload = json.loads(body.decode("utf-8", errors="replace"))
                 BACKTEST_LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
                 with BACKTEST_LOG_PATH.open("a", encoding="utf-8") as f:
                     f.write(json.dumps(payload, ensure_ascii=True) + "\n")
