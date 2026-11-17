@@ -40,6 +40,7 @@ import os
 import sys
 import time
 import argparse
+import hashlib
 import tempfile
 from datetime import datetime, timezone
 from collections import defaultdict, deque
@@ -85,6 +86,38 @@ HOUR_FILTER_ON = True
 # R9: threshold de n_ticks definido no teste IS (P90% do treino = 149 ticks)
 # IS=54.9% (n=133) OOS=65.4% IC=[51.8%,76.8%] n=52 -- candidata, n insuficiente
 R9_TICK_THRESHOLD = 149
+
+# Filtros por regra que nao estao em COOLDOWN/ALLOWED_HOURS.
+# Extraidos para constantes para entrarem no hash de RULES_VERSION.
+R3_REQUIRED_REGIME = "NORMAL"   # 59.5% em NORMAL vs 52.4% em UNKNOWN
+R7_BLOCKED_HOURS   = {16}       # 0% as 16h UTC (n=8), abertura europeia desordenada
+
+
+# ============================================================
+# VERSAO DA CONFIGURACAO DE REGRAS
+# ============================================================
+# Hash curto de tudo que altera QUAIS sinais sao emitidos. Gravado em cada
+# sinal novo (campo rules_version) para separar, no --report, o que foi
+# coletado sob a config atual (evidencia forward) do que foi coletado sob
+# configs antigas (in-sample, inflado por filtros escolhidos a posteriori).
+# Qualquer mudanca em COOLDOWN, ALLOWED_HOURS, HOUR_FILTER_ON,
+# R9_TICK_THRESHOLD ou nos filtros por regra muda o hash e abre uma nova
+# janela forward -- as amostras antigas deixam de contar como evidencia.
+def _compute_rules_version():
+    payload = "|".join([
+        "cooldown=" + ",".join(f"{k}:{v}" for k, v in sorted(COOLDOWN.items())),
+        "hours=" + ",".join(str(h) for h in sorted(ALLOWED_HOURS)),
+        f"hour_filter={'on' if HOUR_FILTER_ON else 'off'}",
+        f"r9_thr={R9_TICK_THRESHOLD}",
+        f"r3_regime={R3_REQUIRED_REGIME}",
+        "r7_blocked=" + ",".join(str(h) for h in sorted(R7_BLOCKED_HOURS)),
+        f"payout={PAYOUT}",
+        f"breakeven={BREAK_EVEN}",
+    ])
+    return hashlib.sha1(payload.encode("utf-8")).hexdigest()[:8]
+
+
+RULES_VERSION = _compute_rules_version()
 
 
 # ============================================================
@@ -459,7 +492,7 @@ class SignalDetector:
             if cs == TF_M1:
                 if (closed["press5"] == 0
                         and zone(closed["poc_pos"]) == "FUNDO"
-                        and prov.hour != 16   # 0% as 16h UTC (n=8), abertura europeia desordenada
+                        and prov.hour not in R7_BLOCKED_HOURS   # 0% as 16h UTC (n=8), abertura europeia desordenada
                         and not self._in_cooldown("R7", cs, closed["id"])):
                     sig = self._make_signal(
                         rule="R7", tf=tf_label, cs=TF_M1,
@@ -507,7 +540,7 @@ class SignalDetector:
                 curr = candles[-1]
                 if (curr["poc"] is not None and prev["poc"] is not None
                         and curr["poc"] > prev["poc"]
-                        and regime == 'NORMAL'  # 59.5% IC=[55.5%,63.3%] em NORMAL vs 52.4% em UNKNOWN
+                        and regime == R3_REQUIRED_REGIME  # 59.5% IC=[55.5%,63.3%] em NORMAL vs 52.4% em UNKNOWN
                         and not self._in_cooldown("R3", cs, closed["id"])):
                     sig = self._make_signal(
                         rule="R3", tf=tf_label, cs=TF_M2,
@@ -554,6 +587,7 @@ class SignalDetector:
             "result":           "PENDENTE",
             "pnl":              None,
             "resolved_at":      None,
+            "rules_version":    RULES_VERSION,
         }
 
     def _register_pending(self, key, sig):
@@ -664,82 +698,120 @@ def report():
     print(f"  Expirados  : {len(expirados)}  (servidor offline -- excluidos dos calculos)")
     print(f"  Pendentes  : {len(pendentes)}")
     print(f"  Break-even : {BREAK_EVEN}% (payout 84%)")
+    print(f"  Versao cfg : {RULES_VERSION}  (muda quando qualquer filtro/cooldown muda)")
     print(f"  [V]=OOS validada  [C]=candidata em coleta")
 
     if not resolvidos:
         print("\n  Nenhum sinal resolvido ainda.\n")
         return
 
-    # -- Por regra --------------------------------------------------------
+    # -- Por regra, separado pela versao da config ----------------------------
+    # Sinais cujo rules_version != RULES_VERSION foram emitidos sob filtros
+    # diferentes dos atuais. Contam como in-sample: os filtros de hoje foram
+    # escolhidos olhando esses mesmos sinais, entao o acerto deles esta
+    # inflado e NAO e evidencia out-of-sample.
+    resolvidos_forward = [s for s in resolvidos
+                          if s.get("rules_version") == RULES_VERSION]
+    resolvidos_legado  = [s for s in resolvidos
+                          if s.get("rules_version") != RULES_VERSION]
+
+    def _print_rule_table(rows):
+        if not rows:
+            print("  (nenhum sinal resolvido neste conjunto)")
+            return
+
+        print(f"  {'Regra':<6} {'n':>4}  {'Acerto':>7}  {'IC95%':>18}  "
+              f"{'PnL/op':>7}  {'IS%':>6}  {'OOS%':>6}  {'Status':<12}  Dir [TF]")
+        print(f"  {'-' * 90}")
+
+        by_rule    = defaultdict(list)
+        total_pnl  = 0.0
+        total_ops  = 0
+        total_wins = 0
+        total_ties = 0
+
+        for s in rows:
+            by_rule[s["rule"]].append(s)
+
+        for rule, sigs in sorted(by_rule.items()):
+            n         = len(sigs)
+            wins      = sum(1 for s in sigs if s.get("pnl", -1) > 0)
+            ties      = sum(1 for s in sigs if s.get("pnl") == 0.0)
+            pnl       = sum(s.get("pnl", 0) for s in sigs)
+            decisivos = n - ties
+            acerto    = 100 * wins / decisivos if decisivos > 0 else 0
+            pnl_op    = pnl / n if n else 0
+
+            ci_lo, ci_hi = wilson_ci(wins, decisivos)
+            ci_str       = f"[{ci_lo:.1f}%, {ci_hi:.1f}%]"
+
+            is_pct  = sigs[0].get("is_pct", 0)
+            oos_pct = sigs[0].get("oos_pct")
+            val     = sigs[0].get("validated_oos", False)
+            marker  = "[V]" if val else "[C]"
+            oos_str = f"{oos_pct:.1f}%" if oos_pct is not None else "coleta"
+            beat    = ">" if acerto >= BREAK_EVEN else "<"
+            direcao = sigs[0]["direction"]
+            tf      = sigs[0]["tf"]
+
+            is_pct_str = f"{is_pct:5.1f}%" if is_pct is not None else "  N/A "
+            print(
+                f"  {rule:<6} n={n:4d}  "
+                f"{acerto:6.1f}%{beat}  "
+                f"{ci_str:>18}  "
+                f"{pnl_op:+.3f}  "
+                f"{is_pct_str}  "
+                f"{oos_str:>6}  "
+                f"{marker:<12}  "
+                f"{direcao} [{tf}]"
+            )
+
+            total_pnl  += pnl
+            total_ops  += n
+            total_wins += wins
+            total_ties += ties
+
+        if total_ops > 0:
+            total_dec    = total_ops - total_ties
+            total_acerto = 100 * total_wins / total_dec if total_dec > 0 else 0
+            total_pnl_op = total_pnl / total_ops
+            ci_lo, ci_hi = wilson_ci(total_wins, total_dec)
+
+            print(
+                f"  {'TOTAL':<6} n={total_ops:4d}  "
+                f"{total_acerto:6.1f}%   "
+                f"[{ci_lo:.1f}%, {ci_hi:.1f}%]  "
+                f"{total_pnl_op:+.3f}"
+            )
+            print()
+            print(f"  PnL acumulado (unidades): {total_pnl:+.2f}")
+            print(f"  Expectativa por op:       {total_pnl_op:+.4f}")
+            status = "POSITIVO -- continuar coletando." if total_pnl_op > 0 else "NEGATIVO -- revisar regras."
+            print(f"  Status: {status}")
+
     print()
-    print(f"  {'Regra':<6} {'n':>4}  {'Acerto':>7}  {'IC95%':>18}  "
-          f"{'PnL/op':>7}  {'IS%':>6}  {'OOS%':>6}  {'Status':<12}  Dir [TF]")
-    print(f"  {'-' * 90}")
+    print("  " + "=" * 88)
+    print(f"  FORWARD -- config atual (rules_version={RULES_VERSION}, n={len(resolvidos_forward)})")
+    print("  Unica evidencia valida: sinais emitidos com os filtros de hoje.")
+    print("  " + "=" * 88)
+    _print_rule_table(resolvidos_forward)
 
-    by_rule    = defaultdict(list)
-    total_pnl  = 0.0
-    total_ops  = 0
-    total_wins = 0
-    total_ties = 0
+    print()
+    print("  " + "=" * 88)
+    print(f"  PRE-FILTRO / IN-SAMPLE -- config anterior (n={len(resolvidos_legado)})")
+    print("  NAO usar como resultado: filtros escolhidos a posteriori sobre estes dados.")
+    print("  " + "=" * 88)
+    _print_rule_table(resolvidos_legado)
 
-    for s in resolvidos:
-        by_rule[s["rule"]].append(s)
-
-    for rule, sigs in sorted(by_rule.items()):
-        n         = len(sigs)
-        wins      = sum(1 for s in sigs if s.get("pnl", -1) > 0)
-        ties      = sum(1 for s in sigs if s.get("pnl") == 0.0)
-        pnl       = sum(s.get("pnl", 0) for s in sigs)
-        decisivos = n - ties
-        acerto    = 100 * wins / decisivos if decisivos > 0 else 0
-        pnl_op    = pnl / n if n else 0
-
-        ci_lo, ci_hi = wilson_ci(wins, decisivos)
-        ci_str       = f"[{ci_lo:.1f}%, {ci_hi:.1f}%]"
-
-        is_pct  = sigs[0].get("is_pct", 0)
-        oos_pct = sigs[0].get("oos_pct")
-        val     = sigs[0].get("validated_oos", False)
-        marker  = "[V]" if val else "[C]"
-        oos_str = f"{oos_pct:.1f}%" if oos_pct is not None else "coleta"
-        beat    = ">" if acerto >= BREAK_EVEN else "<"
-        direcao = sigs[0]["direction"]
-        tf      = sigs[0]["tf"]
-
-        is_pct_str = f"{is_pct:5.1f}%" if is_pct is not None else "  N/A "
-        print(
-            f"  {rule:<6} n={n:4d}  "
-            f"{acerto:6.1f}%{beat}  "
-            f"{ci_str:>18}  "
-            f"{pnl_op:+.3f}  "
-            f"{is_pct_str}  "
-            f"{oos_str:>6}  "
-            f"{marker:<12}  "
-            f"{direcao} [{tf}]"
-        )
-
-        total_pnl  += pnl
-        total_ops  += n
-        total_wins += wins
-        total_ties += ties
-
-    if total_ops > 0:
-        total_dec    = total_ops - total_ties
-        total_acerto = 100 * total_wins / total_dec if total_dec > 0 else 0
-        total_pnl_op = total_pnl / total_ops
-        ci_lo, ci_hi = wilson_ci(total_wins, total_dec)
-
-        print(
-            f"  {'TOTAL':<6} n={total_ops:4d}  "
-            f"{total_acerto:6.1f}%   "
-            f"[{ci_lo:.1f}%, {ci_hi:.1f}%]  "
-            f"{total_pnl_op:+.3f}"
-        )
-        print()
-        print(f"  PnL acumulado (unidades): {total_pnl:+.2f}")
-        print(f"  Expectativa por op:       {total_pnl_op:+.4f}")
-        status = "POSITIVO -- continuar coletando." if total_pnl_op > 0 else "NEGATIVO -- revisar regras."
-        print(f"  Status: {status}")
+    # Secoes descritivas: usam FORWARD quando existir; senao, caem no legado.
+    if resolvidos_forward:
+        escopo       = resolvidos_forward
+        escopo_label = f"FORWARD (rules_version={RULES_VERSION})"
+    else:
+        escopo       = resolvidos_legado
+        escopo_label = "PRE-FILTRO (nenhum sinal forward ainda -- numeros in-sample)"
+    print()
+    print(f"  Secoes abaixo calculadas sobre: {escopo_label}")
 
     # -- Por hora do dia ---------------------------------------------------
     print()
@@ -749,7 +821,7 @@ def report():
     print(f"  {'Hora':>5}  {'n':>4}  {'Acerto':>7}  {'PnL/op':>7}")
 
     by_hour = defaultdict(list)
-    for s in resolvidos:
+    for s in escopo:
         sat = s.get("signal_at", "")
         try:
             dt   = datetime.fromisoformat(sat.replace("Z", "+00:00"))
@@ -776,8 +848,8 @@ def report():
     print(f"  {'-'*50}")
     print(f"  DESEMPENHO POR CONFLUENCIA")
     print(f"  {'-'*50}")
-    solo = [s for s in resolvidos if not s.get('concurrent_rules')]
-    conf = [s for s in resolvidos if s.get('concurrent_rules')]
+    solo = [s for s in escopo if not s.get('concurrent_rules')]
+    conf = [s for s in escopo if s.get('concurrent_rules')]
     for label, lst in [('Solo (sem confluencia)', solo), ('Com confluencia (2+ regras)', conf)]:
         n = len(lst)
         if not n:
@@ -800,7 +872,7 @@ def report():
     print(f"  {'Regime':<10}  {'n':>4}  {'Acerto':>7}  {'PnL/op':>7}")
 
     by_regime = defaultdict(list)
-    for s in resolvidos:
+    for s in escopo:
         by_regime[s.get('regime', 'UNKNOWN')].append(s)
 
     for reg in sorted(by_regime.keys()):
@@ -818,12 +890,12 @@ def report():
 
     # -- Ultimos sinais ----------------------------------------------------
     print()
-    print(f"  Ultimos {min(10, len(resolvidos))} sinais resolvidos:")
+    print(f"  Ultimos {min(10, len(escopo))} sinais resolvidos:")
     print(f"  {'Data':>12}  {'Regra':>4}  {'TF':>3}  {'Dir':>4}  "
           f"{'Res':>4}  {'PnL':>5}  {'Entry':>14}  {'Close':>14}")
     print(f"  {'-' * 72}")
 
-    for s in resolvidos[-10:]:
+    for s in escopo[-10:]:
         dt_str = s["signal_at"][:10] if s.get("signal_at") else "?"
         entry  = f"{s['entry_price']:.8f}"  if s.get("entry_price")     is not None else "N/A"
         close  = f"{s['observed_close']:.8f}" if s.get("observed_close") is not None else "N/A"
