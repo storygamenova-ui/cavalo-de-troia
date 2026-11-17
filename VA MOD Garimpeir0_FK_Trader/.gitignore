@@ -3,8 +3,12 @@
 *.env
 __pycache__/
 *.pyc
-vamod/Lib/site-packages/dotenv/
-vamod/Lib/site-packages/python_dotenv-*.dist-info/
-vamod/Scripts/dotenv.exe
-data/cryptoidx_ticks.jsonl
+
+# Virtualenv local (recriar com: python -m venv vamod && pip install -r requirements.txt)
+vamod/
+
+# Dados gerados em runtime (logs de tick/sinal, caches e relatorios)
+data/*.jsonl
 data/cryptoidx_analysis_latest.json
+data/er_cache/
+data/*_report.md
