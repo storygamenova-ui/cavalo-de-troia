@@ -23,6 +23,7 @@ Validacao OOS concluida: R2 70.0%, R3 59.3%, R6 59.4%.
 - [x] **Sintaxe validada**: `node -c` em todos os 4 arquivos JS sem erros.
 - [x] **Servidor Python Ativo**: `vamod_server.py` executando em background (porta 8888 e 8889).
 - [x] **Git commit**: `e638e14` registrado com sucesso.
+- [x] **Fix de Roteamento Estático no Servidor (`vamod_server.py`)**: Corrigida a regra `len(path_parts) == 2` para `>= 2`, que bloqueava subdiretórios como `js/modules/` retornando 404 para os arquivos modulares e interrompia a execução do DOM com `Uncaught ReferenceError: renderOrderFlowAnalytics is not defined`. Commit `66276d5`.
 
 ---
 
