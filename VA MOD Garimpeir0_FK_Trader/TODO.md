@@ -1,16 +1,28 @@
 # TODO VAMOD
 
-Atualizado em: 2026-11-19 (Sessão #16 -- Painel DOM Elite Cyber Terminal 2026 -- CONCLUIDA)
+Atualizado em: 2026-11-19 (Sessão #18 -- Separação Física dos Módulos JS -- CONCLUIDA)
 
 ## Status atual
 
-v0.0.6.1 (Refatoração Fases 1-3 Concluídas) — Sistema visual completo: regra unica de cores, Delta colorido, VOL destacado,
-triangulo de zona de compra fixo no profile inferior.
-Painel DOM Elite Permanente (Cyber Terminal 2026): layout clássico 3 colunas, barra Tug-of-War Buy/Sell,
-auto-centering no preço ao vivo, indicador de Pulling & Stacking (▲/▼) e detector de Iceberg (⚡ICE).
-Refatoração modular: desacoplamento de renderDOMPanel, renderOrderFlowAnalytics e renderCentralIndicators.
+v0.0.6.2 (Modular Files) — Separação física dos módulos concluída com sucesso.
+Módulos físicos carregados via `<script>` antes do main (`central_indicators.js`, `orderflow_analytics.js`, `dom_panel.js`).
+Sintaxe validada com `node -c` (exit code 0) em todos os arquivos.
 Proxy seguro + operacional. Garimpeiro com PIN + auto-login. VAMOD.bat (1 clique).
 Validacao OOS concluida: R2 70.0%, R3 59.3%, R6 59.4%.
+
+---
+
+## Sessão #18 (2026-11-19) -- Separação Física dos Módulos em js/modules/ (v0.0.6.2)
+
+- [x] **Tags `<script>` adicionadas no HTML**: Incluídos antes de `javas_MOD_vanilla.js`:
+  - `js/modules/central_indicators.js?v=20261119_mod_v1`
+  - `js/modules/orderflow_analytics.js?v=20261119_mod_v1`
+  - `js/modules/dom_panel.js?v=20261119_mod_v1`
+- [x] **Cache-busting atualizado**: Main atualizado para `?v=20261119_refactor_v3`.
+- [x] **Label de versão atualizada**: Rodapé exibe `Ver 0.0.6.2 (Modular Files)`.
+- [x] **Sintaxe validada**: `node -c` em todos os 4 arquivos JS sem erros.
+- [x] **Servidor Python Ativo**: `vamod_server.py` executando em background (porta 8888 e 8889).
+- [x] **Git commit**: `e638e14` registrado com sucesso.
 
 ---
 
