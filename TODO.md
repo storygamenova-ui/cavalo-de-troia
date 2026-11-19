@@ -37,6 +37,7 @@ Validação OOS concluída: R2 70.0%, R3 59.3%, R6 59.4%.
   - `e638e14`: refactor: modular split dom_panel, orderflow_analytics, central_indicators (v0.0.6.2)
   - `66276d5`: fix(server): permitir subdiretórios estáticos em js/modules/ (corrige 404 de módulos e DOM)
   - `e4cce75`: docs: registrar fix de subdiretorios dos modulos no TODO
+  - `4aa5c13`: feat(dom): expandir largura (354px), 16 níveis, alinhamento profissional e correção do ponteiro de preço atual única linha
 
 ---
 
