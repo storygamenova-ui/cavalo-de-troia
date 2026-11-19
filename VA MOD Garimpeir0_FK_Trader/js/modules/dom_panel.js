@@ -36,7 +36,7 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
         }
 
         // 2. Fallback dinâmico: se houver poucos níveis, completa com os níveis da vela atual (candle 0)
-        if (odList.length < 8 && candlesdata[0] && candlesdata[0].length > 0) {
+        if (odList.length < 16 && candlesdata[0] && candlesdata[0].length > 0) {
             const activeClose = (data[0] && data[0].tick && data[0].tick[0]) ? +data[0].tick[0].close : 0;
             for (let c = 0; c < candlesdata[0].length; c++) {
                 const cPrice = candlesdata[0][c][0];
@@ -55,18 +55,19 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
                         lastSeen: 0,
                         isCoincident: false
                     });
-                    if (odList.length >= 10) break;
+                    if (odList.length >= 24) break;
                 }
             }
         }
 
-        // 3. Ordenação & Auto-Centering (10 níveis centralizados no preço atual)
+        // 3. Ordenação & Auto-Centering (16 níveis centralizados no preço atual)
+        const TARGET_LEVELS = 16;
         if (window.odinak_sort_delta === 1) {
             odList.sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta));
-            if (odList.length > 10) odList.length = 10;
+            if (odList.length > TARGET_LEVELS) odList.length = TARGET_LEVELS;
         } else {
             odList.sort((a, b) => Number(b.price) - Number(a.price));
-            if (odList.length > 10) {
+            if (odList.length > TARGET_LEVELS) {
                 let activePrice = (data[0] && data[0].tick && data[0].tick[0]) ? +data[0].tick[0].close : 0;
                 let bestIdx = 0;
                 let minDiff = Infinity;
@@ -77,11 +78,11 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
                         bestIdx = k;
                     }
                 }
-                let startIdx = Math.max(0, bestIdx - 5);
-                if (startIdx + 10 > odList.length) {
-                    startIdx = Math.max(0, odList.length - 10);
+                let startIdx = Math.max(0, bestIdx - Math.floor(TARGET_LEVELS / 2));
+                if (startIdx + TARGET_LEVELS > odList.length) {
+                    startIdx = Math.max(0, odList.length - TARGET_LEVELS);
                 }
-                odList = odList.slice(startIdx, startIdx + 10);
+                odList = odList.slice(startIdx, startIdx + TARGET_LEVELS);
             }
         }
 
@@ -144,12 +145,12 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
 
         // --- Renderização Visual do Painel DOM Permanente ---
         if (odList.length > 0) {
-            const ROW_H   = 19;
-            const COL_ROW = 14;
-            const TUG_BAR_H = 14;
-            const PAD_X   = 10;
-            const PAD_TOP = 8;
-            const HEADER  = 22;
+            const ROW_H     = 20;
+            const COL_ROW   = 16;
+            const TUG_BAR_H = 16;
+            const PAD_X     = 12;
+            const PAD_TOP   = 8;
+            const HEADER    = 24;
             const DATA_FONT = '11px monospace';
 
             let domTotalBuy = 0;
@@ -164,36 +165,19 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
 
             ctx.save();
             ctx.font = DATA_FONT;
-
-            let maxBuyW = ctx.measureText('00').width;
-            for (const e of odList) {
-                const w = ctx.measureText(String(Math.abs(e.buyVal || 0))).width;
-                if (w > maxBuyW) maxBuyW = w;
-            }
-            let maxPriceW = 20;
+            let maxPriceW = 30;
             for (const e of odList) {
                 const w = ctx.measureText(e.price.slice(obrez)).width;
                 if (w > maxPriceW) maxPriceW = w;
             }
-            let maxSellW = ctx.measureText('00').width;
-            for (const e of odList) {
-                const w = ctx.measureText(String(Math.abs(e.sellVal || 0))).width;
-                if (w > maxSellW) maxSellW = w;
-            }
-            let maxDeltaW = ctx.measureText('+00').width;
-            for (const e of odList) {
-                const dStr = (e.delta > 0 ? '+' : '') + e.delta;
-                const w = ctx.measureText(dStr).width;
-                if (w > maxDeltaW) maxDeltaW = w;
-            }
             ctx.restore();
 
-            const GAP = 6;
-            const COL_BID_W   = Math.max(maxBuyW + 6, 28);
-            const COL_PRICE_W = maxPriceW + 8;
-            const COL_ASK_W   = Math.max(maxSellW + 6, 28);
-            const COL_DELTA_W = maxDeltaW + 10;
-            const COL_TAGS_W  = 48;
+            const GAP         = 8;
+            const COL_BID_W   = 56;
+            const COL_PRICE_W = Math.max(maxPriceW + 14, 72);
+            const COL_ASK_W   = 56;
+            const COL_DELTA_W = 52;
+            const COL_TAGS_W  = 64;
 
             const COL_BID_X   = 0;
             const COL_PRICE_X = COL_BID_X + COL_BID_W + GAP;
@@ -202,23 +186,23 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
             const COL_TAGS_X  = COL_DELTA_X + COL_DELTA_W + GAP;
 
             const PANEL_W = PAD_X * 2 + COL_TAGS_X + COL_TAGS_W;
-            const panelX  = Math.max(4, canvas.width - 120 - PANEL_W - 4);
-            const panelY0 = 48;
-            const panelH  = PAD_TOP + HEADER + TUG_BAR_H + 6 + COL_ROW + odList.length * ROW_H + 8;
+            const panelX  = Math.max(8, canvas.width - PANEL_W - 14);
+            const panelY0 = 46;
+            const panelH  = PAD_TOP + HEADER + TUG_BAR_H + 8 + COL_ROW + odList.length * ROW_H + 10;
 
             ctx.save();
             ctx.shadowColor = 'rgba(99,179,237,0.22)';
             ctx.shadowBlur  = 18;
-            ctx.fillStyle   = 'rgba(6,10,24,0.88)';
+            ctx.fillStyle   = 'rgba(6,10,24,0.92)';
             ctx.beginPath();
             ctx.roundRect(panelX, panelY0, PANEL_W, panelH, 8);
             ctx.fill();
             ctx.shadowBlur = 0;
 
             const grad = ctx.createLinearGradient(panelX, panelY0, panelX + PANEL_W, panelY0);
-            grad.addColorStop(0,   'rgba(56,189,248,0.8)');
-            grad.addColorStop(0.5, 'rgba(168,85,247,0.8)');
-            grad.addColorStop(1,   'rgba(56,189,248,0.8)');
+            grad.addColorStop(0,   'rgba(56,189,248,0.85)');
+            grad.addColorStop(0.5, 'rgba(168,85,247,0.85)');
+            grad.addColorStop(1,   'rgba(56,189,248,0.85)');
             ctx.strokeStyle = grad;
             ctx.lineWidth   = 1.5;
             ctx.beginPath();
@@ -235,25 +219,28 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
             const hdrY = panelY0 + PAD_TOP;
             ctx.fillStyle = '#3afd60';
             ctx.beginPath();
-            ctx.arc(panelX + PAD_X + 4, hdrY + 6, 3.5, 0, Math.PI * 2);
+            ctx.arc(panelX + PAD_X + 4, hdrY + 7, 3.5, 0, Math.PI * 2);
             ctx.fill();
             ctx.fillStyle = 'rgba(58,253,96,0.25)';
             ctx.beginPath();
-            ctx.arc(panelX + PAD_X + 4, hdrY + 6, 6.5, 0, Math.PI * 2);
+            ctx.arc(panelX + PAD_X + 4, hdrY + 7, 6.5, 0, Math.PI * 2);
             ctx.fill();
 
             ctx.fillStyle = '#a0c4ff';
-            ctx.font = 'bold 10px "Segoe UI", Arial';
-            ctx.fillText('DOM  •  ORDER FLOW LADDER', panelX + PAD_X + 15, hdrY + 10);
+            ctx.font = 'bold 11px "Segoe UI", Arial';
+            ctx.textAlign = 'left';
+            ctx.fillText('DOM  •  ORDER FLOW LADDER', panelX + PAD_X + 16, hdrY + 11);
 
             const cumDelta = odList.reduce((acc, e) => acc + e.delta, 0);
             const trendStr = (cumDelta > 0 ? '▲ +' : '▼ ') + cumDelta;
             const trendColor = cumDelta > 0 ? '#3afd60' : '#f54343';
-            ctx.font = 'bold 9px "Segoe UI", Arial';
+            ctx.font = 'bold 10px monospace';
             ctx.fillStyle = trendColor;
-            ctx.fillText(trendStr, panelX + PANEL_W - PAD_X - 55, hdrY + 10);
+            ctx.textAlign = 'right';
+            ctx.fillText(trendStr, panelX + PANEL_W - PAD_X - 4, hdrY + 11);
+            ctx.textAlign = 'left';
 
-            const tugY = hdrY + HEADER - 4;
+            const tugY = hdrY + HEADER;
             const tugBarW = PANEL_W - PAD_X * 2;
             const tugBuyW = Math.round((tugBarW * buyPct) / 100);
             const tugSellW = tugBarW - tugBuyW;
@@ -264,22 +251,24 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
             ctx.fill();
 
             if (tugBuyW > 0) {
-                ctx.fillStyle = 'rgba(58,253,96,0.65)';
+                ctx.fillStyle = 'rgba(58,253,96,0.70)';
                 ctx.fillRect(panelX + PAD_X, tugY, tugBuyW, TUG_BAR_H);
             }
             if (tugSellW > 0) {
-                ctx.fillStyle = 'rgba(245,67,67,0.65)';
+                ctx.fillStyle = 'rgba(245,67,67,0.70)';
                 ctx.fillRect(panelX + PAD_X + tugBuyW, tugY, tugSellW, TUG_BAR_H);
             }
 
-            ctx.font = 'bold 9px "Segoe UI", Arial';
+            ctx.font = 'bold 10px "Segoe UI", Arial';
             ctx.fillStyle = '#ffffff';
-            ctx.fillText(`${buyPct}% COMPRA`, panelX + PAD_X + 4, tugY + TUG_BAR_H - 3);
+            ctx.textAlign = 'left';
+            ctx.fillText(`${buyPct}% COMPRA`, panelX + PAD_X + 6, tugY + TUG_BAR_H - 4);
             const sellText = `${sellPct}% VENDA`;
-            const sellTextW = ctx.measureText(sellText).width;
-            ctx.fillText(sellText, panelX + PAD_X + tugBarW - sellTextW - 4, tugY + TUG_BAR_H - 3);
+            ctx.textAlign = 'right';
+            ctx.fillText(sellText, panelX + PAD_X + tugBarW - 6, tugY + TUG_BAR_H - 4);
+            ctx.textAlign = 'left';
 
-            const sepY = tugY + TUG_BAR_H + 4;
+            const sepY = tugY + TUG_BAR_H + 5;
             ctx.strokeStyle = 'rgba(99,179,237,0.22)';
             ctx.lineWidth = 1;
             ctx.beginPath();
@@ -287,17 +276,19 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
             ctx.lineTo(panelX + PANEL_W - 4, sepY);
             ctx.stroke();
 
-            ctx.fillStyle = 'rgba(99,179,237,0.06)';
+            ctx.fillStyle = 'rgba(99,179,237,0.08)';
             ctx.fillRect(panelX + 2, sepY + 2, PANEL_W - 4, COL_ROW);
 
-            ctx.fillStyle = 'rgba(148,163,184,0.85)';
-            ctx.font = 'bold 8px "Segoe UI", Arial';
-            const colLabelY = sepY + COL_ROW - 3;
-            ctx.fillText('BID (BUY)', panelX + PAD_X + COL_BID_X, colLabelY);
-            ctx.fillText('PREÇO',    panelX + PAD_X + COL_PRICE_X + 6, colLabelY);
-            ctx.fillText('ASK (SELL)',panelX + PAD_X + COL_ASK_X, colLabelY);
-            ctx.fillText('DELTA',     panelX + PAD_X + COL_DELTA_X, colLabelY);
-            ctx.fillText('FLOW/ICE',  panelX + PAD_X + COL_TAGS_X, colLabelY);
+            ctx.fillStyle = 'rgba(148,163,184,0.90)';
+            ctx.font = 'bold 9px "Segoe UI", Arial';
+            const colLabelY = sepY + COL_ROW - 4;
+            ctx.textAlign = 'center';
+            ctx.fillText('BID (BUY)', panelX + PAD_X + COL_BID_X + COL_BID_W / 2, colLabelY);
+            ctx.fillText('PREÇO',    panelX + PAD_X + COL_PRICE_X + COL_PRICE_W / 2, colLabelY);
+            ctx.fillText('ASK (SELL)',panelX + PAD_X + COL_ASK_X + COL_ASK_W / 2, colLabelY);
+            ctx.fillText('DELTA',     panelX + PAD_X + COL_DELTA_X + COL_DELTA_W / 2, colLabelY);
+            ctx.fillText('FLUXO/ICE', panelX + PAD_X + COL_TAGS_X + COL_TAGS_W / 2, colLabelY);
+            ctx.textAlign = 'left';
 
             ctx.strokeStyle = 'rgba(99,179,237,0.18)';
             ctx.lineWidth = 1;
@@ -309,29 +300,41 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
             const dataY0 = sepY + COL_ROW + 6;
             const currentCloseLive = (data[0] && data[0].tick && data[0].tick[0]) ? +data[0].tick[0].close : 0;
 
+            // Encontrar exatamente o único nível mais próximo do preço atual (Auto-centering highlight)
+            let closestIdx = -1;
+            let minPriceDiff = Infinity;
+            if (currentCloseLive > 0) {
+                for (let i = 0; i < odList.length; i++) {
+                    const diff = Math.abs(parseFloat(odList[i].price) - currentCloseLive);
+                    if (diff < minPriceDiff) {
+                        minPriceDiff = diff;
+                        closestIdx = i;
+                    }
+                }
+            }
+
             for (let idx = 0; idx < odList.length; idx++) {
                 const e  = odList[idx];
                 const ry = dataY0 + idx * ROW_H;
-                const lvPrice = parseFloat(e.price);
-                const isNear = currentCloseLive > 0 && Math.abs(currentCloseLive - lvPrice) / (lvPrice || 1) < 0.0005;
+                const isCurrentLevel = (idx === closestIdx);
 
-                if (idx % 2 === 0) {
+                if (idx % 2 === 0 && !isCurrentLevel && !e.isIceberg) {
                     ctx.fillStyle = 'rgba(255,255,255,0.025)';
                     ctx.fillRect(panelX + 2, ry - ROW_H + 5, PANEL_W - 4, ROW_H);
                 }
 
-                if (isNear) {
-                    ctx.fillStyle = 'rgba(56,189,248,0.16)';
+                if (isCurrentLevel) {
+                    ctx.fillStyle = 'rgba(56,189,248,0.18)';
                     ctx.fillRect(panelX + 2, ry - ROW_H + 5, PANEL_W - 4, ROW_H);
                     ctx.strokeStyle = '#38bdf8';
-                    ctx.lineWidth = 1;
+                    ctx.lineWidth = 1.2;
                     ctx.strokeRect(panelX + 2, ry - ROW_H + 5, PANEL_W - 4, ROW_H);
                     ctx.fillStyle = '#38bdf8';
-                    ctx.font = 'bold 10px monospace';
-                    ctx.fillText('►', panelX + 3, ry - 4);
+                    ctx.font = 'bold 11px monospace';
+                    ctx.fillText('►', panelX + 3, ry - 5);
                 }
 
-                if (e.isIceberg) {
+                if (e.isIceberg && !isCurrentLevel) {
                     ctx.fillStyle = 'rgba(245,158,11,0.18)';
                     ctx.fillRect(panelX + 2, ry - ROW_H + 5, PANEL_W - 4, ROW_H);
                     ctx.strokeStyle = 'rgba(245,158,11,0.9)';
@@ -339,73 +342,78 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
                     ctx.strokeRect(panelX + 2, ry - ROW_H + 5, PANEL_W - 4, ROW_H);
                 }
 
-                const textY = ry - 4;
+                const textY = ry - 5;
 
-                // 1. BID (BUY)
+                // 1. BID (BUY) - alinhado à direita (em direção ao preço)
                 const bVal = Math.abs(e.buyVal || 0);
-                ctx.font = isNear ? 'bold 11px monospace' : DATA_FONT;
+                ctx.font = isCurrentLevel ? 'bold 11px monospace' : DATA_FONT;
                 if (bVal > 0) {
                     ctx.fillStyle = '#3afd60';
-                    ctx.fillText(String(bVal), panelX + PAD_X + COL_BID_X + 6, textY);
+                    ctx.textAlign = 'right';
+                    ctx.fillText(String(bVal), panelX + PAD_X + COL_BID_X + COL_BID_W - 8, textY);
                 } else {
                     ctx.fillStyle = 'rgba(148,163,184,0.3)';
-                    ctx.fillText('-', panelX + PAD_X + COL_BID_X + 8, textY);
+                    ctx.textAlign = 'center';
+                    ctx.fillText('-', panelX + PAD_X + COL_BID_X + COL_BID_W / 2, textY);
                 }
 
-                // 2. PREÇO
-                ctx.fillStyle = isNear ? '#38bdf8' : '#e2e8f0';
-                ctx.font = isNear ? 'bold 11px monospace' : DATA_FONT;
-                ctx.fillText(e.price.slice(obrez), panelX + PAD_X + COL_PRICE_X + 4, textY);
+                // 2. PREÇO - centralizado
+                ctx.textAlign = 'center';
+                ctx.fillStyle = isCurrentLevel ? '#38bdf8' : '#e2e8f0';
+                ctx.font = isCurrentLevel ? 'bold 11px monospace' : DATA_FONT;
+                ctx.fillText(e.price.slice(obrez), panelX + PAD_X + COL_PRICE_X + COL_PRICE_W / 2, textY);
 
-                // 3. ASK (SELL)
+                // 3. ASK (SELL) - alinhado à esquerda (a partir do preço)
                 const sVal = Math.abs(e.sellVal || 0);
-                ctx.font = isNear ? 'bold 11px monospace' : DATA_FONT;
+                ctx.font = isCurrentLevel ? 'bold 11px monospace' : DATA_FONT;
                 if (sVal > 0) {
                     ctx.fillStyle = '#f54343';
-                    ctx.fillText(String(sVal), panelX + PAD_X + COL_ASK_X + 6, textY);
+                    ctx.textAlign = 'left';
+                    ctx.fillText(String(sVal), panelX + PAD_X + COL_ASK_X + 8, textY);
                 } else {
                     ctx.fillStyle = 'rgba(148,163,184,0.3)';
-                    ctx.fillText('-', panelX + PAD_X + COL_ASK_X + 8, textY);
+                    ctx.textAlign = 'center';
+                    ctx.fillText('-', panelX + PAD_X + COL_ASK_X + COL_ASK_W / 2, textY);
                 }
 
-                // 4. DELTA
+                // 4. DELTA - pill badge centralizado
                 const isBear = e.delta < 0;
                 const dStr = (e.delta > 0 ? '+' : '') + e.delta;
                 ctx.font = 'bold 10px monospace';
-                const dMeasW = ctx.measureText(dStr).width + 8;
+                const dMeasW = ctx.measureText(dStr).width + 10;
+                const pillW = Math.max(dMeasW, 36);
+                const pillX = panelX + PAD_X + COL_DELTA_X + (COL_DELTA_W - pillW) / 2;
                 ctx.fillStyle = isBear ? 'rgba(245,67,67,0.25)' : 'rgba(58,253,96,0.25)';
                 ctx.beginPath();
-                ctx.roundRect(panelX + PAD_X + COL_DELTA_X - 2, ry - ROW_H + 5, dMeasW, ROW_H - 2, 3);
+                ctx.roundRect(pillX, ry - ROW_H + 4, pillW, ROW_H - 3, 3);
                 ctx.fill();
+                ctx.textAlign = 'center';
                 ctx.fillStyle = isBear ? '#f54343' : '#3afd60';
-                ctx.fillText(dStr, panelX + PAD_X + COL_DELTA_X + 2, textY);
+                ctx.fillText(dStr, pillX + pillW / 2, textY);
 
-                // 5. FLOW / TAGS (Stack + ICE)
-                let tagX = panelX + PAD_X + COL_TAGS_X;
+                // 5. FLOW / TAGS (Stack + ICE) - centralizado
+                ctx.textAlign = 'center';
+                const tagCenterX = panelX + PAD_X + COL_TAGS_X + COL_TAGS_W / 2;
                 if (e.isIceberg) {
                     ctx.fillStyle = 'rgba(245,158,11,0.25)';
                     ctx.beginPath();
-                    ctx.roundRect(tagX, ry - ROW_H + 5, 34, ROW_H - 2, 3);
+                    ctx.roundRect(tagCenterX - 18, ry - ROW_H + 4, 36, ROW_H - 3, 3);
                     ctx.fill();
                     ctx.fillStyle = '#fbbf24';
                     ctx.font = 'bold 8px "Segoe UI", Arial';
-                    ctx.fillText('⚡ICE', tagX + 3, textY);
-                    tagX += 37;
-                }
-
-                if (e.deltaStack && e.deltaStack !== 0) {
+                    ctx.fillText('⚡ICE', tagCenterX, textY);
+                } else if (e.deltaStack && e.deltaStack !== 0) {
                     const isStack = e.deltaStack > 0;
                     const stackStr = (isStack ? '▲+' : '▼') + e.deltaStack;
                     ctx.fillStyle = isStack ? '#3afd60' : '#f54343';
-                    ctx.font = 'bold 9px monospace';
-                    ctx.fillText(stackStr, tagX, textY);
-                } else if (!e.isIceberg) {
-                    if (window.odinak_show_last === 1) {
-                        ctx.fillStyle = '#64748b';
-                        ctx.font = '9px monospace';
-                        ctx.fillText(e.lastSeen + 'v', tagX, textY);
-                    }
+                    ctx.font = 'bold 10px monospace';
+                    ctx.fillText(stackStr, tagCenterX, textY);
+                } else if (window.odinak_show_last === 1) {
+                    ctx.fillStyle = '#64748b';
+                    ctx.font = '9px monospace';
+                    ctx.fillText(e.lastSeen + 'v', tagCenterX, textY);
                 }
+                ctx.textAlign = 'left';
             }
 
             // Preço atual linha de referência
