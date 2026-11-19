@@ -1,12 +1,15 @@
 """
 VAMOD SERVER - Proxy WebSocket para Binomo (websockets v15 compatible)
 ======================================================================
-Uso: python vamod_server.py
+Uso: python vamod_server.py              # proxy + pagina (navegador)
+     python vamod_server.py --headless   # coleta ticks sem navegador
 Acesse: http://localhost:8888
 """
+import argparse
 import asyncio
 import json
 import secrets
+import time
 import websockets
 import os
 from datetime import datetime, timezone
@@ -93,8 +96,104 @@ def log_market_message(message):
                 }
                 # Serializa com separadores compactos, sem espaços
                 log_file.write(json.dumps(record, ensure_ascii=True, allow_nan=False, separators=(',', ':')) + "\n")
+        return len(assets)
     except (TypeError, ValueError, OSError, IndexError, KeyError):
-        pass
+        return 0
+
+
+# ========================================================================
+# HEADERS DE SESSAO BINOMO (proxy e modo headless usam os mesmos)
+# ========================================================================
+def _binomo_headers(token, device_id):
+    return {
+        "Host": "as.binomo.com",
+        "Origin": "https://binomo.com",
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+        "Cookie": f"authtoken={token}; device_id={device_id}; device_type=web",
+        "Authorization-Token": token,
+        "Authorization-Version": "2",
+        "Device-Id": device_id,
+        "Device-Type": "web",
+    }
+
+
+# ========================================================================
+# LOCK DE COLETA -- headless e pagina nunca gravam ao mesmo tempo
+# ========================================================================
+# Duas conexoes simultaneas gravariam os mesmos ticks duas vezes no JSONL e
+# duplicariam sinais. A trava e feita pelo proprio SO no byte 0 do arquivo:
+# se o processo morrer (ou for morto), o SO libera -- nao fica lock orfao.
+COLLECTOR_LOCK = Path(os.path.join(BASE_DIR, "data", "collector.lock"))
+COLLECTOR_INFO = Path(os.path.join(BASE_DIR, "data", "collector.info.json"))
+
+
+class CollectorLock:
+    def __init__(self, mode):
+        self.mode = mode
+        self._fh  = None
+
+    def acquire(self):
+        """Tenta pegar a coleta. False = ja tem outro coletor ativo."""
+        COLLECTOR_LOCK.parent.mkdir(parents=True, exist_ok=True)
+        fh = COLLECTOR_LOCK.open("a+b")
+
+        # A trava precisa incidir sobre pelo menos 1 byte existente.
+        fh.seek(0, os.SEEK_END)
+        if fh.tell() == 0:
+            fh.write(b"0")
+            fh.flush()
+        fh.seek(0)
+
+        try:
+            if os.name == "nt":
+                import msvcrt
+                msvcrt.locking(fh.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            fh.close()
+            return False
+
+        self._fh = fh
+        try:
+            COLLECTOR_INFO.write_text(json.dumps({
+                "mode":  self.mode,
+                "pid":   os.getpid(),
+                "since": datetime.now(timezone.utc).isoformat(),
+            }, ensure_ascii=True), encoding="utf-8")
+        except OSError:
+            pass
+        return True
+
+    def release(self):
+        if self._fh is None:
+            return
+        try:
+            if os.name == "nt":
+                import msvcrt
+                self._fh.seek(0)
+                msvcrt.locking(self._fh.fileno(), msvcrt.LK_UNLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(self._fh.fileno(), fcntl.LOCK_UN)
+        except OSError:
+            pass
+        finally:
+            self._fh.close()
+            self._fh = None
+            try:
+                COLLECTOR_INFO.unlink()
+            except OSError:
+                pass
+
+
+def collector_holder():
+    """Quem esta com a coleta agora (informativo -- a verdade e a trava do SO)."""
+    try:
+        return json.loads(COLLECTOR_INFO.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
 
 
 # ========================================================================
@@ -135,16 +234,21 @@ async def proxy_to_binomo(client_ws):
     except Exception:
         print("[WS] Sem auth recebido; usando credenciais do ambiente")
 
-    headers = {
-        "Host": "as.binomo.com",
-        "Origin": "https://binomo.com",
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
-        "Cookie": f"authtoken={token}; device_id={device_id}; device_type=web",
-        "Authorization-Token": token,
-        "Authorization-Version": "2",
-        "Device-Id": device_id,
-        "Device-Type": "web",
-    }
+    lock = CollectorLock("pagina")
+    if not lock.acquire():
+        dono = collector_holder()
+        print(f"[WS] Coleta recusada: outro coletor ja esta ativo ({dono})")
+        try:
+            await client_ws.send(json.dumps({
+                "type": "auth_error",
+                "message": "collector_busy: ja existe uma coleta ativa "
+                           "(modo headless ou outra pagina conectada)",
+            }))
+        except Exception:
+            pass
+        return
+
+    headers = _binomo_headers(token, device_id)
 
     try:
         print("[WS] Conectando ao Binomo...")
@@ -175,6 +279,104 @@ async def proxy_to_binomo(client_ws):
             await client_ws.send(json.dumps({"type": "auth_error", "message": str(e)}))
         except Exception:
             pass
+    finally:
+        lock.release()
+
+
+# ========================================================================
+# MODO HEADLESS -- coleta direta, sem navegador
+# ========================================================================
+HEADLESS_RECV_TIMEOUT = 60      # sem mensagem por 60s -> renova a assinatura
+HEADLESS_BACKOFF_MAX  = 60      # teto do backoff entre reconexoes
+HEADLESS_HEARTBEAT    = 60      # imprime um resumo a cada N ticks
+
+
+async def headless_collect(pair, token=None, device_id=None):
+    """
+    Conecta direto na Binomo com as credenciais do .env (ou das flags), assina
+    o par e grava os ticks no mesmo log usado pelo signal_logger.py -- sem
+    navegador.
+
+    Repete o protocolo do proxy: headers de sessao + frame "subscribe:<par>".
+    Reconecta sozinho com backoff, para a coleta seguir sozinha por dias.
+    """
+    token     = token or AUTH_TOKEN
+    device_id = device_id or DEVICE_ID
+    if not token or not device_id:
+        print("[HEADLESS] Credenciais ausentes: defina BINOMO_AUTH_TOKEN e "
+              "BINOMO_DEVICE_ID no .env")
+        return
+
+    print("=" * 60)
+    print("  VAMOD COLLECTOR - modo headless (sem navegador)")
+    print("=" * 60)
+    print(f"  Par      : {pair}")
+    print(f"  Destino  : {BINOMO_WS}")
+    print(f"  Tick log : {TICK_LOG_PATH}")
+    print("=" * 60)
+
+    lock = CollectorLock("headless")
+    if not lock.acquire():
+        print(f"[HEADLESS] Coleta recusada: outro coletor ja esta ativo "
+              f"({collector_holder()})")
+        print("[HEADLESS] Feche a pagina conectada no navegador ou pare o outro processo.")
+        return
+
+    backoff = 2
+    total   = 0
+    inicio  = time.monotonic()
+
+    while True:
+        try:
+            async with websockets.connect(
+                BINOMO_WS, additional_headers=_binomo_headers(token, device_id)
+            ) as ws:
+                print(f"[HEADLESS] Conectado; assinando {pair}")
+                await ws.send(f"subscribe:{pair}")
+                backoff = 2
+
+                while True:
+                    try:
+                        msg = await asyncio.wait_for(
+                            ws.recv(), timeout=HEADLESS_RECV_TIMEOUT
+                        )
+                    except asyncio.TimeoutError:
+                        print(f"[HEADLESS] {HEADLESS_RECV_TIMEOUT}s sem mensagem; "
+                              "renovando assinatura")
+                        await ws.send(f"subscribe:{pair}")
+                        continue
+
+                    novos = log_market_message(msg)
+                    if not novos:
+                        continue
+
+                    total += novos
+                    if total % HEADLESS_HEARTBEAT < novos:
+                        decorrido = time.monotonic() - inicio
+                        ritmo = total / decorrido * 60 if decorrido > 0 else 0
+                        agora = datetime.now().strftime("%H:%M:%S")
+                        print(f"[HEADLESS] {total} ticks gravados "
+                              f"({ritmo:.0f}/min, {agora})")
+
+        except asyncio.CancelledError:
+            raise
+        except websockets.exceptions.InvalidStatus as exc:
+            status = getattr(exc.response, "status_code", None)
+            if status in (401, 403):
+                print(f"[HEADLESS] HTTP {status}: token expirado ou invalido.")
+                print("[HEADLESS] Atualize BINOMO_AUTH_TOKEN e BINOMO_DEVICE_ID no .env")
+                print("[HEADLESS] (valores atuais dos cookies da Binomo) ou rode com")
+                print("[HEADLESS] --token <authtoken> --device-id <device_id>.")
+                print("[HEADLESS] Coleta encerrada -- nao adianta reconectar com o mesmo token.")
+                lock.release()
+                return
+            print(f"[HEADLESS] Conexao recusada (HTTP {status}) -- reconectando em {backoff}s")
+            await asyncio.sleep(backoff)
+            backoff = min(backoff * 2, HEADLESS_BACKOFF_MAX)
+        except Exception as exc:
+            print(f"[HEADLESS] Conexao caiu: {exc} -- reconectando em {backoff}s")
+            await asyncio.sleep(backoff)
+            backoff = min(backoff * 2, HEADLESS_BACKOFF_MAX)
 
 
 # ========================================================================
@@ -364,7 +566,16 @@ async def process_http(reader, writer):
             with open(file_path, "rb") as f:
                 content = f.read()
             ct = get_content_type(file_path_url)
-            header = f"HTTP/1.1 200 OK\r\nContent-Type: {ct}\r\nContent-Length: {len(content)}\r\nConnection: close\r\nAccess-Control-Allow-Origin: *\r\n\r\n"
+            header = (
+                f"HTTP/1.1 200 OK\r\n"
+                f"Content-Type: {ct}\r\n"
+                f"Content-Length: {len(content)}\r\n"
+                f"Cache-Control: no-cache, no-store, must-revalidate\r\n"
+                f"Pragma: no-cache\r\n"
+                f"Expires: 0\r\n"
+                f"Connection: close\r\n"
+                f"Access-Control-Allow-Origin: *\r\n\r\n"
+            )
             writer.write(header.encode() + content)
         elif is_public and os.path.isdir(file_path):
             items = sorted(os.listdir(file_path))
@@ -395,6 +606,21 @@ async def process_http(reader, writer):
 # MAIN
 # ========================================================================
 async def main():
+    parser = argparse.ArgumentParser(description="VAMOD Server / coletor Binomo")
+    parser.add_argument("--headless", action="store_true",
+                        help="Coleta ticks direto da Binomo, sem navegador nem proxy")
+    parser.add_argument("--pair", default=os.getenv("VAMOD_PAIR", "Z-CRY/IDX"),
+                        help="Par a assinar no modo headless (padrao: Z-CRY/IDX)")
+    parser.add_argument("--token", default=None,
+                        help="authtoken da Binomo (sobrepoe BINOMO_AUTH_TOKEN do .env)")
+    parser.add_argument("--device-id", dest="device_id", default=None,
+                        help="device_id da Binomo (sobrepoe BINOMO_DEVICE_ID do .env)")
+    args = parser.parse_args()
+
+    if args.headless:
+        await headless_collect(args.pair, args.token, args.device_id)
+        return
+
     print("=" * 60)
     print("  VAMOD SERVER - Proxy para Binomo")
     print("=" * 60)

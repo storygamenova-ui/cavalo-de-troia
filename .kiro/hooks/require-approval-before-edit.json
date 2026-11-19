@@ -1,0 +1,15 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Require User Approval Before Any File Edit",
+      "trigger": "PreToolUse",
+      "description": "Bloqueia qualquer edição de arquivo até o usuário aprovar explicitamente",
+      "matcher": "fs_write|str_replace|fs_append|delete_file|smart_relocate|semantic_rename",
+      "action": {
+        "type": "agent",
+        "prompt": "STOP. Antes de executar esta edição, você DEVE:\n\n1. Descrever em português exatamente o que esta operação vai fazer (qual arquivo, qual mudança, por quê).\n2. Mostrar o diff ou conteúdo que será alterado/criado/deletado.\n3. Perguntar ao usuário: \"Posso aplicar esta mudança?\"\n4. Aguardar uma resposta explícita de aprovação (\"sim\", \"pode\", \"ok\", \"aplica\", etc.).\n\nSe o usuário ainda não aprovou esta operação específica nesta mensagem, NÃO execute a ferramenta. Explique o que faria e aguarde."
+      }
+    }
+  ]
+}

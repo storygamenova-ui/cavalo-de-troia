@@ -26,6 +26,26 @@ const VAMOD_PROXY_WS = 'ws://localhost:8889/ws';
 // Preenchido pela tela de PIN antes de qualquer conexão WebSocket.
 let VAMOD_WS_SECRET = '';
 
+// Debug system
+const VAMOD_DEBUG = localStorage.getItem('vamod_debug') === '1';
+function debugLog(...args) {
+    if (VAMOD_DEBUG) {
+        console.log('[VAMOD]', ...args);
+    }
+}
+
+const WS_STATE = {
+    CONNECTING: 'CONNECTING',
+    OPEN: 'OPEN',
+    CLOSING: 'CLOSING',
+    CLOSED: 'CLOSED',
+    RECONNECTING: 'RECONNECTING'
+};
+
+let wsState = WS_STATE.CLOSED;
+let reconnectAttempts = 0;
+let reconnectTimer = null;
+
 let gorizontmini;
 let vremya_size;
 let max_size;
@@ -85,16 +105,47 @@ let odinak_alert_confluence = 0;
 let vamod_rec      = 0;    // 0=off 1=on (controlado pelo botão REC)
 let assetPrecision = 8;    // precisão de exibição — atualizada pelo metadado "precision" da Binomo
 
+// Controle de precisão de casas decimais (persistido no localStorage)
+let pricePrecisionMode = localStorage.getItem('vamod_precision_mode') || '9';
+let customPrecisionVal = parseInt(localStorage.getItem('vamod_custom_precision') || '9');
+
 /**
- * Formata um preço numérico para exibição.
- * Exibe os dígitos reais que vieram do WebSocket, sem zeros de padding.
- * String(number) em JS preserva todos os dígitos significativos do float64
- * sem adicionar zeros extras — ex: 641.86728014 → "641.86728014" (8 decimais reais).
- * Não usa toFixed() pois isso adicionaria zeros fictícios.
+ * Retorna o número efetivo de casas decimais a exibir
+ */
+function getEffectivePrecision() {
+    if (pricePrecisionMode === 'auto') return assetPrecision;
+    if (pricePrecisionMode === 'custom') return Math.max(1, Math.min(14, customPrecisionVal));
+    const p = parseInt(pricePrecisionMode);
+    return Number.isInteger(p) ? p : assetPrecision;
+}
+
+/**
+ * Formata um preço numérico para exibição de acordo com o modo de precisão ativo.
  */
 function fmtPrice(value) {
-    if (typeof value !== 'number') return String(value);
-    return String(value);
+    if (value === null || value === undefined || value === '') return '';
+    const num = Number(value);
+    if (isNaN(num)) return String(value);
+    return num.toFixed(getEffectivePrecision());
+}
+
+// Granularidade das barras horizontais (footprint e profile lateral)
+let barGranularityMode = localStorage.getItem('vamod_granularity_mode') || 'exact';
+let customGranularityVal = parseInt(localStorage.getItem('vamod_custom_granularity') || '100');
+
+// Altura das barras verticais e footprint (% do canvas, 10–95)
+let candleHeightPct = parseFloat(localStorage.getItem('vamod_candle_height_pct') || '40');
+
+/**
+ * Retorna o número alvo de níveis para as barras horizontais:
+ * 0        -> MODO EXATO: Cada tick real gera seu nível próprio (sem agregação em buckets)
+ * 20, 40, 60, custom -> Agrega em N buckets proporcionais à amplitude
+ */
+function getTargetLevels() {
+    if (barGranularityMode === 'exact') return 0;
+    if (barGranularityMode === 'custom') return Math.max(5, Math.min(500, customGranularityVal));
+    const n = parseInt(barGranularityMode);
+    return Number.isInteger(n) ? n : 0;
 }
 let vamod_rec_last_ts = ''; // evita gravar o mesmo tick duas vezes
 let vamod_rec_count = 0;    // contador de registros gravados na sessão
@@ -198,52 +249,7 @@ function bindOnce(element, eventName, handler, key) {
 // 3. FUNÇÕES UTILITÁRIAS
 // ========================================================================
 
-function ArrowDraw(context, direction, startX, startY, width, height, color, lineWidth, style) {
-    let directionMultiplier;
-    if (direction === 'up') directionMultiplier = 1;
-    if (direction === 'down') directionMultiplier = -1;
-
-    let fillMode;
-    if (style === 'str') fillMode = 1;
-    if (style === 'fill') fillMode = 2;
-
-    context.beginPath();
-    context.strokeStyle = color;
-    context.fillStyle = color;
-    context.lineWidth = lineWidth;
-
-    let offsetX, offsetY;
-    startX += width / 2;
-    context.moveTo(startX, startY);
-
-    offsetX = width / 2;
-    offsetY = directionMultiplier * height / 2;
-    context.lineTo(startX + offsetX, startY + offsetY);
-
-    offsetX = width / 5;
-    offsetY = directionMultiplier * height / 2;
-    context.lineTo(startX + offsetX, startY + offsetY);
-
-    offsetX = width / 5;
-    offsetY = directionMultiplier * height;
-    context.lineTo(startX + offsetX, startY + offsetY);
-
-    offsetX = -width / 5;
-    offsetY = directionMultiplier * height;
-    context.lineTo(startX + offsetX, startY + offsetY);
-
-    offsetX = -width / 5;
-    offsetY = directionMultiplier * height / 2;
-    context.lineTo(startX + offsetX, startY + offsetY);
-
-    offsetX = -width / 2;
-    offsetY = directionMultiplier * height / 2;
-    context.lineTo(startX + offsetX, startY + offsetY);
-
-    context.closePath();
-    context.stroke();
-    if (fillMode === 2) context.fill();
-}
+// ArrowDraw moved to js/modules/central_indicators.js
 
 function initModalTabs() {
     bindOnce(document.querySelector('.modal-tabs'), 'click', function (e) {
@@ -328,21 +334,25 @@ function updateArrowSettings() {
     }
 }
 
-function handleCheckbox(elementId) {
-    bindOnce(document.getElementById(elementId), 'click', function () {
-        if (this.checked) {
-            localStorage.setItem(elementId, 'true');
-            return 1;
-        } else {
-            localStorage.setItem(elementId, 'false');
-            return 0;
+function handleCheckbox(elementId, onChange) {
+    const el = document.getElementById(elementId);
+    if (!el) return 0;
+    bindOnce(el, 'change', function () {
+        const val = this.checked ? 1 : 0;
+        localStorage.setItem(elementId, this.checked ? 'true' : 'false');
+        if (typeof onChange === 'function') onChange(val);
+        if (window.main && typeof window.main.indi === 'function') {
+            requestAnimationFrame(window.main.indi);
         }
     }, elementId);
 
     if (localStorage.getItem(elementId) === 'true') {
-        document.getElementById(elementId).setAttribute('checked', 'checked');
+        el.setAttribute('checked', 'checked');
+        el.checked = true;
         return 1;
     } else {
+        el.removeAttribute('checked');
+        el.checked = false;
         return 0;
     }
 }
@@ -419,24 +429,24 @@ function applyBackground(bgValue) {
 
 function Menu() {
     menuopen = OpenMenu();
-    color = handleCheckbox('color');
-    timer = handleCheckbox('timer');
-    max_obj = handleCheckbox('max_obj');
-    max_obj_color = handleCheckbox('max_obj_color');
+    color = handleCheckbox('color', v => { color = v; });
+    timer = handleCheckbox('timer', v => { timer = v; });
+    max_obj = handleCheckbox('max_obj', v => { max_obj = v; });
+    max_obj_color = handleCheckbox('max_obj_color', v => { max_obj_color = v; });
     Strelki_On = updateArrowSettings();
-    strelki_procent = handleCheckbox('strelki_procent');
+    strelki_procent = handleCheckbox('strelki_procent', v => { strelki_procent = v; });
     font_size = setupFontSizes('font_size');
     blok_shema = setupPatternImage('blok_shema');
-    odinak = handleCheckbox('odinak');
-    okrugl_on = handleCheckbox('okrugl_on');
-    onetiksec_on = handleCheckbox('onetiksec_on');
-    gorizontal_on = handleCheckbox('gorizontal_on');
-    poc = handleCheckbox('poc');
-    details = handleCheckbox('fotoprint');
-    imbalance_on = handleCheckbox('imbalance_on');
-    va_on = handleCheckbox('va_on');
-    extreme_on = handleCheckbox('extreme_on');
-    vwap_on = handleCheckbox('vwap_on');
+    odinak = handleCheckbox('odinak', v => { odinak = v; });
+    okrugl_on = handleCheckbox('okrugl_on', v => { okrugl_on = v; });
+    onetiksec_on = handleCheckbox('onetiksec_on', v => { onetiksec_on = v; });
+    gorizontal_on = handleCheckbox('gorizontal_on', v => { gorizontal_on = v; });
+    poc = handleCheckbox('poc', v => { poc = v; });
+    details = handleCheckbox('fotoprint', v => { details = v; });
+    imbalance_on = handleCheckbox('imbalance_on', v => { imbalance_on = v; });
+    va_on = handleCheckbox('va_on', v => { va_on = v; });
+    extreme_on = handleCheckbox('extreme_on', v => { extreme_on = v; });
+    vwap_on = handleCheckbox('vwap_on', v => { vwap_on = v; });
 
     // Footprint — vol spike ratio
     bindOnce(document.getElementById('vol_spike_ratio'), 'change', function () {
@@ -452,15 +462,15 @@ function Menu() {
     }
 
     // Odinak avançado — checkboxes
-    odinak_min_delta_on     = handleCheckbox('odinak_min_delta_on');
-    odinak_active_on        = handleCheckbox('odinak_active_on');
-    odinak_sort_delta       = handleCheckbox('odinak_sort_delta');
-    odinak_show_count       = handleCheckbox('odinak_show_count');
-    odinak_show_last        = handleCheckbox('odinak_show_last');
-    odinak_show_bar         = handleCheckbox('odinak_show_bar');
-    odinak_gradient_color   = handleCheckbox('odinak_gradient_color');
-    odinak_highlight_line   = handleCheckbox('odinak_highlight_line');
-    odinak_alert_confluence = handleCheckbox('odinak_alert_confluence');
+    odinak_min_delta_on     = handleCheckbox('odinak_min_delta_on', v => { odinak_min_delta_on = v; });
+    odinak_active_on        = handleCheckbox('odinak_active_on', v => { odinak_active_on = v; });
+    odinak_sort_delta       = handleCheckbox('odinak_sort_delta', v => { odinak_sort_delta = v; });
+    odinak_show_count       = handleCheckbox('odinak_show_count', v => { odinak_show_count = v; });
+    odinak_show_last        = handleCheckbox('odinak_show_last', v => { odinak_show_last = v; });
+    odinak_show_bar         = handleCheckbox('odinak_show_bar', v => { odinak_show_bar = v; });
+    odinak_gradient_color   = handleCheckbox('odinak_gradient_color', v => { odinak_gradient_color = v; });
+    odinak_highlight_line   = handleCheckbox('odinak_highlight_line', v => { odinak_highlight_line = v; });
+    odinak_alert_confluence = handleCheckbox('odinak_alert_confluence', v => { odinak_alert_confluence = v; });
 
     // Odinak avançado — numéricos
     bindOnce(document.getElementById('odinak_min_delta'), 'change', function () {
@@ -576,6 +586,72 @@ function Menu() {
         localStorage.setItem('obrez', obrez);
     }
 
+    // Precisão da Taxa
+    const precSelect = document.getElementById('price_precision_mode');
+    const customPrecInput = document.getElementById('custom_precision');
+    if (precSelect) {
+        precSelect.value = pricePrecisionMode;
+        if (customPrecInput) {
+            customPrecInput.value = customPrecisionVal;
+            customPrecInput.style.display = pricePrecisionMode === 'custom' ? 'inline-block' : 'none';
+        }
+        bindOnce(precSelect, 'change', function () {
+            pricePrecisionMode = this.value;
+            localStorage.setItem('vamod_precision_mode', pricePrecisionMode);
+            if (customPrecInput) {
+                customPrecInput.style.display = pricePrecisionMode === 'custom' ? 'inline-block' : 'none';
+            }
+            requestAnimationFrame(main.indi);
+        }, 'price_precision_mode');
+    }
+    if (customPrecInput) {
+        bindOnce(customPrecInput, 'change', function () {
+            customPrecisionVal = Math.max(1, Math.min(14, parseInt(this.value) || 9));
+            this.value = customPrecisionVal;
+            localStorage.setItem('vamod_custom_precision', customPrecisionVal);
+            requestAnimationFrame(main.indi);
+        }, 'custom_precision');
+    }
+
+    // Granularidade das barras horizontais
+    const granSelect = document.getElementById('bar_granularity_mode');
+    const customGranInput = document.getElementById('custom_granularity');
+    if (granSelect) {
+        granSelect.value = barGranularityMode;
+        if (customGranInput) {
+            customGranInput.value = customGranularityVal;
+            customGranInput.style.display = barGranularityMode === 'custom' ? 'inline-block' : 'none';
+        }
+        bindOnce(granSelect, 'change', function () {
+            barGranularityMode = this.value;
+            localStorage.setItem('vamod_granularity_mode', barGranularityMode);
+            if (customGranInput) {
+                customGranInput.style.display = barGranularityMode === 'custom' ? 'inline-block' : 'none';
+            }
+            requestAnimationFrame(main.indi);
+        }, 'bar_granularity_mode');
+    }
+    if (customGranInput) {
+        bindOnce(customGranInput, 'change', function () {
+            customGranularityVal = Math.max(5, Math.min(500, parseInt(this.value) || 100));
+            this.value = customGranularityVal;
+            localStorage.setItem('vamod_custom_granularity', customGranularityVal);
+            requestAnimationFrame(main.indi);
+        }, 'custom_granularity');
+    }
+
+    // Altura das barras verticais e footprint — ajustável no terminal
+    const candleHeightInput = document.getElementById('candle_height_pct');
+    if (candleHeightInput) {
+        candleHeightInput.value = candleHeightPct;
+        bindOnce(candleHeightInput, 'change', function () {
+            candleHeightPct = Math.max(10, Math.min(95, parseFloat(this.value) || 40));
+            this.value = candleHeightPct;
+            localStorage.setItem('vamod_candle_height_pct', candleHeightPct);
+            requestAnimationFrame(main.indi);
+        }, 'candle_height_pct');
+    }
+
     pair2 = $pair.getAttribute('data-val');
 
     bindOnce(document.getElementById('okrugl'), 'change', function () {
@@ -638,6 +714,7 @@ const Sign = function () {
         buyErrorCount = 0,
         sub_bin,
         sub_uid,
+        isCollecting = false,
         glob_hour,
         glob_min,
         glob_sec;
@@ -760,7 +837,7 @@ const Sign = function () {
                         ctx.moveTo(0, (rowHeight * index + rowHeight / 2));
                         ctx.lineTo((canvas.width / 2), (rowHeight * index + rowHeight / 2));
                         ctx.stroke();
-                        if (priceData[index][0] > main.data.data[0].close) ctx.fillStyle = 'rgba(210, 59, 59, 1)';
+                        if (Number(priceData[index][0]) > Number(main.data.data[0].close)) ctx.fillStyle = 'rgba(210, 59, 59, 1)';
                         ctx.font = ur_gist + 'px Verdana';
                         ctx.fillText(gorizontmini, ((canvas.width / 2) + 90) - (priceData[index][0].length * 8), (rowHeight * index) + rowHeight / 2 + 5);
                     }
@@ -771,7 +848,7 @@ const Sign = function () {
                         ctx.moveTo(0, (rowHeight * index + rowHeight / 2));
                         ctx.lineTo((canvas.width / 2), (rowHeight * index + rowHeight / 2));
                         ctx.stroke();
-                        if (priceData[index][0] > main.data.data[0].close) ctx.fillStyle = 'rgba(210, 59, 59, 1)';
+                        if (Number(priceData[index][0]) > Number(main.data.data[0].close)) ctx.fillStyle = 'rgba(210, 59, 59, 1)';
                         ctx.fillStyle = '#fff';
                         ctx.font = ur_gist + 'px Verdana';
                         ctx.fillText(testgorizont, ((canvas.width / 2) + 100) - (priceData[index][0].length * 8), (rowHeight * index) + rowHeight / 2 + 5);
@@ -800,31 +877,32 @@ const Sign = function () {
 
             barWidth = priceData[index][1];
 
-            // REGRA ÚNICA: preço > close = VERMELHO (vendedor/resistência), preço <= close = VERDE (comprador/suporte)
-            ctx.fillStyle = '#d75c48';
-            if (priceData[index][0] <= main.data.data[0].close) ctx.fillStyle = '#53a15f';
-            if (color === 1) {
-                if (priceData[index][0] <= main.data.data[0].close) {
-                    if (priceData[index][1] >= 5 && priceData[index][1] < 8) ctx.fillStyle = '#42804b';
-                    else if (priceData[index][1] >= 8 && priceData[index][1] < 10) ctx.fillStyle = '#315e38';
-                    else if (priceData[index][1] >= 10) ctx.fillStyle = '#203d24';
-                } else {
-                    if (priceData[index][1] >= 5 && priceData[index][1] < 8) ctx.fillStyle = '#bf3e2a';
-                    else if (priceData[index][1] >= 8 && priceData[index][1] < 10) ctx.fillStyle = '#963121';
-                    else if (priceData[index][1] >= 10) ctx.fillStyle = '#6e2418';
-                }
-            }
+            // [OF-6] CVD por nível no Profile Lateral — gradiente proporcional ao Delta
+            const buyV  = priceData[index][2] || 0;
+            const sellV = priceData[index][3] || 0;
+            const delta = buyV - sellV;
+            const totalLevelVol = priceData[index][1] || 1;
+            const buyRatio = totalLevelVol > 0 ? buyV / totalLevelVol : 0.5;
 
-            if (priceData[index][1] == 1) ctx.fillStyle = '#ffffff';
+            if (buyRatio > 0.55) {
+                // Dominância compradora: verde com intensidade proporcional
+                const intensity = Math.min(1.0, 0.4 + (buyRatio - 0.5) * 1.2);
+                ctx.fillStyle = `rgba(58, 253, 96, ${intensity.toFixed(2)})`;
+            } else if (buyRatio < 0.45) {
+                // Dominância vendedora: vermelho com intensidade proporcional
+                const intensity = Math.min(1.0, 0.4 + (0.5 - buyRatio) * 1.2);
+                ctx.fillStyle = `rgba(245, 67, 67, ${intensity.toFixed(2)})`;
+            } else {
+                // Equilíbrio / neutro
+                ctx.fillStyle = 'rgba(128, 128, 128, 0.6)';
+            }
+            if (priceData[index][1] == 1) ctx.fillStyle = 'rgba(255, 255, 255, 0.7)';
 
             ctx.fillRect(0, rowHeight * index, (barWidth / volumeScale) * volumeBarWidth, rowHeight - (rowHeight / 100));
 
             // Volume, delta buy/sell e preco absoluto permanentes a direita de cada barra
             const barEndX = (barWidth / volumeScale) * volumeBarWidth;
-            const priceAbs = parseFloat(priceData[index][0]).toString();
-            const buyV  = priceData[index][2] || 0;
-            const sellV = priceData[index][3] || 0;
-            const delta = buyV - sellV;
+            const priceAbs = fmtPrice(priceData[index][0]);
             const dStr  = (delta >= 0 ? '+' : '') + delta;
             ctx.fillStyle = delta > 0
                 ? 'rgba(58,253,96,0.75)'
@@ -930,7 +1008,8 @@ const Sign = function () {
 
         const tickScale = maxTicks / 100;
         const candleWidth = (canvas.width - 120) / periodValue;
-        const tickHeight = ((canvas.height / 100) * 20) / 100;
+        // Altura do candle vertical — controlada pelo terminal (candleHeightPct%)
+        const tickHeight = (canvas.height * (candleHeightPct / 100)) / 100;
 
         let dataticks = 0, hour, minute, clockStr;
         let plus;
@@ -938,6 +1017,7 @@ const Sign = function () {
         for (index = 0; index < periodValue; index++) {
             if (!candleData[index].tick) break;
             if (candleData[index].tick) dataticks = candleData[index].tick.length;
+            if (dataticks === 0) continue; // sem dados — não desenhar barra cinza vazia
             openPrices[index] = candleData[index].open;
 
             if (candleData[index].close < candleData[index].open) {
@@ -951,7 +1031,9 @@ const Sign = function () {
                 candleColors[index] = 'grey';
             }
 
-            ctx.fillRect(candleWidth * ((periodValue - 1) - index), canvas.height, candleWidth - (candleWidth / 100), 0 - (tickHeight * (dataticks / tickScale)));
+            // Candle vertical com altura FIXA (mesma % do footprint) — não cresce tick a tick
+            const candleFixedH = canvas.height * (candleHeightPct / 100);
+            ctx.fillRect(candleWidth * ((periodValue - 1) - index), canvas.height, candleWidth - (candleWidth / 100), -candleFixedH);
 
             ctx.fillStyle = '#fff';
             ctx.font = vremya_size + 'px Verdana';
@@ -1006,10 +1088,10 @@ const Sign = function () {
                 if (timer !== 1) minute = minute - 1;
             }
 
-            ctx.fillText(hour + ':' + minute + clockStr, candleWidth * ((periodValue - 1) - index), canvas.height - (tickHeight * (dataticks / tickScale)) - 10);
+            ctx.fillText(hour + ':' + minute + clockStr, candleWidth * ((periodValue - 1) - index), canvas.height - (canvas.height * (candleHeightPct / 100)) - 10);
 
             X_price[index] = candleWidth * ((periodValue - 1) - index);
-            Y_price[index] = canvas.height - (tickHeight * (dataticks / tickScale));
+            Y_price[index] = canvas.height - (canvas.height * (candleHeightPct / 100));
             dataticks = 0;
         }
     };
@@ -1053,33 +1135,33 @@ const Sign = function () {
             // Evitar divisão por zero para barras planas
             if (amplitude === 0) amplitude = barHigh * 0.0001; // 0.01% do preço
             
-            // Definir tamanho do bucket para ter ~20 níveis
-            const TARGET_LEVELS = 20;
-            let bucketSize = amplitude / TARGET_LEVELS;
-            
-            // Arredondar bucketSize para um valor "limpo" (potência de 10 próxima)
-            let magnitude = Math.pow(10, Math.floor(Math.log10(bucketSize)));
-            bucketSize = Math.ceil(bucketSize / magnitude) * magnitude;
-            
+            const targetLevels = getTargetLevels();
             convertedData = {};
-            // Calcula quantas casas decimais tem o bucketSize para arredondar corretamente
-            // Ex: bucketSize=0.000001 → decimalPlaces=6 → arredonda a 6 casas
-            const bsStr = bucketSize.toExponential();
-            const bsExp = parseInt(bsStr.split('e')[1] || '0');
-            const decimalPlaces = Math.max(0, -bsExp + 1);
 
-            for (let i = 0; i < dataticks; i++) {
-                // Arredondar preço para o bucket mais próximo
-                let rawPrice = data[j].tick[i].close;
-                // Arredondamento preciso usando decimalPlaces para evitar erros de float
-                // ex: Math.round(641.86728014 / 0.000001) * 0.000001 = 641.8672799999999
-                let bucketNum = parseFloat((Math.round(rawPrice / bucketSize) * bucketSize).toFixed(decimalPlaces));
-                // Chave = String() do número — sem zeros extras, igual ao que fmtPrice() retorna
-                let bucketKey = String(bucketNum);
+            if (targetLevels === 0) {
+                // === MODO EXATO: TICK REAL SEM ARREDONDAMENTO ARTIFICIAL ===
+                for (let i = 0; i < dataticks; i++) {
+                    let rawPrice = data[j].tick[i].close;
+                    let bucketKey = fmtPrice(rawPrice);
+                    if (!convertedData[bucketKey]) convertedData[bucketKey] = 1;
+                    else convertedData[bucketKey]++;
+                }
+            } else {
+                // === MODO BUCKETS ADAPTATIVOS ===
+                let bucketSize = amplitude / targetLevels;
+                let magnitude = Math.pow(10, Math.floor(Math.log10(bucketSize)));
+                bucketSize = Math.ceil(bucketSize / magnitude) * magnitude;
+                const bsStr = bucketSize.toExponential();
+                const bsExp = parseInt(bsStr.split('e')[1] || '0');
+                const decimalPlaces = Math.max(0, -bsExp + 1);
 
-                // Agregar volumes no mesmo bucket
-                if (!convertedData[bucketKey]) convertedData[bucketKey] = 1;
-                else convertedData[bucketKey]++;
+                for (let i = 0; i < dataticks; i++) {
+                    let rawPrice = data[j].tick[i].close;
+                    let bucketNum = parseFloat((Math.round(rawPrice / bucketSize) * bucketSize).toFixed(decimalPlaces));
+                    let bucketKey = fmtPrice(bucketNum);
+                    if (!convertedData[bucketKey]) convertedData[bucketKey] = 1;
+                    else convertedData[bucketKey]++;
+                }
             }
 
             rateandpoc = [];
@@ -1091,19 +1173,13 @@ const Sign = function () {
                 .sort((a, b) => Number(b[0]) - Number(a[0]));
             candlesdata.push(rapconverted);
             
-            // DEBUG: primeira barra — log completo para diagnóstico do footprint
+            // DEBUG: primeira barra — log de diagnóstico do footprint
             if (j === 0) {
                 console.log('[Profile Agregação j=0]', {
                     dataticks,
-                    ticksmax,
-                    tickScale,
-                    barHigh, barLow,
-                    amplitude: amplitude.toExponential(4),
-                    bucketSize: bucketSize.toExponential(4),
-                    decimalPlaces,
-                    niveis_agregados: rapconverted.length,
-                    primeiros_3_buckets: rapconverted.slice(0, 3).map(r => r[0] + ':' + r[1]),
-                    candleRowHeight_estimado: ((data[j].tick.length / (dataticks/100)) * (((canvas?.height||400) / 100) * 20) / 100) / (rapconverted.length || 1)
+                    niveis_exatos: rapconverted.length,
+                    modo: targetLevels === 0 ? 'EXATO' : 'BUCKET-' + targetLevels,
+                    primeiros_3: rapconverted.slice(0, 3).map(r => r[0] + ':' + r[1])
                 });
             }
         }
@@ -1149,40 +1225,18 @@ const Sign = function () {
             // P3: 'teste = []' era variável órfã nunca lida — removida
             let qnticks = candlesdata[i].length;
             if (qnticks === 0) continue; // Skip candles sem níveis de preço
+            let candleAbsorptionType = 'NONE';
             
-            candleRowHeight = ((data[i].tick.length / tickScale) * rowHeight) / qnticks;
+            // Distribui o espaço disponível (candleHeightPct% do canvas) igualmente entre
+            // todos os níveis reais — sem bucketing, igual ao volume profile lateral.
+            candleRowHeight = (canvas.height * (candleHeightPct / 100)) / qnticks;
             
-            // DEBUG: altura das barras após agregação
-            if (i === 0) {
-                console.log('[drawHorizontalVolume i=0]', {
-                    qnticks,
-                    'tick.length': data[i].tick.length,
-                    candleRowHeight: candleRowHeight.toFixed(4) + 'px',
-                    candleClose,
-                    candleHigh: candlesdata[i][0]?.[0],
-                    candleLow: candlesdata[i][qnticks-1]?.[0],
-                    details,
-                    poc_on: poc
-                });
-            }
             // Usar o tick mais antigo como close de referência para classificação Buy/Sell.
             // tick[0] é o mais recente (inserido por unshift), o último elemento é o mais antigo.
             // Para a vela atual (i===0) usamos o close real (último tick recebido = tick[0]).
             // Para velas fechadas usamos o close definitivo (tick[0], que já não muda).
             // IMPORTANTE: Não arredondar — preservar TODAS as casas decimais da Binomo
             candleClose = data[i].tick[0].close;
-            
-            // DEBUG: Log da precisão do close para verificar se temos 9+ decimais
-            if (i === 1 && Math.random() < 0.05) {
-                const closeStr = String(candleClose);
-                const decimals = closeStr.includes('.') ? closeStr.split('.')[1].length : 0;
-                console.log('[candleClose Precision]', {
-                    value: candleClose,
-                    string: closeStr,
-                    decimals: decimals,
-                    toPrecision16: candleClose.toPrecision(16)
-                });
-            }
 
             open[i] = openPrices[i]; // 'open' agora declarado como let no topo de Sign()
             candleHigh = candlesdata[i][0][0];
@@ -1307,19 +1361,9 @@ const Sign = function () {
             }
 
             for (let length = 0; length < qnticks; length++) {
-                // DEBUG: primeiro nível da primeira vela
-                if (i === 0 && length === 0) {
-                    console.log('[drawHorizontalVolume] Loop de níveis - primeiro nível:', {
-                        qnticks: qnticks,
-                        price: candlesdata[i][0][0],
-                        vol: candlesdata[i][0][1],
-                        pocmaxx: pocmaxx
-                    });
-                }
-
                 if (length > 0) {
-                    if (candlesdata[i][length][1] - candlesdata[i][length - 1][1] < 0 && candlesdata[i][length][0] > candleClose) negticksell++;
-                    if (candlesdata[i][length][0] <= candleClose) {
+                    if (candlesdata[i][length][1] - candlesdata[i][length - 1][1] < 0 && Number(candlesdata[i][length][0]) > Number(candleClose)) negticksell++;
+                    if (Number(candlesdata[i][length][0]) <= Number(candleClose)) {
                     } else {
                         // Fix P3: era "x - x >= 0" (sempre true). Agora compara com nível adjacente.
                         let diffSell = candlesdata[i][length][1] - candlesdata[i][length - 1][1];
@@ -1348,7 +1392,7 @@ const Sign = function () {
                 // Contadores de tick/buy/sell/delta acumulam sempre (fix P1 v0.0.3.5).
                 ticks += 1;
                 // REGRA ÚNICA: preço > close = SELL (vendedor/resistência), preço <= close = BUY (comprador/suporte)
-                if (candlesdata[i][length][0] > candleClose) {
+                if (Number(candlesdata[i][length][0]) > Number(candleClose)) {
                     // SELL — preço acima do close
                     buymaxall += 0;
                     sellmaxall += candlesdata[i][length][1];
@@ -1364,9 +1408,9 @@ const Sign = function () {
 
                 // REGRA ÚNICA: preço > close = VERMELHO (vendedor), preço <= close = VERDE (comprador)
                 ctx.fillStyle = '#930000';
-                if (candlesdata[i][length][0] <= candleClose) ctx.fillStyle = '#005811';
+                if (Number(candlesdata[i][length][0]) <= Number(candleClose)) ctx.fillStyle = '#005811';
                 if (color === 1) {
-                    if (candlesdata[i][length][0] <= candleClose) {
+                    if (Number(candlesdata[i][length][0]) <= Number(candleClose)) {
                         if (candlesdata[i][length][1] >= 6) ctx.fillStyle = '#002908';
                         if (candlesdata[i][length][1] >= 4 && candlesdata[i][length][1] < 6) ctx.fillStyle = '#0a4500';
                     } else {
@@ -1380,27 +1424,10 @@ const Sign = function () {
 
                 candleWidthCalc = (candleWidth / 100) * (candlesdata[i][length][1] / (pocmaxx / 100));
                 
-                // DEBUG: primeira barra da primeira vela
-                if (i === 0 && length === 0) {
-                    const barY = canvas.height - (candleRowHeight * (qnticks - length));
-                    const barHeight = candleRowHeight - (candleRowHeight / 100);
-                    console.log('[fillRect] Desenhando primeira barra horizontal:', {
-                        x: candleWidth * ((periodValue - 1) - i),
-                        y: barY,
-                        width: candleWidthCalc - ((candleWidthCalc / 100) * 10),
-                        height: barHeight,
-                        fillStyle: ctx.fillStyle,
-                        candleWidth, candleWidthCalc, candleRowHeight, qnticks, length,
-                        canvas_height: canvas.height,
-                        y_fora_canvas: barY < 0 || barY > canvas.height,
-                        height_negativa: barHeight <= 0
-                    });
-                }
-                
                 ctx.fillRect(candleWidth * ((periodValue - 1) - i), canvas.height - (candleRowHeight * (qnticks - length)), candleWidthCalc - ((candleWidthCalc / 100) * 10), candleRowHeight - (candleRowHeight / 100));
 
                 // [OF-1] Buy/Sell por celula — mostra buyVol e sellVol dentro de cada nivel
-                if (details === 1 && candleRowHeight >= 8) {
+                if (details === 1 && candleRowHeight >= 5) {
                     const levelVol  = candlesdata[i][length][1];
                     const isBuyLvl  = tick_color[length] === 'green';
                     const lvBuy     = isBuyLvl ? levelVol : 0;
@@ -1408,14 +1435,14 @@ const Sign = function () {
                     const cellX     = candleWidth * ((periodValue - 1) - i);
                     const cellY     = canvas.height - (candleRowHeight * (qnticks - length));
                     const cellW     = candleWidthCalc - ((candleWidthCalc / 100) * 10);
-                    ctx.font        = 'bold 8px Verdana';
+                    ctx.font        = candleRowHeight >= 8 ? 'bold 8px Verdana' : 'bold 7px Verdana';
                     // Buy (verde) a esquerda da celula
                     ctx.fillStyle   = 'rgba(58,253,96,0.90)';
-                    ctx.fillText(lvBuy, cellX + 2, cellY + candleRowHeight * 0.65);
+                    ctx.fillText(lvBuy, cellX + 2, cellY + candleRowHeight * 0.70);
                     // Sell (vermelho) a direita da celula
                     ctx.fillStyle   = 'rgba(245,67,67,0.90)';
                     const sellLabel = String(lvSell);
-                    ctx.fillText(sellLabel, cellX + cellW - (sellLabel.length * 5) - 2, cellY + candleRowHeight * 0.65);
+                    ctx.fillText(sellLabel, cellX + cellW - (sellLabel.length * 5) - 2, cellY + candleRowHeight * 0.70);
                     // Destaque de borda se delta do nivel for forte (|buy - sell| >= 5)
                     const lvDelta = lvBuy - lvSell;
                     if (Math.abs(lvDelta) >= 5) {
@@ -1505,6 +1532,7 @@ const Sign = function () {
                             const amp10 = (Number(candleHigh) - Number(candleLow)) * 0.10;
                             const isTopAbsorption = candleClose <= (Number(candleHigh) - amp10);
                             if (isTopAbsorption) {
+                                candleAbsorptionType = 'TOP_ABSORPTION';
                                 // ABSORCAO — vermelho (barrou a subida, preco voltou)
                                 ctx.fillStyle = `rgba(255,${Math.round(50 * (2 - intensity))},50,${alpha})`;
                                 ctx.font = 'bolder 20px Verdana';
@@ -1513,6 +1541,7 @@ const Sign = function () {
                                 ctx.fillStyle = '#ff9999';
                                 ctx.fillText('ABS', cx - 10, hitArea.hp - 26);
                             } else {
+                                candleAbsorptionType = 'TOP_AGGRESSION';
                                 // AGRESSAO — laranja (empurrou para cima, preco ficou no topo)
                                 ctx.fillStyle = `rgba(255,165,0,${alpha})`;
                                 ctx.font = 'bolder 20px Verdana';
@@ -1546,6 +1575,7 @@ const Sign = function () {
                             const amp10b = (Number(candleHigh) - Number(candleLow)) * 0.10;
                             const isBotAbsorption = candleClose >= (Number(candleLow) + amp10b);
                             if (isBotAbsorption) {
+                                candleAbsorptionType = 'BOT_ABSORPTION';
                                 // ABSORCAO — verde (barrou a queda, preco voltou)
                                 ctx.fillStyle = `rgba(50,${Math.round(200 + 55 * Math.min(intensity, 1))},50,${alpha})`;
                                 ctx.font = 'bolder 20px Verdana';
@@ -1554,6 +1584,7 @@ const Sign = function () {
                                 ctx.fillStyle = '#99ff99';
                                 ctx.fillText('ABS', cx - 10, hitArea.hp + hitArea.hh + 34);
                             } else {
+                                candleAbsorptionType = 'BOT_AGGRESSION';
                                 // AGRESSAO — laranja (empurrou para baixo, preco ficou no fundo)
                                 ctx.fillStyle = `rgba(255,165,0,${alpha})`;
                                 ctx.font = 'bolder 20px Verdana';
@@ -1566,12 +1597,12 @@ const Sign = function () {
                     }
                 }
 
-                if (main.hitTest(hitArea) || (selectedPrice === candlesdata[i][length][0])) {
+                if (main.hitTest(hitArea) || (Number(selectedPrice) === Number(candlesdata[i][length][0]))) {
                     const priceStr = candlesdata[i][length][0];
                     ctx.fillStyle = 'rgba(0, 33, 56, 0.61)';
                     ctx.fillRect((candleWidth * ((periodValue - 1) - i)) + hitArea.ww - 1, hitArea.hp + (hitArea.hh / 2) - 20, priceStr.slice(obrez).length * 10, 20);
                     ctx.fillStyle = 'rgba(210, 59, 59, 1)';
-                    if (candlesdata[i][length][0] <= candleClose) ctx.fillStyle = 'rgba(86, 176, 104, 1)';
+                    if (Number(candlesdata[i][length][0]) <= Number(candleClose)) ctx.fillStyle = 'rgba(86, 176, 104, 1)';
                     ctx.fillRect((candleWidth * ((periodValue - 1) - i)) + hitArea.ww - 1, hitArea.hp + (hitArea.hh / 2) - 40, String(candlesdata[i][length][1]).length * 15, 20);
                     ctx.beginPath();
                     ctx.strokeStyle = '#fff';
@@ -1613,385 +1644,7 @@ const Sign = function () {
             }
 
             ia = 0;
-            if (i === (qntcandles - 1)) {
-                ctx.font = 'bolder 14px Verdana';
-
-                // --- Montar lista de entradas Odinak ---
-                odList = [];
-                for (let z = 0; z <= 10; z++) {
-                    if (!tickszero[z]) continue;
-                    let varTotal = zeroticksell[z].total;
-                    if (varTotal <= 0) continue;
-                    if (tickszero[z][2] <= 0) continue;
-
-                    let buyVal  = zeroticksell[z].b;
-                    let sellVal = zeroticksell[z].s;
-                    let delta_  = buyVal + sellVal;
-                    let count_  = tickszero[z][4];
-                    let lastS_  = tickszero[z][5]; // índice da última vela
-
-                    // Filtro: delta mínimo
-                    if (odinak_min_delta_on === 1 && Math.abs(delta_) < odinak_min_delta) continue;
-                    // Filtro: nível ativo nas últimas N velas
-                    if (odinak_active_on === 1 && lastS_ > odinak_active_candles) continue;
-
-                    odList.push({ price: tickszero[z][0], buyVal, sellVal, delta: delta_, count: count_, lastSeen: lastS_, color: tickszero[z][3] });
-                }
-
-                // Ordenação
-                if (odinak_sort_delta === 1) {
-                    odList.sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta));
-                }
-
-                // --- Delta máx para barra de intensidade ---
-                let maxAbsDelta = 1;
-                if (odinak_show_bar === 1) {
-                    for (let e of odList) if (Math.abs(e.delta) > maxAbsDelta) maxAbsDelta = Math.abs(e.delta);
-                }
-
-                // --- Destaque de linhas no footprint (odinak_highlight_line) ---
-                if (odinak_highlight_line === 1) {
-                    for (let e of odList) {
-                        if (Math.abs(e.delta) < 3) continue; // só níveis relevantes
-                        // Encontrar posição Y do nível no footprint da vela i=0
-                        for (let lv = 0; lv < candlesdata[0].length; lv++) {
-                            if (candlesdata[0][lv][0] === e.price) {
-                                let lineY = canvas.height - (candleRowHeight * (candlesdata[0].length - lv));
-                                ctx.beginPath();
-                                ctx.strokeStyle = e.delta < 0 ? 'rgba(245,67,67,0.45)' : 'rgba(58,253,96,0.45)';
-                                ctx.lineWidth = 1;
-                                ctx.setLineDash([3, 4]);
-                                ctx.moveTo(0, lineY);
-                                ctx.lineTo(canvas.width - 120, lineY);
-                                ctx.stroke();
-                                ctx.setLineDash([]);
-                                ctx.lineWidth = 1;
-                                break;
-                            }
-                        }
-                    }
-                }
-
-                // --- Alerta de confluência ---
-                if (odinak_alert_confluence === 1 && odList.length > 0) {
-                    let currentClose = +data[0].tick[0].close;
-                    for (let e of odList) {
-                        let lvPrice = parseFloat(e.price);
-                        let dist = Math.abs(currentClose - lvPrice) / (lvPrice || 1);
-                        if (dist < 0.0005 && Math.abs(e.delta) >= 3) { // dentro de 0.05%
-                            ctx.font = 'bolder 12px Verdana';
-                            ctx.fillStyle = e.delta < 0 ? '#f54343' : '#3afd60';
-                            ctx.fillText('⚠ Confluência ' + e.price.slice(obrez), canvas.width - 290, 22);
-                            break;
-                        }
-                    }
-                }
-
-                // --- Desenhar painel — visual 2026 estilo Chinese Terminal ---
-                if (odList.length === 0) return;
-
-                const ROW_H   = 18;
-                const COL_ROW = 14;
-                const PAD_X   = 10;
-                const PAD_TOP = 8;
-                const HEADER  = 20;
-                const DATA_FONT = '11px monospace'; // fonte única usada em medição E render
-
-                // === Medir colunas com a fonte exata, antes de qualquer save/restore ===
-                ctx.save();
-                ctx.font = DATA_FONT;
-
-                // Maior preço da lista
-                let maxPriceW = 20;
-                for (const e of odList) {
-                    const w = ctx.measureText(e.price.slice(obrez)).width;
-                    if (w > maxPriceW) maxPriceW = w;
-                }
-                // Maior valor de BUY (pode ser 1-3 dígitos)
-                let maxBuyW = ctx.measureText('00').width;
-                for (const e of odList) {
-                    const w = ctx.measureText(String(e.buyVal)).width;
-                    if (w > maxBuyW) maxBuyW = w;
-                }
-                // Maior valor de SELL (pode ser -1 a -99)
-                let maxSellW = ctx.measureText('-00').width;
-                for (const e of odList) {
-                    const w = ctx.measureText(String(e.sellVal)).width;
-                    if (w > maxSellW) maxSellW = w;
-                }
-                // Maior valor de Delta (pode ser +99 a -99)
-                let maxDeltaW = ctx.measureText('+00').width;
-                for (const e of odList) {
-                    const dStr = (e.delta > 0 ? '+' : '') + e.delta;
-                    const w = ctx.measureText(dStr).width;
-                    if (w > maxDeltaW) maxDeltaW = w;
-                }
-                ctx.restore();
-
-                const GAP = 10; // espaço entre colunas
-                const COL_PRICE = 0;
-                const COL_B   = COL_PRICE + maxPriceW + GAP;
-                const COL_S   = COL_B     + maxBuyW   + GAP;
-                const COL_D   = COL_S     + maxSellW  + GAP;
-                const COL_BAR = COL_D     + maxDeltaW + GAP + 8; // +8 para o badge padding
-                const PANEL_W = PAD_X + COL_BAR + 50;
-
-                const panelX = canvas.width - 120 - PANEL_W - 4; // âncora direita: antes do painel de velas
-                const panelY0 = 50;          // abaixo da barra de controles
-                const panelH  = PAD_TOP + HEADER + COL_ROW + odList.length * ROW_H + 6;
-
-                // === FUNDO glassmorphism ===
-                ctx.save();
-
-                // Sombra suave
-                ctx.shadowColor = 'rgba(99,179,237,0.18)';
-                ctx.shadowBlur  = 18;
-                ctx.fillStyle   = 'rgba(6,10,22,0.82)';
-                ctx.beginPath();
-                ctx.roundRect(panelX, panelY0, PANEL_W, panelH, 8);
-                ctx.fill();
-                ctx.shadowBlur = 0;
-
-                // Borda neon superior (gradiente azul→roxo)
-                const grad = ctx.createLinearGradient(panelX, panelY0, panelX + PANEL_W, panelY0);
-                grad.addColorStop(0,   'rgba(99,179,237,0.7)');
-                grad.addColorStop(0.5, 'rgba(139,92,246,0.7)');
-                grad.addColorStop(1,   'rgba(99,179,237,0.7)');
-                ctx.strokeStyle = grad;
-                ctx.lineWidth   = 1.5;
-                ctx.beginPath();
-                ctx.roundRect(panelX, panelY0, PANEL_W, panelH, 8);
-                ctx.stroke();
-
-                // Linha brilhante no topo
-                ctx.strokeStyle = 'rgba(99,179,237,0.9)';
-                ctx.lineWidth = 1;
-                ctx.beginPath();
-                ctx.moveTo(panelX + 8, panelY0 + 1);
-                ctx.lineTo(panelX + PANEL_W - 8, panelY0 + 1);
-                ctx.stroke();
-
-                // === HEADER ===
-                const hdrY = panelY0 + PAD_TOP;
-
-                // Ícone radar pulsante (círculo)
-                ctx.fillStyle = '#3afd60';
-                ctx.beginPath();
-                ctx.arc(panelX + PAD_X + 5, hdrY + 6, 4, 0, Math.PI * 2);
-                ctx.fill();
-                ctx.fillStyle = 'rgba(58,253,96,0.25)';
-                ctx.beginPath();
-                ctx.arc(panelX + PAD_X + 5, hdrY + 6, 7, 0, Math.PI * 2);
-                ctx.fill();
-
-                ctx.fillStyle = '#a0c4ff';
-                ctx.font = 'bold 10px "Segoe UI", Arial';
-                ctx.fillText('ODINAK  ORDER FLOW', panelX + PAD_X + 16, hdrY + 10);
-
-                // Contador de níveis (badge topo direito)
-                ctx.fillStyle = 'rgba(99,179,237,0.15)';
-                ctx.beginPath();
-                ctx.roundRect(panelX + PANEL_W - 28, hdrY + 1, 22, 14, 4);
-                ctx.fill();
-                ctx.fillStyle = '#63b3ed';
-                ctx.font = 'bold 9px "Segoe UI", Arial';
-                ctx.fillText(odList.length + ' nv', panelX + PANEL_W - 26, hdrY + 11);
-
-                // Badge de tendência — delta cumulativo de todos os níveis
-                const cumDelta = odList.reduce((acc, e) => acc + e.delta, 0);
-                const trendStr = (cumDelta > 0 ? '↑ +' : '↓ ') + cumDelta;
-                const trendColor = cumDelta > 0 ? '#3afd60' : '#f54343';
-                ctx.font = 'bold 9px "Segoe UI", Arial';
-                ctx.fillStyle = trendColor;
-                ctx.fillText(trendStr, panelX + PAD_X + 16 + ctx.measureText('ODINAK  ORDER FLOW').width + 8, hdrY + 10);
-
-                // Linha separadora do header
-                const sepY = hdrY + HEADER;
-                const sepGrad = ctx.createLinearGradient(panelX + 4, sepY, panelX + PANEL_W - 4, sepY);
-                sepGrad.addColorStop(0,   'rgba(99,179,237,0)');
-                sepGrad.addColorStop(0.3, 'rgba(99,179,237,0.4)');
-                sepGrad.addColorStop(0.7, 'rgba(139,92,246,0.4)');
-                sepGrad.addColorStop(1,   'rgba(139,92,246,0)');
-                ctx.strokeStyle = sepGrad;
-                ctx.lineWidth = 1;
-                ctx.beginPath();
-                ctx.moveTo(panelX + 4, sepY);
-                ctx.lineTo(panelX + PANEL_W - 4, sepY);
-                ctx.stroke();
-
-                // === COLUNAS HEADER (mini labels) ===
-                // Fundo sutil atrás das labels de coluna
-                ctx.fillStyle = 'rgba(99,179,237,0.05)';
-                ctx.fillRect(panelX + 2, sepY + 2, PANEL_W - 4, COL_ROW);
-
-                ctx.fillStyle = 'rgba(148,163,184,0.75)';
-                ctx.font = 'bold 8px "Segoe UI", Arial';
-                const colLabelY = sepY + COL_ROW - 3;
-                ctx.fillText('PRICE',  panelX + PAD_X + COL_PRICE, colLabelY);
-                ctx.fillText('BUY',    panelX + PAD_X + COL_B,     colLabelY);
-                ctx.fillText('SELL',   panelX + PAD_X + COL_S,     colLabelY);
-                ctx.fillText('Δ',      panelX + PAD_X + COL_D,     colLabelY);
-                if (odinak_show_count === 1 || odinak_show_last === 1) {
-                    ctx.fillText('INF', panelX + PAD_X + COL_BAR, colLabelY);
-                }
-
-                // Linha fina separando labels de dados
-                ctx.strokeStyle = 'rgba(99,179,237,0.18)';
-                ctx.lineWidth = 1;
-                ctx.beginPath();
-                ctx.moveTo(panelX + 4, sepY + COL_ROW + 2);
-                ctx.lineTo(panelX + PANEL_W - 4, sepY + COL_ROW + 2);
-                ctx.stroke();
-
-                // === LINHAS DE DADOS ===
-                const dataY0 = sepY + COL_ROW + 6;
-
-                for (let idx = 0; idx < odList.length; idx++) {
-                    const e  = odList[idx];
-                    const ry = dataY0 + idx * ROW_H;
-
-                    // Cor base
-                    let isBear = e.delta < 0;
-                    let intensity = odinak_gradient_color === 1
-                        ? Math.min(Math.abs(e.delta) / maxAbsDelta, 1)
-                        : 1;
-                    // Fade por idade: lastSeen=1 → alpha 1.0 | lastSeen=5+ → alpha 0.4
-                    // Nível recente = cor viva. Nível velho = cor apagada.
-                    const ageAlpha = Math.max(0.4, 1.0 - (e.lastSeen - 1) * 0.15);
-                    let rowColor = isBear
-                        ? `rgba(245,${Math.round(67  + 60*(1-intensity))},67,${ageAlpha})`
-                        : `rgba(${Math.round(30*(1-intensity))},${Math.round(200 + 53*intensity)},${Math.round(60*(1-intensity))},${ageAlpha})`;
-
-                    // Fundo alternado nas linhas
-                    if (idx % 2 === 0) {
-                        ctx.fillStyle = 'rgba(255,255,255,0.03)';
-                        ctx.fillRect(panelX + 2, ry - ROW_H + 5, PANEL_W - 4, ROW_H);
-                    }
-
-                    // Barra de intensidade (faixa esquerda)
-                    if (odinak_show_bar === 1) {
-                        let barW = Math.round((PANEL_W - 4) * 0.85 * (Math.abs(e.delta) / maxAbsDelta));
-                        ctx.fillStyle = isBear ? 'rgba(245,67,67,0.08)' : 'rgba(58,253,96,0.08)';
-                        ctx.fillRect(panelX + 2, ry - ROW_H + 5, barW, ROW_H);
-                    }
-
-                    // Highlight linha ativa (se o preço atual está próximo)
-                    let lvPrice = parseFloat(e.price);
-                    let currentClose2 = data[0] && data[0].tick && data[0].tick[0] ? +data[0].tick[0].close : 0;
-                    let isNear = currentClose2 > 0 && Math.abs(currentClose2 - lvPrice) / (lvPrice || 1) < 0.0005;
-                    if (isNear) {
-                        ctx.fillStyle = isBear ? 'rgba(245,67,67,0.12)' : 'rgba(58,253,96,0.12)';
-                        ctx.fillRect(panelX + 2, ry - ROW_H + 5, PANEL_W - 4, ROW_H);
-                        // Borda esquerda de destaque
-                        ctx.fillStyle = rowColor;
-                        ctx.fillRect(panelX + 2, ry - ROW_H + 5, 2, ROW_H);
-                    }
-
-                    const textY = ry - 3;
-
-                    // PREÇO — mesma fonte DATA_FONT usada na medição
-                    ctx.fillStyle = rowColor;
-                    ctx.font = DATA_FONT;
-                    ctx.fillText(e.price.slice(obrez), panelX + PAD_X + COL_PRICE, textY);
-
-                    // BUY/SELL — mini barra de proporção visual
-                    const totalVS  = Math.abs(e.buyVal) + Math.abs(e.sellVal);
-                    const buyRatio = totalVS > 0 ? Math.abs(e.buyVal) / totalVS : 0.5;
-                    const barX     = panelX + PAD_X + COL_B;
-                    const barW     = maxBuyW + GAP + maxSellW; // ocupa espaço das duas colunas
-                    const buyBarW  = Math.round(barW * buyRatio);
-                    const sellBarW = barW - buyBarW;
-                    const barTop   = ry - ROW_H + 7;
-                    const barH     = ROW_H - 6;
-                    // fundo escuro
-                    ctx.fillStyle = 'rgba(255,255,255,0.06)';
-                    ctx.fillRect(barX, barTop, barW, barH);
-                    // segmento BUY (verde)
-                    ctx.fillStyle = 'rgba(58,253,96,0.55)';
-                    ctx.fillRect(barX, barTop, buyBarW, barH);
-                    // segmento SELL (vermelho)
-                    ctx.fillStyle = 'rgba(245,67,67,0.55)';
-                    ctx.fillRect(barX + buyBarW, barTop, sellBarW, barH);
-                    // percentual BUY sobre a barra (ex: "73%")
-                    ctx.fillStyle = '#ffffff';
-                    ctx.font = 'bold 8px "Segoe UI", Arial';
-                    ctx.fillText(Math.round(buyRatio * 100) + '%', barX + 2, textY - 1);
-
-                    // DELTA — badge colorido
-                    ctx.font = DATA_FONT;
-                    let dStr   = (e.delta > 0 ? '+' : '') + e.delta;
-                    let dMeasW = ctx.measureText(dStr).width + 8;
-                    ctx.fillStyle = isBear ? 'rgba(245,67,67,0.22)' : 'rgba(58,253,96,0.22)';
-                    ctx.beginPath();
-                    ctx.roundRect(panelX + PAD_X + COL_D - 2, ry - ROW_H + 6, dMeasW, ROW_H - 2, 3);
-                    ctx.fill();
-                    ctx.fillStyle = rowColor;
-                    ctx.font = DATA_FONT;
-                    ctx.fillText(dStr, panelX + PAD_X + COL_D + 2, textY);
-
-                    // BADGES opcionais (count x / lastSeen v)
-                    let bx = panelX + PAD_X + COL_BAR;
-                    if (odinak_show_count === 1 && e.count > 0) {
-                        ctx.fillStyle = 'rgba(99,179,237,0.18)';
-                        ctx.beginPath();
-                        ctx.roundRect(bx, ry - ROW_H + 6, 22, ROW_H - 2, 3);
-                        ctx.fill();
-                        ctx.fillStyle = '#63b3ed';
-                        ctx.font = 'bold 9px "Segoe UI", Arial';
-                        ctx.fillText('x' + e.count, bx + 3, textY - 1);
-                        bx += 26;
-                    }
-                    if (odinak_show_last === 1) {
-                        ctx.fillStyle = 'rgba(148,163,184,0.15)';
-                        ctx.beginPath();
-                        ctx.roundRect(bx, ry - ROW_H + 6, 22, ROW_H - 2, 3);
-                        ctx.fill();
-                        ctx.fillStyle = '#94a3b8';
-                        ctx.font = 'bold 9px "Segoe UI", Arial';
-                        ctx.fillText(e.lastSeen + 'v', bx + 3, textY - 1);
-                    }
-                }
-
-                // Linha de preço atual flutuante — referência visual dentro do painel
-                const currentClose2 = data[0]?.tick?.[0]?.close;
-                if (currentClose2 && odList.length >= 2) {
-                    const topPrice    = parseFloat(odList[0].price);
-                    const bottomPrice = parseFloat(odList[odList.length - 1].price);
-                    const priceRange  = topPrice - bottomPrice;
-                    if (priceRange > 0) {
-                        const ratio  = (topPrice - currentClose2) / priceRange;
-                        const clampR = Math.max(0, Math.min(1, ratio));
-                        const lineY  = dataY0 + clampR * (odList.length * ROW_H);
-                        // Linha pontilhada branca
-                        ctx.strokeStyle = 'rgba(255,255,255,0.55)';
-                        ctx.lineWidth   = 1;
-                        ctx.setLineDash([2, 3]);
-                        ctx.beginPath();
-                        ctx.moveTo(panelX + 4,           lineY);
-                        ctx.lineTo(panelX + PANEL_W - 4, lineY);
-                        ctx.stroke();
-                        ctx.setLineDash([]);
-                        // Triângulo indicador à esquerda
-                        ctx.fillStyle = 'rgba(255,255,255,0.75)';
-                        ctx.beginPath();
-                        ctx.moveTo(panelX + 4,  lineY - 4);
-                        ctx.lineTo(panelX + 4,  lineY + 4);
-                        ctx.lineTo(panelX + 11, lineY);
-                        ctx.closePath();
-                        ctx.fill();
-                    }
-                }
-
-                // Borda inferior sutil
-                ctx.strokeStyle = 'rgba(99,179,237,0.15)';
-                ctx.lineWidth = 1;
-                ctx.beginPath();
-                ctx.moveTo(panelX + 8, panelY0 + panelH - 1);
-                ctx.lineTo(panelX + PANEL_W - 8, panelY0 + panelH - 1);
-                ctx.stroke();
-
-                ctx.restore();
-            }
+            // (DOM block moved outside candle loop to guarantee execution)
 
             avgdelta += delta > 0 ? delta : delta * -1;
             // cumulativedelta é calculado no final para seguir a ordem cronológica
@@ -2016,6 +1669,7 @@ const Sign = function () {
                         buy_vol:    buymaxall,
                         sell_vol:   sellmaxall,
                         ticks,
+                        absorption_type: candleAbsorptionType,
                         // Odinak levels snapshot
                         odinak: odList ? odList.map(e => ({
                             price:   e.price,
@@ -2396,288 +2050,31 @@ const Sign = function () {
                 po_up = 2;
             }
 
-            // Setas grandes — taxa em tempo real (vela atual i===0)
-            if (Strelki_On === 1) {
-                if (i === 0) {
-                    const centerX = (canvas.width / 2);
-                    const centerY = (canvas.height / 10);
-                    arrow_down_x = centerX;
-                    arrow_down_y = centerY + 330;
-                    ctx.font = ur_str_size + 'px Verdana';
-                    // Pega o tick mais recente da vela atual (tick[0] = mais recente por unshift)
-                    const liveClose = data[0].tick && data[0].tick.length > 0
-                        ? data[0].tick[0].close
-                        : candleClose;
-                    // Formata com a precisão do ativo (assetPrecision vindo do metadado da Binomo)
-                    const closeFmt = fmtPrice(liveClose);
-
-                    // OF-4: Press5 — pressao dos ultimos 5 ticks em tempo real
-                    // +1 por tick que subiu, -1 por tick que desceu, 0 = igual
-                    let press5val = 0;
-                    if (data[0].tick && data[0].tick.length >= 2) {
-                        const last5 = data[0].tick.slice(0, Math.min(5, data[0].tick.length));
-                        for (let p = 0; p < last5.length - 1; p++) {
-                            // tick[0]=mais recente, entao comparamos tick[p] vs tick[p+1]
-                            if (last5[p].close > last5[p+1].close)      press5val++;
-                            else if (last5[p].close < last5[p+1].close) press5val--;
-                        }
-                    }
-                    // Mini barra de pressao: segmentos coloridos abaixo do preco
-                    {
-                        const barBaseX = centerX + 30;
-                        const barBaseY = arrow_down_y / 1.6 + 18;
-                        const segW = 10, segH = 6, segGap = 2;
-                        const totalSegs = 4; // range -4 a +4
-                        for (let s = -totalSegs; s <= totalSegs; s++) {
-                            const sx = barBaseX + (s + totalSegs) * (segW + segGap);
-                            const active = press5val >= 0 ? (s >= 0 && s <= press5val)
-                                                          : (s <= 0 && s >= press5val);
-                            ctx.fillStyle = active
-                                ? (press5val > 0 ? 'rgba(58,253,96,0.85)' : 'rgba(245,67,67,0.85)')
-                                : 'rgba(255,255,255,0.15)';
-                            ctx.fillRect(sx, barBaseY, segW, segH);
-                        }
-                        // Valor numerico ao lado
-                        ctx.font = 'bold 10px Verdana';
-                        ctx.fillStyle = press5val > 0 ? '#3afd60' : press5val < 0 ? '#f54343' : '#ffffff';
-                        ctx.fillText((press5val > 0 ? '+' : '') + press5val,
-                            barBaseX + (totalSegs * 2 + 1) * (segW + segGap) + 4,
-                            barBaseY + segH);
-                    }
-                    if (color_text === '#d75c48') {
-                        ArrowDraw(ctx, 'up', centerX, centerY, 150, 150, 'green', 1, 'str');
-                        ArrowDraw(ctx, 'down', arrow_down_x, arrow_down_y, 150, 150, 'red', 1, 'fill');
-                        ctx.fillText(closeFmt, centerX + 30, arrow_down_y / 1.6);
-                        if (strelki_procent === 1) {
-                            ctx.fillStyle = '#fff';
-                            ctx.fillText(rash_down + '%', centerX + 50, arrow_down_y / po_up * 1.5);
-                            ctx.fillText(rash_up + '%', centerX + 50, arrow_down_y / po_up);
-                        }
-                    } else if (color_text === '#008f1d') {
-                        ArrowDraw(ctx, 'up', centerX, centerY, 150, 150, 'green', 1, 'fill');
-                        ArrowDraw(ctx, 'down', arrow_down_x, arrow_down_y, 150, 150, 'red', 1, 'str');
-                        ctx.fillText(closeFmt, centerX + 30, arrow_down_y / 1.6);
-                        if (strelki_procent === 1) {
-                            ctx.fillStyle = '#fff';
-                            ctx.fillText(rash_down + '%', centerX + 50, arrow_down_y / po_up * 1.5);
-                            ctx.fillText(rash_up + '%', centerX + 50, arrow_down_y / po_up);
-                        }
-                    } else if (color_text === '#ffffff') {
-                        ArrowDraw(ctx, 'up', centerX, centerY, 150, 150, 'green', 1, 'str');
-                        ArrowDraw(ctx, 'down', arrow_down_x, arrow_down_y, 150, 150, 'red', 1, 'str');
-                        ctx.fillText((closeFmt + ' fechou no vol. máx.'), centerX + 30, arrow_down_y / 1.6);
-                        if (strelki_procent === 1) {
-                            ctx.fillStyle = '#fff';
-                            ctx.fillText(rash_down + '%', centerX + 50, arrow_down_y / po_up * 1.5);
-                            ctx.fillText(rash_up + '%', centerX + 50, arrow_down_y / po_up);
-                        }
-                    }
-                }
+            // Setas grandes centrais e Press5 — taxa em tempo real (vela atual i===0)
+            if (Strelki_On === 1 && i === 0) {
+                renderCentralIndicators(ctx, canvas, data, candleClose, color_text, strelki_procent, rash_up, rash_down, po_up);
             }
         }
 
-        // Helper: converte preço real → coordenada Y do footprint
-        // Usa candleRowHeight e qnticks armazenados em each cd_info entry
-        function priceToY(price, c) {
-            if (!c.levels || c.levels.length < 2) return c.y;
-            const high = c.highPrice;
-            const low  = c.lowPrice;
-            if (high === low) return canvas.height - c.candleRowHeight;
-            // Clamp: se VWAP sair do range, prender no extremo
-            const p = Math.max(low, Math.min(high, price));
-            // level index 0 = topo (high), index qnticks-1 = fundo (low)
-            // Y do topo:   canvas.height - candleRowHeight * qnticks
-            // Y do fundo:  canvas.height - candleRowHeight
-            const yTop    = canvas.height - c.candleRowHeight * c.qnticks;
-            const yBottom = canvas.height - c.candleRowHeight;
-            const ratio   = (high - p) / (high - low); // 0=topo, 1=fundo
-            return yTop + ratio * (yBottom - yTop);
-        }
+        // [NOVOS ANALÍTICOS DE ORDER FLOW (CD, VWAP, Naked POCs)]
+        renderOrderFlowAnalytics(ctx, canvas, all_cd_info, details, vwap_on);
 
-        // [NOVOS ANALÍTICOS DE ORDER FLOW]
-        if (details === 1 && all_cd_info.length > 0) {
-            let running_cd = 0;
-            let cumBuyVol = 0, cumBuyPV = 0;
-            let cumSellVol = 0, cumSellPV = 0;
-            let buyVwapPath = [], sellVwapPath = [];
-            let nakedPOCs = [];
-
-            // Varremos de trás pra frente (mais velha -> mais nova)
-            for (let k = all_cd_info.length - 1; k >= 0; k--) {
-                let current = all_cd_info[k];
-                
-                // --- 1. Cumulative Delta ---
-                running_cd += current.delta;
-                ctx.font = '14px Verdana';
-                ctx.fillStyle = running_cd > 0 ? '#3afd60' : running_cd < 0 ? '#f54343' : '#ffffff';
-                ctx.fillText("CD:" + (running_cd > 0 ? '+' : '') + running_cd, current.x, current.y - (current.vremya_size * 9.6));
-
-                // --- 2. Delta Decay (Exhaustion) ---
-                if (k <= all_cd_info.length - 3) {
-                    let prev1 = all_cd_info[k + 1];
-                    let prev2 = all_cd_info[k + 2];
-                    
-                    if (current.isBullish && prev1.isBullish && prev2.isBullish) {
-                        if (current.delta > 0 && prev1.delta > 0 && prev2.delta > 0) {
-                            if (current.delta < prev1.delta && prev1.delta < prev2.delta) {
-                                ctx.font = '18px Verdana';
-                                ctx.fillStyle = '#ff9900';
-                                ctx.fillText("⏳", current.candleX - 10, current.y - (current.vremya_size * 10.6));
-                            }
-                        }
-                    }
-                    if (current.isBearish && prev1.isBearish && prev2.isBearish) {
-                        if (current.delta < 0 && prev1.delta < 0 && prev2.delta < 0) {
-                            if (current.delta > prev1.delta && prev1.delta > prev2.delta) { // Approaching 0
-                                ctx.font = '18px Verdana';
-                                ctx.fillStyle = '#ff9900';
-                                ctx.fillText("⏳", current.candleX - 10, current.y - (current.vremya_size * 10.6));
-                            }
-                        }
-                    }
-                }
-
-                // --- 3. Bid/Ask VWAP — preço real por nível via tick_color ---
-                if (vwap_on === 1 && current.levels) {
-                    for (const lv of current.levels) {
-                        if (lv.vol <= 0) continue;
-                        if (lv.isBuy) {
-                            cumBuyVol += lv.vol;
-                            cumBuyPV  += lv.price * lv.vol;
-                        } else {
-                            cumSellVol += lv.vol;
-                            cumSellPV  += lv.price * lv.vol;
-                        }
-                    }
-                    // Converter preço VWAP → Y usando o mapeamento real do footprint
-                    if (cumBuyVol > 0) {
-                        const buyVwapPrice = cumBuyPV / cumBuyVol;
-                        buyVwapPath.push({ x: current.candleX, y: priceToY(buyVwapPrice, current) });
-                    }
-                    if (cumSellVol > 0) {
-                        const sellVwapPrice = cumSellPV / cumSellVol;
-                        sellVwapPath.push({ x: current.candleX, y: priceToY(sellVwapPrice, current) });
-                    }
-                }
-
-                // --- 4. Naked POCs ---
-                // Checar quebra de Naked POCs anteriores
-                for (let p = nakedPOCs.length - 1; p >= 0; p--) {
-                    let poc = nakedPOCs[p];
-                    if (poc.active) {
-                        let cHigh = Math.max(current.highPrice, current.lowPrice);
-                        let cLow = Math.min(current.highPrice, current.lowPrice);
-                        if (poc.price >= cLow && poc.price <= cHigh) {
-                            poc.active = false;
-                            poc.endX = current.candleX;
-                        }
-                    }
-                }
-
-                // Identificar novo POC extremo
-                let imbalance = Math.abs(current.delta) / current.totalVol;
-                if (imbalance >= 0.65 && current.totalVol > 15) {
-                    nakedPOCs.push({
-                        price: current.pocPrice,  // OF-5: armazena preco real, Y recalculado a cada frame
-                        startX: current.candleX,
-                        endX: canvas.width,
-                        isBuy: current.delta > 0,
-                        active: true
-                    });
-                }
-            }
-
-            // --- Desenhar Bid/Ask VWAP ---
-            if (vwap_on === 1) {
-                // Compradores (Verde)
-                if (buyVwapPath.length > 1) {
-                    ctx.beginPath();
-                    ctx.setLineDash([4, 4]);
-                    ctx.strokeStyle = '#00ff00';
-                    ctx.lineWidth = 1.5;
-                    ctx.moveTo(buyVwapPath[0].x, buyVwapPath[0].y);
-                    for (let n = 1; n < buyVwapPath.length; n++) ctx.lineTo(buyVwapPath[n].x, buyVwapPath[n].y);
-                    ctx.stroke();
-                }
-                // Vendedores (Vermelha)
-                if (sellVwapPath.length > 1) {
-                    ctx.beginPath();
-                    ctx.setLineDash([4, 4]);
-                    ctx.strokeStyle = '#ff0000';
-                    ctx.lineWidth = 1.5;
-                    ctx.moveTo(sellVwapPath[0].x, sellVwapPath[0].y);
-                    for (let n = 1; n < sellVwapPath.length; n++) ctx.lineTo(sellVwapPath[n].x, sellVwapPath[n].y);
-                    ctx.stroke();
-                }
-                ctx.setLineDash([]);
-            }
-
-            // --- Desenhar Naked POCs ---
-            // OF-5: usa preco real + priceToY() para recalcular Y a cada frame
-            // Evita posicionamento incorreto quando candleRowHeight muda com novos ticks
-            const pocRef = all_cd_info.length > 0 ? all_cd_info[0] : null;
-            ctx.setLineDash([2, 2]);
-            ctx.lineWidth = 1.5;
-            for (let poc of nakedPOCs) {
-                if (!pocRef) continue;
-                const pocY = priceToY(poc.price, pocRef);
-                ctx.beginPath();
-                ctx.strokeStyle = poc.isBuy ? '#00ff00' : '#ff0000';
-                let finalX = poc.active ? canvas.width : poc.endX;
-                ctx.moveTo(poc.startX, pocY);
-                ctx.lineTo(finalX, pocY);
-                ctx.stroke();
-            }
-            ctx.setLineDash([]);
-        }
-
-        // [FASE 4] Micro-VWAP Ancorada — versão corrigida
-        // Usa all_cd_info (já populado com levels + candleRowHeight + qnticks)
-        // para garantir que o mapeamento Y é consistente com o footprint
-        if (vwap_on === 1 && all_cd_info.length > 0) {
-
-            // Helper: converte preço real → Y pixel usando o mapeamento do footprint
-            // (mesma função usada pelo Bid/Ask VWAP acima)
-            let cumVol = 0, cumPV = 0;
-            let vwapPath = [];
-
-            // Varre do mais velho ao mais novo (all_cd_info[last] = mais velho)
-            for (let k = all_cd_info.length - 1; k >= 0; k--) {
-                const c = all_cd_info[k];
-                if (!c.levels || c.levels.length === 0) continue;
-
-                // Acumular todos os níveis da vela (preço real × volume)
-                for (const lv of c.levels) {
-                    if (lv.vol > 0) {
-                        cumVol += lv.vol;
-                        cumPV  += lv.price * lv.vol;
-                    }
-                }
-
-                if (cumVol > 0) {
-                    const vwapPrice = cumPV / cumVol;
-                    vwapPath.push({ x: c.candleX, y: priceToY(vwapPrice, c) });
-                }
-            }
-
-            if (vwapPath.length > 1) {
-                ctx.beginPath();
-                ctx.strokeStyle = '#e040fb'; // Roxa Institucional
-                ctx.lineWidth = 2;
-                for (let k = 0; k < vwapPath.length; k++) {
-                    if (k === 0) ctx.moveTo(vwapPath[k].x, vwapPath[k].y);
-                    else ctx.lineTo(vwapPath[k].x, vwapPath[k].y);
-                }
-                ctx.stroke();
-                ctx.lineWidth = 1;
-            }
-        }
+        // =====================================================================
+        // === PAINEL DOM PERMANENTE & ODINAK (CYBER TERMINAL 2026 - ELITE) ===
+        // Executado sempre após o término do processamento de todas as velas
+        // =====================================================================
+        odList = renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data, obrez, candleHeightPct);
 
         if (isVisible($preload)) {
             console.log('Carregamento concluído');
             hideElement($preload, 'fade');
         }
     };
+
+    // Módulos especializados extraídos para js/modules/:
+    // - js/modules/dom_panel.js (renderDOMPanel)
+    // - js/modules/orderflow_analytics.js (priceToY, renderOrderFlowAnalytics)
+    // - js/modules/central_indicators.js (ArrowDraw, renderCentralIndicators)
 
     this.connectWebSocket = function (pairName = 'EURUSD', barSize = 60) {
         if (!VAMOD_WS_SECRET) {
@@ -2740,9 +2137,14 @@ const Sign = function () {
                 updateWsStatus('error');
                 main.reconnectDelay = Math.min((main.reconnectDelay || 1000) * 2, 30000);
                 console.log(`Conexão fechada... Reconectando em ${main.reconnectDelay / 1000}s`);
-                setTimeout(() => {
-                    main.connectWebSocket($pair.getAttribute('data-val'), $size.value);
-                }, main.reconnectDelay);
+                // Não reconectar se há coleta ativa (modo headless)
+                if (!main.isCollecting) {
+                    setTimeout(() => {
+                        main.connectWebSocket($pair.getAttribute('data-val'), $size.value);
+                    }, main.reconnectDelay);
+                } else {
+                    console.log('Não reconectando: coleta ativa em andamento');
+                }
             };
 
             websocket.onmessage = function (event) {
@@ -2759,6 +2161,13 @@ const Sign = function () {
                     if (parsed.type === 'auth_error') {
                         updateWsStatus('error');
                         console.log('Proxy falhou a autenticação:', parsed.message);
+                        return;
+                    }
+                    // Tratamento de erro collector_busy - outra pagina conectada
+                    if (parsed.errors && parsed.errors[0] && parsed.errors[0].includes('collector_busy')) {
+                        console.log('Erro collector_busy detectado: outra página ou modo headless ativo');
+                        updateWsStatus('error');
+                        main.isCollecting = true; // Impedir reconexão automática
                         return;
                     }
                     if (!parsed.data || !parsed.data[0] || !parsed.data[0].assets) return;
@@ -2871,8 +2280,10 @@ const Sign = function () {
                         console.log('Autenticando via proxy (reconexão)');
                     };
                 } else {
-                    websocket.send('unsubscribe:' + main.data.pair);
-                    console.log('unsubscribe:' + main.data.pair);
+                    // Usar main.data.pair se disponível, senão usar pairName
+                    const pairToUse = main.data && main.data.pair ? main.data.pair : pairName;
+                    websocket.send('unsubscribe:' + pairToUse);
+                    console.log('unsubscribe:' + pairToUse);
                     websocket.send('subscribe:' + pairName);
                     console.log('subscribe:' + pairName);
                 }
@@ -3110,27 +2521,42 @@ const Sign = function () {
                 }
             }
             if (allPrices.length > 0) {
-                // 2. Calcular amplitude global e bucketSize (mesmo algoritmo do drawHorizontalVolume)
-                let gHigh = allPrices.reduce((a, b) => a > b ? a : b, allPrices[0]);
-                let gLow  = allPrices.reduce((a, b) => a < b ? a : b, allPrices[0]);
-                let amp   = gHigh - gLow || gHigh * 0.0001;
-                let bSize = amp / 20;
-                let mag   = Math.pow(10, Math.floor(Math.log10(bSize)));
-                bSize = Math.ceil(bSize / mag) * mag;
-                const bsExp = parseInt(bSize.toExponential().split('e')[1] || '0');
-                const dp    = Math.max(0, -bsExp + 1);
-                // 3. Agregar em buckets com buy/sell por variacao tick-a-tick
+                const tLevels = getTargetLevels();
                 let buckets = {};
-                for (let k = 0; k < allPrices.length; k++) {
-                    let p   = allPrices[k];
-                    let bn  = parseFloat((Math.round(p / bSize) * bSize).toFixed(dp));
-                    let key = bn.toFixed(10);
-                    if (!buckets[key]) buckets[key] = { total: 0, buy: 0, sell: 0 };
-                    buckets[key].total++;
-                    // Direcao: rate subiu vs tick anterior = buy, desceu = sell
-                    if (k > 0) {
-                        if (p > allPrices[k-1])      buckets[key].buy++;
-                        else if (p < allPrices[k-1]) buckets[key].sell++;
+
+                if (tLevels === 0) {
+                    // === MODO EXATO: TICK REAL SEM BUCKETS ===
+                    for (let k = 0; k < allPrices.length; k++) {
+                        let p = allPrices[k];
+                        let key = fmtPrice(p);
+                        if (!buckets[key]) buckets[key] = { total: 0, buy: 0, sell: 0 };
+                        buckets[key].total++;
+                        if (k > 0) {
+                            if (p > allPrices[k - 1])      buckets[key].buy++;
+                            else if (p < allPrices[k - 1]) buckets[key].sell++;
+                        }
+                    }
+                } else {
+                    // === MODO BUCKETS PROPORCIONAIS ===
+                    let gHigh = allPrices.reduce((a, b) => a > b ? a : b, allPrices[0]);
+                    let gLow  = allPrices.reduce((a, b) => a < b ? a : b, allPrices[0]);
+                    let amp   = gHigh - gLow || gHigh * 0.0001;
+                    let bSize = amp / tLevels;
+                    let mag   = Math.pow(10, Math.floor(Math.log10(bSize)));
+                    bSize = Math.ceil(bSize / mag) * mag;
+                    const bsExp = parseInt(bSize.toExponential().split('e')[1] || '0');
+                    const dp    = Math.max(0, -bsExp + 1);
+
+                    for (let k = 0; k < allPrices.length; k++) {
+                        let p   = allPrices[k];
+                        let bn  = parseFloat((Math.round(p / bSize) * bSize).toFixed(dp));
+                        let key = fmtPrice(bn);
+                        if (!buckets[key]) buckets[key] = { total: 0, buy: 0, sell: 0 };
+                        buckets[key].total++;
+                        if (k > 0) {
+                            if (p > allPrices[k - 1])      buckets[key].buy++;
+                            else if (p < allPrices[k - 1]) buckets[key].sell++;
+                        }
                     }
                 }
                 // 4. Montar priceList: [key, total, buy, sell]
@@ -3395,7 +2821,7 @@ const Sign = function () {
     // Adicionar versão
     let versionLink = document.createElement('a');
     let versionLabel = document.createElement('LABEL');
-    versionLabel.textContent = ' Ver 0.0.5.8 (Vanilla JS) ';
+    versionLabel.textContent = ' Ver 0.0.6.2 (Modular Files) ';
     versionLabel.style.right = '15px';
     versionLabel.style.bottom = '5px';
     versionLabel.style.position = 'absolute';

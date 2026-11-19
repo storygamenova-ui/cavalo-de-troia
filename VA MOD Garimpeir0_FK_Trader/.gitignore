@@ -12,3 +12,8 @@ data/*.jsonl
 data/cryptoidx_analysis_latest.json
 data/er_cache/
 data/*_report.md
+data/collector.lock
+data/collector.info.json
+data/logger.lock
+data/logger.info.json
+data/logger_console.log

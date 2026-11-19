@@ -90,7 +90,7 @@ Hoje extreme_on detecta volume alto nos extremos mas nao distingue:
 | [x] | Analisar comportamento dos ticks apos volume extremo |
 | [x] | Separar classificacao ABSORCAO vs AGRESSAO |
 | [x] | Icone/cor diferente para cada tipo |
-| [ ] | Campo absorptionType no snapshot de backteste |
+| [x] | Campo absorptionType no snapshot de backteste |
 
 ---
 
@@ -154,9 +154,9 @@ preco historicamente -- equivalente ao "footprint do profile".
 ### Status
 | Status | Tarefa |
 |--------|--------|
-| [ ] | Definir estrutura de dados (por bucket, por periodo) |
-| [ ] | Integrar com o bucket aggregation existente |
-| [ ] | Renderizar como gradiente de intensidade sobre as barras do profile |
+| [x] | Definir estrutura de dados (por bucket, por periodo) |
+| [x] | Integrar com o bucket aggregation existente |
+| [x] | Renderizar como gradiente de intensidade sobre as barras do profile |
 
 ---
 

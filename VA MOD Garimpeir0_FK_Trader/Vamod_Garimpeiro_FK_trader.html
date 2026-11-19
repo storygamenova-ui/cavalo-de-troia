@@ -342,6 +342,39 @@
             </div>
           </div>
           <div class="section-row">
+            <label class="row-label" title="Precisão de casas decimais exibida na taxa">Precisão da Taxa</label>
+            <div class="row-control">
+              <select id="price_precision_mode" class="modal-select" style="width:145px" title="Escolha a quantidade de casas decimais">
+                <option value="9">9 casas (Opção B - Exato)</option>
+                <option value="10">10 casas (Opção C - Binomo)</option>
+                <option value="8">8 casas (Padrão)</option>
+                <option value="auto">Auto (Corretora)</option>
+                <option value="custom">Personalizado</option>
+              </select>
+              <input type="number" id="custom_precision" value="9" min="1" max="14" class="modal-number" style="width:50px; display:none; margin-left:6px" title="Número exato de casas decimais">
+            </div>
+          </div>
+          <div class="section-row">
+            <label class="row-label" title="Granularidade das barras horizontais (footprint e profile)">Granularidade Barras</label>
+            <div class="row-control">
+              <select id="bar_granularity_mode" class="modal-select" style="width:145px" title="Modo de agregação das barras horizontais">
+                <option value="exact">Exato (Tick Real)</option>
+                <option value="60">Micro (~60 níveis)</option>
+                <option value="40">Fino (~40 níveis)</option>
+                <option value="20">Médio (~20 níveis)</option>
+                <option value="custom">Personalizado</option>
+              </select>
+              <input type="number" id="custom_granularity" value="100" min="5" max="500" class="modal-number" style="width:50px; display:none; margin-left:6px" title="Quantidade de níveis">
+            </div>
+          </div>
+          <div class="section-row">
+            <label class="row-label" title="Altura das barras verticais e do footprint em % do canvas">Altura Barras (%)</label>
+            <div class="row-control">
+              <input type="number" id="candle_height_pct" value="40" min="10" max="95" step="5" class="modal-number" style="width:60px" title="Altura das barras verticais e footprint (% do canvas)">
+              <span style="color:#aaa; font-size:11px; margin-left:4px">%</span>
+            </div>
+          </div>
+          <div class="section-row">
             <label class="row-label">Cortar Início</label>
             <input type="number" id="obrez" value="0" min="0" max="12" title="Dígitos a cortar no início" class="modal-number" style="width:60px">
           </div>
@@ -541,7 +574,11 @@
 </div>
 <div class="preload" ></div>
 <!-- Versão Vanilla JS - sem jQuery! -->
-<script src="js/javas_MOD_vanilla.js?v=0.0.5.8" ></script>
+<!-- Módulos extraídos (devem vir ANTES do main) -->
+<script src="js/modules/central_indicators.js?v=20261119_mod_v1"></script>
+<script src="js/modules/orderflow_analytics.js?v=20261119_mod_v1"></script>
+<script src="js/modules/dom_panel.js?v=20261119_mod_v1"></script>
+<script src="js/javas_MOD_vanilla.js?v=20261119_refactor_v3" ></script>
 <script>
 // ===== VAMOD PIN LOGIN =====
 // Fluxo:
@@ -569,10 +606,10 @@
             if (data.ok) {
                 // Salva PIN na sessão para recargas automáticas
                 sessionStorage.setItem('vamod_pin', pin);
+                // Oculta a tela de login para liberar a visualização do gráfico
+                loginScreen.style.display = 'none';
                 // Injeta o secret na variável global do indicador
                 VAMOD_WS_SECRET = data.secret;
-                // Oculta a tela de login
-                loginScreen.style.display = 'none';
                 // Dispara a conexão WebSocket
                 var savedSettings = JSON.parse(localStorage.getItem('dsav'));
                 var pair    = (savedSettings && savedSettings.pair)   ? savedSettings.pair   : 'Z-CRY/IDX';
@@ -603,7 +640,7 @@
     // Auto-login se PIN já estiver salvo na sessão
     var savedPin = sessionStorage.getItem('vamod_pin');
     if (savedPin) {
-        loginScreen.style.display = 'none'; // oculta imediatamente para não piscar
+        loginScreen.style.display = 'none';
         doLogin(savedPin);
     } else {
         pinInput.focus();

@@ -28,6 +28,7 @@ Modo de uso:
   python signal_logger.py             # processa historico + fica em tail
   python signal_logger.py --history   # so processa historico e sai
   python signal_logger.py --report    # mostra resumo do arquivo de sinais
+  python signal_logger.py --saude     # ticks chegando? forward crescendo?
 
 IMPORTANTE:
   - Nenhuma ordem real e enviada.
@@ -54,6 +55,9 @@ TICK_LOG   = Path(os.getenv(
     os.path.join(BASE_DIR, "data", "cryptoidx_ticks.jsonl")
 ))
 SIGNAL_LOG = Path(os.path.join(BASE_DIR, "data", "sinais_hipoteticos.jsonl"))
+COLLECTOR_INFO = Path(os.path.join(BASE_DIR, "data", "collector.info.json"))
+LOGGER_LOCK = Path(os.path.join(BASE_DIR, "data", "logger.lock"))
+LOGGER_INFO = Path(os.path.join(BASE_DIR, "data", "logger.info.json"))
 PAIR       = "Z-CRY/IDX"
 PAYOUT     = 0.84   # 84% -> break-even 54.35%
 BREAK_EVEN = 54.35
@@ -92,6 +96,33 @@ R9_TICK_THRESHOLD = 149
 R3_REQUIRED_REGIME = "NORMAL"   # 59.5% em NORMAL vs 52.4% em UNKNOWN
 R7_BLOCKED_HOURS   = {16}       # 0% as 16h UTC (n=8), abertura europeia desordenada
 
+# Pausa automatica: apos 3 losses decisivos seguidos, a regra para de emitir
+# por PAUSE_CANDLES candles do proprio TF. Vitoria zera a sequencia; TIE e
+# EXPIRADO nao contam. Estado vive em memoria -- reiniciar o logger zera a pausa.
+PAUSE_AFTER_LOSSES = 3
+PAUSE_CANDLES      = 30
+
+# Metricas DECLARADAS por regra -- unica fonte das constantes gravadas em cada
+# sinal novo. NAO sao medidas no log: `is_pct` vem do teste in-sample original
+# e `oos_pct` do teste OOS que aprovou a regra (amostras pequenas). O --report
+# mostra as duas lado a lado com o acerto realmente medido.
+RULE_DECLARED = {
+    "R2": {"is_pct": 63.3, "oos_pct": 70.0},
+    "R3": {"is_pct": 60.4, "oos_pct": 59.3},
+    "R6": {"is_pct": 58.0, "oos_pct": 59.4},
+    "R7": {"is_pct": 63.9, "oos_pct": 71.6},
+    "R9": {"is_pct": 54.9, "oos_pct": 66.7},
+}
+
+# Amostra minima no bloco FORWARD para uma regra sair de "em coleta".
+FORWARD_MIN_N = 200
+
+# Um tick com provider_time mais antigo que isto (em relacao ao inicio da
+# execucao) e replay do historico, nao coleta ao vivo. Sinais nascidos de
+# replay NAO contam como forward: a config atual foi escolhida olhando esses
+# mesmos candles, entao o acerto deles continua sendo in-sample.
+REPLAY_TOLERANCE_SEC = 300
+
 
 # ============================================================
 # VERSAO DA CONFIGURACAO DE REGRAS
@@ -111,6 +142,7 @@ def _compute_rules_version():
         f"r9_thr={R9_TICK_THRESHOLD}",
         f"r3_regime={R3_REQUIRED_REGIME}",
         "r7_blocked=" + ",".join(str(h) for h in sorted(R7_BLOCKED_HOURS)),
+        f"pause={PAUSE_AFTER_LOSSES}:{PAUSE_CANDLES}",
         f"payout={PAYOUT}",
         f"breakeven={BREAK_EVEN}",
     ])
@@ -341,6 +373,14 @@ class SignalDetector:
         # cooldown: { "RULE_tf": ultimo_cid_que_disparou }
         self.last_signal_cid = {}
 
+        # risk: sequencia de losses por regra e pausa por "RULE_tf"
+        self.loss_streak  = {}
+        self.pause_until  = {}
+
+        # Replay: True enquanto os ticks processados vierem do historico e nao
+        # da coleta ao vivo. run() ajusta a cada tick; testes deixam False.
+        self.is_replay = False
+
         self.total_signals  = 0
         self.total_resolved = 0
 
@@ -354,6 +394,44 @@ class SignalDetector:
 
     def _set_cooldown(self, rule, cs, cid):
         self.last_signal_cid[f"{rule}_{cs}"] = cid
+
+    def _blocked(self, rule, cs, cid):
+        """Cooldown normal OU pausa por sequencia de losses."""
+        return self._in_cooldown(rule, cs, cid) or self._is_paused(rule, cs, cid)
+
+    def _is_paused(self, rule, cs, cid):
+        """True enquanto a pausa valer; libera e zera a sequencia ao expirar."""
+        key  = f"{rule}_{cs}"
+        until = self.pause_until.get(key)
+        if until is None:
+            return False
+        if cid < until:
+            return True
+        self.pause_until.pop(key, None)
+        self.loss_streak[rule] = 0
+        return False
+
+    def _track_result(self, sig):
+        """Atualiza a sequencia de losses e arma a pausa no 3o loss seguido.
+
+        So resultado decisivo conta: TIE e EXPIRADO deixam a sequencia intacta.
+        Retorna True se a pausa comecou agora.
+        """
+        rule = sig["rule"]
+        pnl  = sig.get("pnl")
+        if pnl == PAYOUT:
+            self.loss_streak[rule] = 0
+            return False
+        if pnl != -1.0:
+            return False
+        streak = self.loss_streak.get(rule, 0) + 1
+        self.loss_streak[rule] = streak
+        if streak < PAUSE_AFTER_LOSSES:
+            return False
+        cs   = sig.get("expiry_sec", TF_M1)
+        cid  = int(parse_dt(sig["resolved_at"]).timestamp()) // cs
+        self.pause_until[f"{rule}_{cs}"] = cid + PAUSE_CANDLES
+        return True
 
     def feed(self, tick):
         """
@@ -427,6 +505,8 @@ class SignalDetector:
                         else:
                             sig["pnl"] = -1.0
 
+                        if self._track_result(sig):
+                            events.append(("paused", sig))
                         events.append(("resolved", sig))
                         self.total_resolved += 1
 
@@ -457,12 +537,11 @@ class SignalDetector:
             # -- R6 [30s] POC_FUNDO -> CALL --------------------------
             if cs == TF_30S:
                 if (zone(closed["poc_pos"]) == "FUNDO"
-                        and not self._in_cooldown("R6", cs, closed["id"])):
+                        and not self._blocked("R6", cs, closed["id"])):
                     sig = self._make_signal(
                         rule="R6", tf=tf_label, cs=TF_30S,
                         direction="CALL", trigger_candle=closed,
-                        signal_time=prov, is_pct=58.0, oos_pct=59.4,
-                        validated_oos=True, regime=regime
+                        signal_time=prov, regime=regime
                     )
                     self._register_pending(result_key, sig)
                     self._set_cooldown("R6", cs, closed["id"])
@@ -476,12 +555,11 @@ class SignalDetector:
                     for c in candles[-5:]
                 ]
                 if (all(b == "CALL" for b in last5_bin)
-                        and not self._in_cooldown("R2", cs, closed["id"])):
+                        and not self._blocked("R2", cs, closed["id"])):
                     sig = self._make_signal(
                         rule="R2", tf=tf_label, cs=TF_M1,
                         direction="CALL", trigger_candle=closed,
-                        signal_time=prov, is_pct=63.3, oos_pct=70.0,
-                        validated_oos=True, regime=regime
+                        signal_time=prov, regime=regime
                     )
                     self._register_pending(result_key, sig)
                     self._set_cooldown("R2", cs, closed["id"])
@@ -493,12 +571,11 @@ class SignalDetector:
                 if (closed["press5"] == 0
                         and zone(closed["poc_pos"]) == "FUNDO"
                         and prov.hour not in R7_BLOCKED_HOURS   # 0% as 16h UTC (n=8), abertura europeia desordenada
-                        and not self._in_cooldown("R7", cs, closed["id"])):
+                        and not self._blocked("R7", cs, closed["id"])):
                     sig = self._make_signal(
                         rule="R7", tf=tf_label, cs=TF_M1,
                         direction="CALL", trigger_candle=closed,
-                        signal_time=prov, is_pct=63.9, oos_pct=71.6,
-                        validated_oos=True, regime=regime
+                        signal_time=prov, regime=regime
                     )
                     self._register_pending(result_key, sig)
                     self._set_cooldown("R7", cs, closed["id"])
@@ -520,14 +597,13 @@ class SignalDetector:
                 bear  = closed["close"] < closed["open"]
                 if (n_tks > R9_TICK_THRESHOLD
                         and (bull or bear)
-                        and not self._in_cooldown("R9", cs, closed["id"])):
+                        and not self._blocked("R9", cs, closed["id"])):
                     direction = "CALL" if bull else "PUT"
                     result_key_r9 = f"{cs}:{closed['id'] + 2}"  # lag+2
                     sig = self._make_signal(
                         rule="R9", tf=tf_label, cs=TF_M1,
                         direction=direction, trigger_candle=closed,
-                        signal_time=prov, is_pct=54.9, oos_pct=66.7,
-                        validated_oos=True, regime=regime
+                        signal_time=prov, regime=regime
                     )
                     self._register_pending(result_key_r9, sig)
                     self._set_cooldown("R9", cs, closed["id"])
@@ -541,12 +617,11 @@ class SignalDetector:
                 if (curr["poc"] is not None and prev["poc"] is not None
                         and curr["poc"] > prev["poc"]
                         and regime == R3_REQUIRED_REGIME  # 59.5% IC=[55.5%,63.3%] em NORMAL vs 52.4% em UNKNOWN
-                        and not self._in_cooldown("R3", cs, closed["id"])):
+                        and not self._blocked("R3", cs, closed["id"])):
                     sig = self._make_signal(
                         rule="R3", tf=tf_label, cs=TF_M2,
                         direction="CALL", trigger_candle=closed,
-                        signal_time=prov, is_pct=60.4, oos_pct=59.3,
-                        validated_oos=True, regime=regime
+                        signal_time=prov, regime=regime
                     )
                     self._register_pending(result_key, sig)
                     self._set_cooldown("R3", cs, closed["id"])
@@ -564,7 +639,11 @@ class SignalDetector:
         return events
 
     def _make_signal(self, rule, tf, cs, direction, trigger_candle,
-                     signal_time, is_pct, oos_pct, validated_oos, regime='UNKNOWN'):
+                     signal_time, regime='UNKNOWN'):
+        # is_pct/oos_pct saem de RULE_DECLARED (declarado, nao medido).
+        # `validated_oos` NAO e gravado: o log nao sustenta essa afirmacao --
+        # o status de cada regra e calculado no --report a partir dos dados.
+        declared = RULE_DECLARED.get(rule, {})
         return {
             "signal_id":        f"{rule}_{tf}_{int(trigger_candle['id'])}",
             "signal_at":        signal_time.isoformat(),
@@ -579,15 +658,15 @@ class SignalDetector:
             "trigger_press5":   trigger_candle.get("press5", None),
             "regime":           regime,
             "concurrent_rules": [],   # regras que dispararam na mesma janela de resultado
-            "is_pct":           is_pct,
-            "oos_pct":          oos_pct,
-            "validated_oos":    validated_oos,
+            "is_pct":           declared.get("is_pct"),
+            "oos_pct":          declared.get("oos_pct"),
             "entry_price":      None,
             "observed_close":   None,
             "result":           "PENDENTE",
             "pnl":              None,
             "resolved_at":      None,
             "rules_version":    RULES_VERSION,
+            "replay":           self.is_replay,
         }
 
     def _register_pending(self, key, sig):
@@ -633,6 +712,37 @@ class SignalDetector:
 # ============================================================
 # PERSISTENCIA
 # ============================================================
+def carregar_sinais():
+    """Le o signal log com uma linha por signal_id (a ultima gravacao vence).
+
+    Cada reinicio do logger reprocessa o tick log inteiro e regravava os mesmos
+    sinais; sem colapsar as copias, o --report contava o mesmo candle como
+    varias operacoes independentes e inflava n (e estreitava o IC).
+    """
+    if not SIGNAL_LOG.exists():
+        return []
+    vistos = {}
+    with SIGNAL_LOG.open(encoding="utf-8") as f:
+        for line in f:
+            try:
+                sig = json.loads(line.strip())
+            except (json.JSONDecodeError, ValueError):
+                continue
+            sid = sig.get("signal_id")
+            if sid is None:
+                continue
+            vistos[sid] = sig
+    return list(vistos.values())
+
+
+def contar_linhas_signal_log():
+    try:
+        with SIGNAL_LOG.open(encoding="utf-8") as f:
+            return sum(1 for _ in f)
+    except OSError:
+        return 0
+
+
 def save_signal(sig):
     SIGNAL_LOG.parent.mkdir(parents=True, exist_ok=True)
     with SIGNAL_LOG.open("a", encoding="utf-8") as f:
@@ -671,18 +781,13 @@ def report():
         print(f"Arquivo nao encontrado: {SIGNAL_LOG}")
         return
 
-    sinais = []
-    with SIGNAL_LOG.open(encoding="utf-8") as f:
-        for line in f:
-            try:
-                sinais.append(json.loads(line.strip()))
-            except (json.JSONDecodeError, ValueError):
-                continue
+    sinais = carregar_sinais()
 
     if not sinais:
         print("Nenhum sinal registrado ainda.")
         return
 
+    linhas     = contar_linhas_signal_log()
     total      = len(sinais)
     pendentes  = [s for s in sinais if s.get("result") == "PENDENTE"]
     expirados  = [s for s in sinais if s.get("result") == "EXPIRADO"]
@@ -693,13 +798,14 @@ def report():
     print("  RELATORIO DE SINAIS HIPOTETICOS -- VAMOD Fase 3")
     print("=" * 72)
     print(f"  Arquivo    : {SIGNAL_LOG}")
-    print(f"  Total      : {total}")
+    print(f"  Total      : {total} sinais unicos (linhas no arquivo: {linhas}, "
+          f"{linhas - total} copias de replay colapsadas)")
     print(f"  Resolvidos : {len(resolvidos)}")
     print(f"  Expirados  : {len(expirados)}  (servidor offline -- excluidos dos calculos)")
     print(f"  Pendentes  : {len(pendentes)}")
     print(f"  Break-even : {BREAK_EVEN}% (payout 84%)")
     print(f"  Versao cfg : {RULES_VERSION}  (muda quando qualquer filtro/cooldown muda)")
-    print(f"  [V]=OOS validada  [C]=candidata em coleta")
+    print(f"  Status: [F]=forward n>={FORWARD_MIN_N}  [C]=forward em coleta  [IS]=in-sample (nao e evidencia)")
 
     if not resolvidos:
         print("\n  Nenhum sinal resolvido ainda.\n")
@@ -710,18 +816,27 @@ def report():
     # diferentes dos atuais. Contam como in-sample: os filtros de hoje foram
     # escolhidos olhando esses mesmos sinais, entao o acerto deles esta
     # inflado e NAO e evidencia out-of-sample.
+    # Forward exige replay == False (emitido ao vivo, nao reprocessado do
+    # historico). Sinais antigos nao tem o campo e portanto nunca contam como
+    # forward -- e o caso dos sinais gravados antes desta correcao.
     resolvidos_forward = [s for s in resolvidos
-                          if s.get("rules_version") == RULES_VERSION]
+                          if s.get("rules_version") == RULES_VERSION
+                          and s.get("replay") is False]
     resolvidos_legado  = [s for s in resolvidos
-                          if s.get("rules_version") != RULES_VERSION]
+                          if not (s.get("rules_version") == RULES_VERSION
+                                  and s.get("replay") is False)]
+    replay_atual = [s for s in resolvidos
+                    if s.get("rules_version") == RULES_VERSION
+                    and s.get("replay") is not False]
 
-    def _print_rule_table(rows):
+    def _print_rule_table(rows, forward=False):
         if not rows:
             print("  (nenhum sinal resolvido neste conjunto)")
             return
 
         print(f"  {'Regra':<6} {'n':>4}  {'Acerto':>7}  {'IC95%':>18}  "
-              f"{'PnL/op':>7}  {'IS%':>6}  {'OOS%':>6}  {'Status':<12}  Dir [TF]")
+              f"{'PnL/op':>7}  {'IS dec':>6}  {'OOS dec':>7}  {'dif':>6}  "
+              f"{'Status':<6}  Dir [TF]")
         print(f"  {'-' * 90}")
 
         by_rule    = defaultdict(list)
@@ -745,24 +860,32 @@ def report():
             ci_lo, ci_hi = wilson_ci(wins, decisivos)
             ci_str       = f"[{ci_lo:.1f}%, {ci_hi:.1f}%]"
 
-            is_pct  = sigs[0].get("is_pct", 0)
-            oos_pct = sigs[0].get("oos_pct")
-            val     = sigs[0].get("validated_oos", False)
-            marker  = "[V]" if val else "[C]"
-            oos_str = f"{oos_pct:.1f}%" if oos_pct is not None else "coleta"
-            beat    = ">" if acerto >= BREAK_EVEN else "<"
-            direcao = sigs[0]["direction"]
-            tf      = sigs[0]["tf"]
+            declared = RULE_DECLARED.get(rule, {})
+            is_pct   = declared.get("is_pct")
+            oos_pct  = declared.get("oos_pct")
+            beat     = ">" if acerto >= BREAK_EVEN else "<"
+            direcao  = sigs[0]["direction"]
+            tf       = sigs[0]["tf"]
 
-            is_pct_str = f"{is_pct:5.1f}%" if is_pct is not None else "  N/A "
+            # Status calculado sobre o proprio conjunto, nunca sobre a
+            # afirmacao gravada no primeiro registro da regra.
+            if not forward:
+                marker = "[IS]"
+            else:
+                marker = "[F]" if n >= FORWARD_MIN_N else "[C]"
+
+            is_str  = f"{is_pct:5.1f}%" if is_pct is not None else "   --"
+            oos_str = f"{oos_pct:6.1f}%" if oos_pct is not None else "    --"
+            dif_str = f"{acerto - oos_pct:+6.1f}" if oos_pct is not None else "    --"
             print(
                 f"  {rule:<6} n={n:4d}  "
                 f"{acerto:6.1f}%{beat}  "
                 f"{ci_str:>18}  "
                 f"{pnl_op:+.3f}  "
-                f"{is_pct_str}  "
-                f"{oos_str:>6}  "
-                f"{marker:<12}  "
+                f"{is_str}  "
+                f"{oos_str}  "
+                f"{dif_str}  "
+                f"{marker:<6}  "
                 f"{direcao} [{tf}]"
             )
 
@@ -789,19 +912,26 @@ def report():
             status = "POSITIVO -- continuar coletando." if total_pnl_op > 0 else "NEGATIVO -- revisar regras."
             print(f"  Status: {status}")
 
+        print()
+        print("  IS/OOS dec = constantes declaradas na emissao, NAO medidas neste log.")
+        print("  dif = acerto medido - OOS declarado (pontos percentuais).")
+
     print()
     print("  " + "=" * 88)
     print(f"  FORWARD -- config atual (rules_version={RULES_VERSION}, n={len(resolvidos_forward)})")
-    print("  Unica evidencia valida: sinais emitidos com os filtros de hoje.")
+    print("  Unica evidencia valida: sinais AO VIVO com os filtros de hoje.")
+    if replay_atual:
+        print(f"  Fora do forward: {len(replay_atual)} sinais com a config atual gerados "
+              f"por replay de ticks antigos (contam como in-sample).")
     print("  " + "=" * 88)
-    _print_rule_table(resolvidos_forward)
+    _print_rule_table(resolvidos_forward, forward=True)
 
     print()
     print("  " + "=" * 88)
     print(f"  PRE-FILTRO / IN-SAMPLE -- config anterior (n={len(resolvidos_legado)})")
     print("  NAO usar como resultado: filtros escolhidos a posteriori sobre estes dados.")
     print("  " + "=" * 88)
-    _print_rule_table(resolvidos_legado)
+    _print_rule_table(resolvidos_legado, forward=False)
 
     # Secoes descritivas: usam FORWARD quando existir; senao, caem no legado.
     if resolvidos_forward:
@@ -909,8 +1039,288 @@ def report():
 
 
 # ============================================================
+# MODO SAUDE -- a coleta esta viva?
+# ============================================================
+TICK_STALE_WARN = 5 * 60      # 5 min sem tick -> atrasado
+TICK_STALE_DEAD = 15 * 60     # 15 min sem tick -> parado
+
+
+def fmt_idade(seg):
+    """Segundos -> texto curto (45s, 7min, 3h20min)."""
+    seg = int(max(seg, 0))
+    if seg < 60:
+        return f"{seg}s"
+    if seg < 3600:
+        return f"{seg // 60}min"
+    return f"{seg // 3600}h{(seg % 3600) // 60:02d}min"
+
+
+def _ultimo_tick():
+    """Le so o final do tick log: (provider_time, datetime) do ultimo tick."""
+    if not TICK_LOG.exists():
+        return None, None
+    with TICK_LOG.open("rb") as f:
+        f.seek(0, os.SEEK_END)
+        tam   = f.tell()
+        passo = min(64 * 1024, tam)
+        f.seek(tam - passo)
+        bloco = f.read().decode("utf-8", errors="replace")
+
+    for linha in reversed([l for l in bloco.splitlines() if l.strip()]):
+        try:
+            tick = json.loads(linha)
+        except (json.JSONDecodeError, ValueError):
+            continue
+        prov = parse_dt(tick.get("provider_time"))
+        if prov:
+            return tick.get("provider_time"), prov
+    return None, None
+
+
+def _stats_ticks_hoje():
+    """Uma passada no tick log: ticks de hoje (UTC), horas cobertas e maior lacuna."""
+    if not TICK_LOG.exists():
+        return None
+
+    hoje    = datetime.now(timezone.utc).date().isoformat()
+    prefixo = f'"provider_time":"{hoje}'.encode()
+    ticks    = 0
+    horas    = set()
+    maior_gap = 0.0
+    anterior  = None
+
+    with TICK_LOG.open("rb") as f:
+        for linha in f:
+            if prefixo not in linha:
+                continue
+            try:
+                prov = parse_dt(json.loads(linha).get("provider_time"))
+            except (json.JSONDecodeError, ValueError):
+                continue
+            if not prov:
+                continue
+            ticks += 1
+            horas.add(prov.hour)
+            if anterior is not None:
+                maior_gap = max(maior_gap, (prov - anterior).total_seconds())
+            anterior = prov
+
+    return {"ticks": ticks, "horas": horas, "maior_gap": maior_gap}
+
+
+def _sequencia_losses(sigs):
+    """Losses consecutivos no fim da serie, ignorando TIE e EXPIRADO."""
+    seq = 0
+    for s in reversed(sigs):
+        pnl = s.get("pnl")
+        if pnl is None:
+            continue
+        if pnl < 0:
+            seq += 1
+        else:
+            break
+    return seq
+
+
+def saude():
+    """Diagnostico rapido: os ticks estao entrando e o forward esta crescendo?"""
+    agora = datetime.now(timezone.utc)
+
+    print()
+    print("=" * 72)
+    print("  SAUDE DA COLETA -- VAMOD")
+    print("=" * 72)
+    print(f"  Agora (UTC) : {agora.strftime('%Y-%m-%d %H:%M:%S')}")
+    print(f"  Tick log    : {TICK_LOG}")
+    print(f"  Signal log  : {SIGNAL_LOG}")
+    print(f"  Versao cfg  : {RULES_VERSION}")
+
+    # Informativo: quem pegou o lock (a trava real e do SO; se o processo for
+    # morto o lock cai mas este registro fica, por isso "ultimo").
+    try:
+        info = json.loads(COLLECTOR_INFO.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        info = None
+    if info:
+        print(f"  Ultimo coletor : {info.get('mode')} (pid {info.get('pid')}, "
+              f"desde {str(info.get('since'))[:19]})")
+    else:
+        print("  Ultimo coletor : nenhum registrado")
+
+    # -- Ticks -------------------------------------------------------------
+    print()
+    print(f"  {'-' * 68}")
+    print("  TICKS")
+    print(f"  {'-' * 68}")
+
+    prov_str, prov_dt = _ultimo_tick()
+    estado = "SEM DADOS"
+    if prov_dt is not None:
+        idade = (agora - prov_dt).total_seconds()
+        if idade < TICK_STALE_WARN:
+            estado = "OK"
+        elif idade < TICK_STALE_DEAD:
+            estado = "ATRASADO"
+        else:
+            estado = "PARADO"
+        print(f"  Ultimo tick : {prov_str}  ({fmt_idade(idade)} atras)  -> {estado}")
+    else:
+        print(f"  Ultimo tick : nenhum legivel  -> {estado}")
+
+    print("  Ticks hoje  : lendo o arquivo (pode levar alguns segundos)...")
+    st = _stats_ticks_hoje()
+    if st and st["ticks"]:
+        print(f"  Ticks hoje  : {st['ticks']}  "
+              f"({len(st['horas'])}/24 horas UTC cobertas, "
+              f"maior lacuna {fmt_idade(st['maior_gap'])})")
+    else:
+        print("  Ticks hoje  : 0  (nenhum tick gravado hoje)")
+
+    if estado != "OK":
+        print()
+        print("  [!] Sem tick recente nenhum numero forward cresce. Os ticks so sao")
+        print("      gravados enquanto a pagina estiver conectada ao proxy:")
+        print("        1. vamod\\Scripts\\python.exe vamod_server.py")
+        print("        2. abrir http://localhost:8888 e conectar (PIN + CONECTAR)")
+        print("        3. vamod\\Scripts\\python.exe signal_logger.py")
+        print("      Ou use VAMOD_Coleta.bat, que sobe servidor + logger e abre a pagina.")
+        print("      Para coletar 24/7 sem navegador:")
+        print("        vamod\\Scripts\\python.exe vamod_server.py --headless")
+
+    # -- Sinais forward ----------------------------------------------------
+    print()
+    print(f"  {'-' * 68}")
+    print(f"  SINAIS FORWARD -- config atual (meta: n>={FORWARD_MIN_N} por regra)")
+    print(f"  {'-' * 68}")
+
+    if not SIGNAL_LOG.exists():
+        print("  (signal log ausente)")
+        print()
+        return
+
+    sinais = carregar_sinais()
+
+    pendentes = sum(1 for s in sinais if s.get("result") == "PENDENTE")
+    expirados = sum(1 for s in sinais if s.get("result") == "EXPIRADO")
+
+    print(f"  {'Regra':<6} {'n fwd':>6}  {'faltam':>6}  {'acerto':>7}  {'seq':>4}  Situacao")
+    for rule in sorted(RULE_DECLARED):
+        forward = [s for s in sinais
+                   if s.get("rule") == rule
+                   and s.get("rules_version") == RULES_VERSION
+                   and s.get("replay") is False
+                   and s.get("result") not in (None, "PENDENTE", "EXPIRADO")]
+        n     = len(forward)
+        faltam = max(0, FORWARD_MIN_N - n)
+        wins  = sum(1 for s in forward if s.get("pnl", 0) > 0)
+        ties  = sum(1 for s in forward if s.get("pnl") == 0.0)
+        dec   = n - ties
+        acerto = f"{100 * wins / dec:5.1f}%" if dec else "    --"
+
+        # Sequencia recente: vale de qualquer versao, porque a pausa e por
+        # resultado e nao depende da config que emitiu o sinal.
+        da_regra = [s for s in sinais
+                    if s.get("rule") == rule and s.get("pnl") is not None]
+        da_regra.sort(key=lambda s: s.get("resolved_at") or s.get("signal_at") or "")
+        seq = _sequencia_losses(da_regra)
+
+        if n >= FORWARD_MIN_N:
+            situacao = "amostra cheia"
+        elif seq >= PAUSE_AFTER_LOSSES:
+            situacao = f"PAUSA ativa ({seq} losses) se o logger estiver rodando"
+        elif seq:
+            situacao = f"{seq}/{PAUSE_AFTER_LOSSES} losses ate a pausa"
+        else:
+            situacao = "coletando"
+
+        print(f"  {rule:<6} {n:>6}  {faltam:>6}  {acerto:>7}  {seq:>4}  {situacao}")
+
+    print()
+    print(f"  Pendentes : {pendentes}   Expirados (historico): {expirados}")
+    if pendentes > 50:
+        print("  [!] Muitos pendentes: sinal de que os ticks pararam antes do candle fechar.")
+    print()
+
+
+# ============================================================
 # PROCESSADOR DE ARQUIVO (historico + tail)
 # ============================================================
+class LoggerLock:
+    """Uma instancia do logger por vez.
+
+    Duas instancias leem o mesmo tick log do inicio e escrevem no mesmo
+    sinais_hipoteticos.jsonl -- uma sobrescreve/duplica o trabalho da outra.
+    Trava de byte do SO: cai sozinha se o processo morrer (sem lock orfao).
+    """
+
+    def __init__(self, mode):
+        self.mode = mode
+        self._fh  = None
+
+    def acquire(self):
+        """Tenta pegar o log. False = ja tem outro logger ativo."""
+        LOGGER_LOCK.parent.mkdir(parents=True, exist_ok=True)
+        fh = LOGGER_LOCK.open("a+b")
+
+        # A trava precisa incidir sobre pelo menos 1 byte existente.
+        fh.seek(0, os.SEEK_END)
+        if fh.tell() == 0:
+            fh.write(b"0")
+            fh.flush()
+        fh.seek(0)
+
+        try:
+            if os.name == "nt":
+                import msvcrt
+                msvcrt.locking(fh.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            fh.close()
+            return False
+
+        self._fh = fh
+        try:
+            LOGGER_INFO.write_text(json.dumps({
+                "mode":  self.mode,
+                "pid":   os.getpid(),
+                "since": datetime.now(timezone.utc).isoformat(),
+            }, ensure_ascii=True), encoding="utf-8")
+        except OSError:
+            pass
+        return True
+
+    def release(self):
+        if self._fh is None:
+            return
+        try:
+            if os.name == "nt":
+                import msvcrt
+                self._fh.seek(0)
+                msvcrt.locking(self._fh.fileno(), msvcrt.LK_UNLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(self._fh.fileno(), fcntl.LOCK_UN)
+        except OSError:
+            pass
+        finally:
+            self._fh.close()
+            self._fh = None
+            try:
+                LOGGER_INFO.unlink()
+            except OSError:
+                pass
+
+
+def logger_holder():
+    """Quem esta com o log agora (informativo -- a verdade e a trava do SO)."""
+    try:
+        return json.loads(LOGGER_INFO.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
 def run(history_only=False):
     detector = SignalDetector()
 
@@ -935,7 +1345,23 @@ def run(history_only=False):
         print(f"[!] Arquivo de ticks nao encontrado: {TICK_LOG}")
         return
 
+    lock = LoggerLock("historico" if history_only else "tail")
+    if not lock.acquire():
+        print("[!] Ja existe outro logger ativo -- duas instancias gravariam os "
+              "mesmos sinais em duplicidade.")
+        print(f"[!] Dono atual: {logger_holder()}")
+        print("[!] Pare a outra instancia (ou o VAMOD_Coleta.bat) antes de iniciar.")
+        return
+
     detector.load_pending_from_log()
+
+    # sinais ja gravados: replay nao regrava a mesma linha a cada reinicio
+    sinais_conhecidos = {s["signal_id"] for s in carregar_sinais()
+                         if s.get("signal_id")}
+    if sinais_conhecidos:
+        print(f"[*] Sinais ja no log (nao serao regravados): {len(sinais_conhecidos)}")
+
+    inicio_execucao = datetime.now(timezone.utc)
 
     mode = "historico" if history_only else "historico + tail (Ctrl+C para parar)"
     print(f"[*] Modo: {mode}")
@@ -961,25 +1387,40 @@ def run(history_only=False):
                     if not isinstance(tick.get("rate"), (int, float)):
                         continue
 
+                    prov = parse_dt(tick.get("provider_time"))
+                    try:
+                        idade = (inicio_execucao - prov).total_seconds() if prov else None
+                    except TypeError:
+                        idade = None
+                    detector.is_replay = (idade is None
+                                          or idade > REPLAY_TOLERANCE_SEC)
+
                     events = detector.feed(tick)
 
                     for etype, sig in events:
-                        if etype == "signal":
+                        # Candle ja processado (replay): nao regrava a linha. A
+                        # resolucao continua para atualizar o registro existente.
+                        if etype == "signal" and sig["signal_id"] not in sinais_conhecidos:
+                            sinais_conhecidos.add(sig["signal_id"])
                             new_signals += 1
                             save_signal(sig)
                             ts    = sig["signal_at"][:19]
-                            vmark = "[V]" if sig.get("validated_oos") else "[C]"
                             conf  = sig.get("concurrent_rules", [])
                             cmark = f"  *** CONFLUENCIA {conf} ***" if conf else ""
                             print(
-                                f"  [SINAL]{vmark} {ts}  "
+                                f"  [SINAL] {ts}  "
                                 f"{sig['rule']} [{sig['tf']}]  "
                                 f"{sig['direction']}  "
                                 f"zone={sig['trigger_poc_zone']}  "
                                 f"press5={sig.get('trigger_press5', '?')}  "
-                                f"OOS={sig['oos_pct'] or 'coleta'}"
+                                f"OOS dec={sig.get('oos_pct') or 'n/a'}"
                                 f"{cmark}"
                             )
+
+                        elif etype == "paused":
+                            print(f"  [PAUSA] {sig['rule']} [{sig['tf']}] -- "
+                                  f"{PAUSE_AFTER_LOSSES} losses seguidos, "
+                                  f"bloqueada por {PAUSE_CANDLES} candles")
 
                         elif etype == "resolved":
                             resolved += 1
@@ -1016,6 +1457,8 @@ def run(history_only=False):
     except KeyboardInterrupt:
         pass
 
+    lock.release()
+
     print()
     print(f"[*] Sinais emitidos  : {new_signals}")
     print(f"[*] Sinais resolvidos: {resolved}")
@@ -1035,10 +1478,14 @@ def main():
                         help="Processa apenas o historico e sai")
     parser.add_argument("--report",  action="store_true",
                         help="Mostra resumo dos sinais registrados e sai")
+    parser.add_argument("--saude",   action="store_true",
+                        help="Diagnostico: ticks chegando e amostra forward por regra")
     args = parser.parse_args()
 
     if args.report:
         report()
+    elif args.saude:
+        saude()
     else:
         run(history_only=args.history)
 

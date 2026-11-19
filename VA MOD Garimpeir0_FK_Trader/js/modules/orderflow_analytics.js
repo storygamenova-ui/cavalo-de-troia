@@ -1,0 +1,189 @@
+/**
+ * VA MOD Garimpeiro FK Trader - Módulo de Analíticos de Order Flow
+ * Responsável por: Cumulative Delta (CD), Delta Decay (Exhaustion),
+ * Bid/Ask VWAP, Naked POCs com tracking em tempo real e Micro-VWAP Ancorada institucional.
+ */
+
+/**
+ * Converte preço real -> coordenada Y pixel do footprint
+ * Usa candleRowHeight e qnticks armazenados em cada cd_info
+ */
+function priceToY(price, c, canvasHeight) {
+    if (!c.levels || c.levels.length < 2) return c.y;
+    const high = c.highPrice;
+    const low  = c.lowPrice;
+    if (high === low) return canvasHeight - c.candleRowHeight;
+    const p = Math.max(low, Math.min(high, price));
+    const yTop    = canvasHeight - c.candleRowHeight * c.qnticks;
+    const yBottom = canvasHeight - c.candleRowHeight;
+    const ratio   = (high - p) / (high - low);
+    return yTop + ratio * (yBottom - yTop);
+}
+
+/**
+ * Renderiza Indicadores Analíticos de Order Flow (Cumulative Delta, Delta Decay, Bid/Ask VWAP, Naked POCs, Micro-VWAP Ancorada)
+ */
+function renderOrderFlowAnalytics(ctx, canvas, all_cd_info, details, vwap_on) {
+    if (details !== 1 || all_cd_info.length === 0) return;
+
+    let running_cd = 0;
+    let cumBuyVol = 0, cumBuyPV = 0;
+    let cumSellVol = 0, cumSellPV = 0;
+    let buyVwapPath = [], sellVwapPath = [];
+    let nakedPOCs = [];
+
+    // Varremos de trás pra frente (mais velha -> mais nova)
+    for (let k = all_cd_info.length - 1; k >= 0; k--) {
+        let current = all_cd_info[k];
+        
+        // --- 1. Cumulative Delta ---
+        running_cd += current.delta;
+        ctx.font = '14px Verdana';
+        ctx.fillStyle = running_cd > 0 ? '#3afd60' : running_cd < 0 ? '#f54343' : '#ffffff';
+        ctx.fillText("CD:" + (running_cd > 0 ? '+' : '') + running_cd, current.x, current.y - (current.vremya_size * 9.6));
+
+        // --- 2. Delta Decay (Exhaustion) ---
+        if (k <= all_cd_info.length - 3) {
+            let prev1 = all_cd_info[k + 1];
+            let prev2 = all_cd_info[k + 2];
+            
+            if (current.isBullish && prev1.isBullish && prev2.isBullish) {
+                if (current.delta > 0 && prev1.delta > 0 && prev2.delta > 0) {
+                    if (current.delta < prev1.delta && prev1.delta < prev2.delta) {
+                        ctx.font = '18px Verdana';
+                        ctx.fillStyle = '#ff9900';
+                        ctx.fillText("⏳", current.candleX - 10, current.y - (current.vremya_size * 10.6));
+                    }
+                }
+            }
+            if (current.isBearish && prev1.isBearish && prev2.isBearish) {
+                if (current.delta < 0 && prev1.delta < 0 && prev2.delta < 0) {
+                    if (current.delta > prev1.delta && prev1.delta > prev2.delta) {
+                        ctx.font = '18px Verdana';
+                        ctx.fillStyle = '#ff9900';
+                        ctx.fillText("⏳", current.candleX - 10, current.y - (current.vremya_size * 10.6));
+                    }
+                }
+            }
+        }
+
+        // --- 3. Bid/Ask VWAP — preço real por nível via tick_color ---
+        if (vwap_on === 1 && current.levels) {
+            for (const lv of current.levels) {
+                if (lv.vol <= 0) continue;
+                if (lv.isBuy) {
+                    cumBuyVol += lv.vol;
+                    cumBuyPV  += lv.price * lv.vol;
+                } else {
+                    cumSellVol += lv.vol;
+                    cumSellPV  += lv.price * lv.vol;
+                }
+            }
+            if (cumBuyVol > 0) {
+                const buyVwapPrice = cumBuyPV / cumBuyVol;
+                buyVwapPath.push({ x: current.candleX, y: priceToY(buyVwapPrice, current, canvas.height) });
+            }
+            if (cumSellVol > 0) {
+                const sellVwapPrice = cumSellPV / cumSellVol;
+                sellVwapPath.push({ x: current.candleX, y: priceToY(sellVwapPrice, current, canvas.height) });
+            }
+        }
+
+        // --- 4. Naked POCs ---
+        for (let p = nakedPOCs.length - 1; p >= 0; p--) {
+            let poc = nakedPOCs[p];
+            if (poc.active) {
+                let cHigh = Math.max(current.highPrice, current.lowPrice);
+                let cLow = Math.min(current.highPrice, current.lowPrice);
+                if (poc.price >= cLow && poc.price <= cHigh) {
+                    poc.active = false;
+                    poc.endX = current.candleX;
+                }
+            }
+        }
+
+        let imbalance = Math.abs(current.delta) / current.totalVol;
+        if (imbalance >= 0.65 && current.totalVol > 15) {
+            nakedPOCs.push({
+                price: current.pocPrice,
+                startX: current.candleX,
+                endX: canvas.width,
+                isBuy: current.delta > 0,
+                active: true
+            });
+        }
+    }
+
+    // --- Desenhar Bid/Ask VWAP ---
+    if (vwap_on === 1) {
+        if (buyVwapPath.length > 1) {
+            ctx.beginPath();
+            ctx.setLineDash([4, 4]);
+            ctx.strokeStyle = '#00ff00';
+            ctx.lineWidth = 1.5;
+            ctx.moveTo(buyVwapPath[0].x, buyVwapPath[0].y);
+            for (let n = 1; n < buyVwapPath.length; n++) ctx.lineTo(buyVwapPath[n].x, buyVwapPath[n].y);
+            ctx.stroke();
+        }
+        if (sellVwapPath.length > 1) {
+            ctx.beginPath();
+            ctx.setLineDash([4, 4]);
+            ctx.strokeStyle = '#ff0000';
+            ctx.lineWidth = 1.5;
+            ctx.moveTo(sellVwapPath[0].x, sellVwapPath[0].y);
+            for (let n = 1; n < sellVwapPath.length; n++) ctx.lineTo(sellVwapPath[n].x, sellVwapPath[n].y);
+            ctx.stroke();
+        }
+        ctx.setLineDash([]);
+    }
+
+    // --- Desenhar Naked POCs ---
+    const pocRef = all_cd_info.length > 0 ? all_cd_info[0] : null;
+    ctx.setLineDash([2, 2]);
+    ctx.lineWidth = 1.5;
+    for (let poc of nakedPOCs) {
+        if (!pocRef) continue;
+        const pocY = priceToY(poc.price, pocRef, canvas.height);
+        ctx.beginPath();
+        ctx.strokeStyle = poc.isBuy ? '#00ff00' : '#ff0000';
+        let finalX = poc.active ? canvas.width : poc.endX;
+        ctx.moveTo(poc.startX, pocY);
+        ctx.lineTo(finalX, pocY);
+        ctx.stroke();
+    }
+    ctx.setLineDash([]);
+
+    // Micro-VWAP Ancorada
+    if (vwap_on === 1) {
+        let cumVol = 0, cumPV = 0;
+        let vwapPath = [];
+        for (let k = all_cd_info.length - 1; k >= 0; k--) {
+            const c = all_cd_info[k];
+            if (!c.levels || c.levels.length === 0) continue;
+            for (const lv of c.levels) {
+                if (lv.vol > 0) {
+                    cumVol += lv.vol;
+                    cumPV  += lv.price * lv.vol;
+                }
+            }
+            if (cumVol > 0) {
+                const vwapPrice = cumPV / cumVol;
+                vwapPath.push({ x: c.candleX, y: priceToY(vwapPrice, c, canvas.height) });
+            }
+        }
+        if (vwapPath.length > 1) {
+            ctx.beginPath();
+            ctx.strokeStyle = '#e040fb';
+            ctx.lineWidth = 2;
+            for (let k = 0; k < vwapPath.length; k++) {
+                if (k === 0) ctx.moveTo(vwapPath[k].x, vwapPath[k].y);
+                else ctx.lineTo(vwapPath[k].x, vwapPath[k].y);
+            }
+            ctx.stroke();
+            ctx.lineWidth = 1;
+        }
+    }
+}
+
+window.priceToY = priceToY;
+window.renderOrderFlowAnalytics = renderOrderFlowAnalytics;

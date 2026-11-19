@@ -1,13 +1,48 @@
 # TODO VAMOD
 
-Atualizado em: 2026-08-30 (sessao de melhorias visuais — footprint + profile)
+Atualizado em: 2026-11-19 (Sessão #16 -- Painel DOM Elite Cyber Terminal 2026 -- CONCLUIDA)
 
 ## Status atual
 
-v0.0.5.7 — Sistema visual completo: regra unica de cores, Delta colorido, VOL destacado,
+v0.0.6.1 (Refatoração Fases 1-3 Concluídas) — Sistema visual completo: regra unica de cores, Delta colorido, VOL destacado,
 triangulo de zona de compra fixo no profile inferior.
+Painel DOM Elite Permanente (Cyber Terminal 2026): layout clássico 3 colunas, barra Tug-of-War Buy/Sell,
+auto-centering no preço ao vivo, indicador de Pulling & Stacking (▲/▼) e detector de Iceberg (⚡ICE).
+Refatoração modular: desacoplamento de renderDOMPanel, renderOrderFlowAnalytics e renderCentralIndicators.
 Proxy seguro + operacional. Garimpeiro com PIN + auto-login. VAMOD.bat (1 clique).
 Validacao OOS concluida: R2 70.0%, R3 59.3%, R6 59.4%.
+
+---
+
+## Sessão #17 (2026-11-19) -- Refatoração Modular do javas_MOD_vanilla.js (Fases 1, 2 e 3)
+
+- [x] **Fase 1 (Painel DOM & UI Reativa)**:
+  - Extração de mais de 440 linhas do DOM Ladder para a função autônoma `renderDOMPanel(...)`.
+  - Remoção de múltiplos `console.log` de debug a cada frame no Canvas (aumento de FPS).
+  - Refatoração de `handleCheckbox(...)` com evento `change` e callbacks reativos imediatos (sem reload).
+- [x] **Fase 2 (Analíticos de Order Flow)**:
+  - Extração de ~195 linhas de cálculos para a função autônoma `renderOrderFlowAnalytics(...)`.
+  - Encapsulamento de Cumulative Delta, Delta Decay, Bid/Ask VWAP pontilhada, Naked POCs com recálculo via `priceToY(...)` e Micro-VWAP Ancorada institucional.
+- [x] **Fase 3 (Indicadores Centrais & Press5)**:
+  - Extração de ~80 linhas para `renderCentralIndicators(...)`.
+  - Encapsulamento das setas grandes de direção, taxa ao vivo com formatação dinâmica e mini-barra Press5 (OF-4).
+- [x] **Redução de Complexidade**: A função central `drawHorizontalVolume` foi reduzida em mais de 700 linhas.
+- [x] **Validação & Versionamento**: Testes de sintaxe Node.js validados com sucesso (exit code 0), versão incrementada para `Ver 0.0.6.1 (Refactored Phase 3)` e cache-busting `?v=20261119_refactor_v2`.
+
+---
+
+## Sessão #16 (2026-11-19) -- Painel DOM Elite (Order Flow Cyber Terminal 2026)
+
+- [x] **Arquitetura & Renderização Contínua**: Migração de todo o pipeline do DOM para fora e após o loop de velas (`qntcandles`), eliminando a falha de ocultação quando a última vela histórica vinha vazia (`qnticks === 0`).
+- [x] **DOM-1: Layout 3-Colunas Clássico**: Implementação do visual padrão institucional `[ BID (Buy) ] | [ PREÇO ] | [ ASK (Sell) ] | [ DELTA ] | [ FLOW/ICE ]`.
+- [x] **DOM-2: Tug-of-War Imbalance Bar**: Barra proporcional superior de pressão compradora vs vendedora (`% COMPRA` em verde neon vs `% VENDA` em vermelho neon).
+- [x] **DOM-3: Auto-Centering Dinâmico**: Janela de 10 níveis centralizada no preço ao vivo (`close`), com ponteiro neon `►` e linha pontilhada de referência.
+- [x] **DOM-4: Pulling & Stacking**: Rastreador em tempo real de alteração de liquidez por nível (`window._vamod_dom_hist`) com badges `▲+N` / `▼-N`.
+- [x] **DOM-5: Detector de Iceberg / Extrema Absorção**: Tag âmbar `⚡ICE` quando o volume do nível atinge `>= 2x` a média do DOM e `>= 12 ticks`.
+- [x] **Design Cyber Terminal 2026**: Fundo glassmorphism com glow sutil, gradientes neon azul-violeta, linhas de separação e badge de delta acumulado no topo.
+- [x] **Cache-Busting & Estabilidade**: Cabeçalhos `Cache-Control: no-cache` no proxy Python e script tag versionada `?v=20261119_dom_v2`.
+
+---
 
 ## Concluido nesta sessao
 
