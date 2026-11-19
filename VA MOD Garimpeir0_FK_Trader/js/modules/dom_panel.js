@@ -146,11 +146,11 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
         // --- Renderização Visual do Painel DOM Permanente ---
         if (odList.length > 0) {
             const ROW_H     = 20;
-            const COL_ROW   = 16;
-            const TUG_BAR_H = 16;
+            const COL_ROW   = 18;
+            const TUG_BAR_H = 14;
             const PAD_X     = 12;
             const PAD_TOP   = 8;
-            const HEADER    = 24;
+            const HEADER    = 22;
             const DATA_FONT = '11px monospace';
 
             let domTotalBuy = 0;
@@ -188,7 +188,13 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
             const PANEL_W = PAD_X * 2 + COL_TAGS_X + COL_TAGS_W;
             const panelX  = Math.max(8, canvas.width - PANEL_W - 14);
             const panelY0 = 46;
-            const panelH  = PAD_TOP + HEADER + TUG_BAR_H + 8 + COL_ROW + odList.length * ROW_H + 10;
+
+            const hdrY = panelY0 + PAD_TOP;
+            const tugY = hdrY + HEADER;
+            const sepY = tugY + TUG_BAR_H + 6;
+            const headerBottomY = sepY + COL_ROW + 2;
+            const dataY0 = headerBottomY + 3;
+            const panelH = (dataY0 + odList.length * ROW_H + 8) - panelY0;
 
             ctx.save();
             ctx.shadowColor = 'rgba(99,179,237,0.22)';
@@ -216,7 +222,6 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
             ctx.lineTo(panelX + PANEL_W - 8, panelY0 + 1);
             ctx.stroke();
 
-            const hdrY = panelY0 + PAD_TOP;
             ctx.fillStyle = '#3afd60';
             ctx.beginPath();
             ctx.arc(panelX + PAD_X + 4, hdrY + 7, 3.5, 0, Math.PI * 2);
@@ -240,7 +245,6 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
             ctx.fillText(trendStr, panelX + PANEL_W - PAD_X - 4, hdrY + 11);
             ctx.textAlign = 'left';
 
-            const tugY = hdrY + HEADER;
             const tugBarW = PANEL_W - PAD_X * 2;
             const tugBuyW = Math.round((tugBarW * buyPct) / 100);
             const tugSellW = tugBarW - tugBuyW;
@@ -262,13 +266,12 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
             ctx.font = 'bold 10px "Segoe UI", Arial';
             ctx.fillStyle = '#ffffff';
             ctx.textAlign = 'left';
-            ctx.fillText(`${buyPct}% COMPRA`, panelX + PAD_X + 6, tugY + TUG_BAR_H - 4);
+            ctx.fillText(`${buyPct}% COMPRA`, panelX + PAD_X + 6, tugY + TUG_BAR_H - 3);
             const sellText = `${sellPct}% VENDA`;
             ctx.textAlign = 'right';
-            ctx.fillText(sellText, panelX + PAD_X + tugBarW - 6, tugY + TUG_BAR_H - 4);
+            ctx.fillText(sellText, panelX + PAD_X + tugBarW - 6, tugY + TUG_BAR_H - 3);
             ctx.textAlign = 'left';
 
-            const sepY = tugY + TUG_BAR_H + 5;
             ctx.strokeStyle = 'rgba(99,179,237,0.22)';
             ctx.lineWidth = 1;
             ctx.beginPath();
@@ -277,7 +280,7 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
             ctx.stroke();
 
             ctx.fillStyle = 'rgba(99,179,237,0.08)';
-            ctx.fillRect(panelX + 2, sepY + 2, PANEL_W - 4, COL_ROW);
+            ctx.fillRect(panelX + 2, sepY + 1, PANEL_W - 4, COL_ROW);
 
             ctx.fillStyle = 'rgba(148,163,184,0.90)';
             ctx.font = 'bold 9px "Segoe UI", Arial';
@@ -290,14 +293,13 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
             ctx.fillText('FLUXO/ICE', panelX + PAD_X + COL_TAGS_X + COL_TAGS_W / 2, colLabelY);
             ctx.textAlign = 'left';
 
-            ctx.strokeStyle = 'rgba(99,179,237,0.18)';
+            ctx.strokeStyle = 'rgba(99,179,237,0.22)';
             ctx.lineWidth = 1;
             ctx.beginPath();
-            ctx.moveTo(panelX + 4, sepY + COL_ROW + 2);
-            ctx.lineTo(panelX + PANEL_W - 4, sepY + COL_ROW + 2);
+            ctx.moveTo(panelX + 4, headerBottomY);
+            ctx.lineTo(panelX + PANEL_W - 4, headerBottomY);
             ctx.stroke();
 
-            const dataY0 = sepY + COL_ROW + 6;
             const currentCloseLive = (data[0] && data[0].tick && data[0].tick[0]) ? +data[0].tick[0].close : 0;
 
             // Encontrar exatamente o único nível mais próximo do preço atual (Auto-centering highlight)
@@ -315,34 +317,33 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
 
             for (let idx = 0; idx < odList.length; idx++) {
                 const e  = odList[idx];
-                const ry = dataY0 + idx * ROW_H;
+                const rowTop = dataY0 + idx * ROW_H;
+                const textY  = rowTop + ROW_H - 5;
                 const isCurrentLevel = (idx === closestIdx);
 
                 if (idx % 2 === 0 && !isCurrentLevel && !e.isIceberg) {
                     ctx.fillStyle = 'rgba(255,255,255,0.025)';
-                    ctx.fillRect(panelX + 2, ry - ROW_H + 5, PANEL_W - 4, ROW_H);
+                    ctx.fillRect(panelX + 2, rowTop, PANEL_W - 4, ROW_H);
                 }
 
                 if (isCurrentLevel) {
                     ctx.fillStyle = 'rgba(56,189,248,0.18)';
-                    ctx.fillRect(panelX + 2, ry - ROW_H + 5, PANEL_W - 4, ROW_H);
+                    ctx.fillRect(panelX + 2, rowTop, PANEL_W - 4, ROW_H);
                     ctx.strokeStyle = '#38bdf8';
                     ctx.lineWidth = 1.2;
-                    ctx.strokeRect(panelX + 2, ry - ROW_H + 5, PANEL_W - 4, ROW_H);
+                    ctx.strokeRect(panelX + 2, rowTop, PANEL_W - 4, ROW_H);
                     ctx.fillStyle = '#38bdf8';
                     ctx.font = 'bold 11px monospace';
-                    ctx.fillText('►', panelX + 3, ry - 5);
+                    ctx.fillText('►', panelX + 3, textY);
                 }
 
                 if (e.isIceberg && !isCurrentLevel) {
                     ctx.fillStyle = 'rgba(245,158,11,0.18)';
-                    ctx.fillRect(panelX + 2, ry - ROW_H + 5, PANEL_W - 4, ROW_H);
+                    ctx.fillRect(panelX + 2, rowTop, PANEL_W - 4, ROW_H);
                     ctx.strokeStyle = 'rgba(245,158,11,0.9)';
                     ctx.lineWidth = 1;
-                    ctx.strokeRect(panelX + 2, ry - ROW_H + 5, PANEL_W - 4, ROW_H);
+                    ctx.strokeRect(panelX + 2, rowTop, PANEL_W - 4, ROW_H);
                 }
-
-                const textY = ry - 5;
 
                 // 1. BID (BUY) - alinhado à direita (em direção ao preço)
                 const bVal = Math.abs(e.buyVal || 0);
@@ -385,7 +386,7 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
                 const pillX = panelX + PAD_X + COL_DELTA_X + (COL_DELTA_W - pillW) / 2;
                 ctx.fillStyle = isBear ? 'rgba(245,67,67,0.25)' : 'rgba(58,253,96,0.25)';
                 ctx.beginPath();
-                ctx.roundRect(pillX, ry - ROW_H + 4, pillW, ROW_H - 3, 3);
+                ctx.roundRect(pillX, rowTop + 2, pillW, ROW_H - 4, 3);
                 ctx.fill();
                 ctx.textAlign = 'center';
                 ctx.fillStyle = isBear ? '#f54343' : '#3afd60';
@@ -397,7 +398,7 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
                 if (e.isIceberg) {
                     ctx.fillStyle = 'rgba(245,158,11,0.25)';
                     ctx.beginPath();
-                    ctx.roundRect(tagCenterX - 18, ry - ROW_H + 4, 36, ROW_H - 3, 3);
+                    ctx.roundRect(tagCenterX - 18, rowTop + 2, 36, ROW_H - 4, 3);
                     ctx.fill();
                     ctx.fillStyle = '#fbbf24';
                     ctx.font = 'bold 8px "Segoe UI", Arial';
