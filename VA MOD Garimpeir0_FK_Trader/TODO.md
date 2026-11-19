@@ -1,29 +1,42 @@
 # TODO VAMOD
 
-Atualizado em: 2026-11-19 (Sessão #18 -- Separação Física dos Módulos JS -- CONCLUIDA)
+Atualizado em: 2026-11-19 (Sessão #18 -- Modularização Física & Fix de Roteamento -- CONCLUÍDA)
 
 ## Status atual
 
-v0.0.6.2 (Modular Files) — Separação física dos módulos concluída com sucesso.
-Módulos físicos carregados via `<script>` antes do main (`central_indicators.js`, `orderflow_analytics.js`, `dom_panel.js`).
-Sintaxe validada com `node -c` (exit code 0) em todos os arquivos.
+v0.0.6.2 (Modular Files) — Separação física dos módulos concluída e validada em produção.
+Módulos independentes servidos diretamente em `js/modules/` (`central_indicators.js`, `orderflow_analytics.js`, `dom_panel.js`).
+Roteamento do servidor Python (`vamod_server.py`) atualizado para servir subdiretórios com segurança (`>= 2`).
+Painel DOM Elite 2026, Analíticos de Order Flow e Indicadores Centrais funcionando de forma reativa e autônoma.
 Proxy seguro + operacional. Garimpeiro com PIN + auto-login. VAMOD.bat (1 clique).
-Validacao OOS concluida: R2 70.0%, R3 59.3%, R6 59.4%.
+Validação OOS concluída: R2 70.0%, R3 59.3%, R6 59.4%.
 
 ---
 
-## Sessão #18 (2026-11-19) -- Separação Física dos Módulos em js/modules/ (v0.0.6.2)
+## Sessão #18 (2026-11-19) -- Separação Física dos Módulos em js/modules/ & Fix de Roteamento (v0.0.6.2)
 
-- [x] **Tags `<script>` adicionadas no HTML**: Incluídos antes de `javas_MOD_vanilla.js`:
-  - `js/modules/central_indicators.js?v=20261119_mod_v1`
-  - `js/modules/orderflow_analytics.js?v=20261119_mod_v1`
-  - `js/modules/dom_panel.js?v=20261119_mod_v1`
-- [x] **Cache-busting atualizado**: Main atualizado para `?v=20261119_refactor_v3`.
-- [x] **Label de versão atualizada**: Rodapé exibe `Ver 0.0.6.2 (Modular Files)`.
-- [x] **Sintaxe validada**: `node -c` em todos os 4 arquivos JS sem erros.
-- [x] **Servidor Python Ativo**: `vamod_server.py` executando em background (porta 8888 e 8889).
-- [x] **Git commit**: `e638e14` registrado com sucesso.
-- [x] **Fix de Roteamento Estático no Servidor (`vamod_server.py`)**: Corrigida a regra `len(path_parts) == 2` para `>= 2`, que bloqueava subdiretórios como `js/modules/` retornando 404 para os arquivos modulares e interrompia a execução do DOM com `Uncaught ReferenceError: renderOrderFlowAnalytics is not defined`. Commit `66276d5`.
+- [x] **Criação dos Módulos Físicos**:
+  - `js/modules/dom_panel.js`: DOM Ladder 3 colunas, Tug-of-War bar, Auto-centering, Pulling & Stacking (▲/▼), Iceberg (`⚡ICE`).
+  - `js/modules/orderflow_analytics.js`: Cumulative Delta, Delta Decay, Bid/Ask VWAP pontilhada, Naked POCs com `priceToY(...)`, Micro-VWAP Ancorada.
+  - `js/modules/central_indicators.js`: Setas direcionais (`ArrowDraw`), taxa ao vivo com formatação dinâmica, mini-barra Press5 (OF-4).
+- [x] **Tags `<script>` adicionadas no HTML**: Carregamento modular ordenado antes de `javas_MOD_vanilla.js`:
+  - `<script src="js/modules/central_indicators.js?v=20261119_mod_v1"></script>`
+  - `<script src="js/modules/orderflow_analytics.js?v=20261119_mod_v1"></script>`
+  - `<script src="js/modules/dom_panel.js?v=20261119_mod_v1"></script>`
+- [x] **Cache-Busting & Versionamento**:
+  - Main atualizado para `?v=20261119_refactor_v3`.
+  - Label no rodapé atualizada para `Ver 0.0.6.2 (Modular Files)`.
+- [x] **Resolução do Bug do DOM Oculto (Erro 404 em Módulos)**:
+  - Causa raiz: `vamod_server.py` barrava subdiretórios com a condição `len(path_parts) == 2`, gerando 404 para `js/modules/*.js`.
+  - Consequência: `ReferenceError: renderOrderFlowAnalytics is not defined` no console interrompia o frame antes de desenhar o DOM.
+  - Correção: Ajustada verificação para `len(path_parts) >= 2` no servidor.
+  - Teste: Requisições HTTP para os 3 módulos validadas com status `200 OK`.
+- [x] **Sintaxe Validada**: `node -c` passou em todos os 4 arquivos JavaScript sem erros.
+- [x] **Servidor Python Ativo**: `vamod_server.py` operando em daemon (portas 8888 e 8889).
+- [x] **Commits Git**:
+  - `e638e14`: refactor: modular split dom_panel, orderflow_analytics, central_indicators (v0.0.6.2)
+  - `66276d5`: fix(server): permitir subdiretórios estáticos em js/modules/ (corrige 404 de módulos e DOM)
+  - `e4cce75`: docs: registrar fix de subdiretorios dos modulos no TODO
 
 ---
 
