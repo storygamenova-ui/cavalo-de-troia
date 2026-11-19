@@ -558,7 +558,7 @@ async def process_http(reader, writer):
         path_parts = requested_path.replace("\\", "/").split("/")
         is_public = (
             requested_path in PUBLIC_FILES
-            or (len(path_parts) == 2 and path_parts[0] in PUBLIC_DIRECTORIES)
+            or (len(path_parts) >= 2 and path_parts[0] in PUBLIC_DIRECTORIES)
         )
         file_path = os.path.join(BASE_DIR, requested_path)
 
