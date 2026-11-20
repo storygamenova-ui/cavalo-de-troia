@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>VAMOD · Backtester</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box}
+  :root{
+    --bg:#060a06;--bg2:#0a110a;--bg3:#0d170d;
+    --g1:#3afd60;--g2:#1fc43f;--g3:#0d6b22;
+    --r1:#fd3a3a;--r2:#c41f1f;
+    --y1:#fdd83a;--y2:#c4a21f;
+    --c1:#3ad4fd;
+    --text:#c8e6c9;--text2:#81c784;--dim:#4a7a4d;
+    --border:#1a2e1a;--card:#0a160a;
+  }
+  body{background:var(--bg);color:var(--text);font-family:'Courier New',monospace;min-height:100vh;padding:20px}
+  h1{color:var(--g1);font-size:1.3rem;letter-spacing:3px;text-transform:uppercase;margin-bottom:4px}
+  .subtitle{color:var(--dim);font-size:0.72rem;letter-spacing:2px;margin-bottom:24px}
+
+  /* ── header bar ── */
+  .topbar{display:flex;align-items:center;justify-content:space-between;margin-bottom:24px;flex-wrap:wrap;gap:10px}
+  .topbar .meta{font-size:0.7rem;color:var(--dim)}
+  .btn{background:var(--bg3);color:var(--g1);border:1.5px solid var(--g3);border-radius:5px;
+    padding:7px 16px;font-family:inherit;font-size:0.75rem;cursor:pointer;
+    transition:all .2s;letter-spacing:1px;font-weight:bold}
+  .btn:hover{background:var(--g3);border-color:var(--g1);box-shadow:0 0 10px rgba(58,253,96,.3)}
+  .btn:disabled{opacity:.4;cursor:not-allowed}
+  .btn-red{color:var(--r1);border-color:#3d1414}
+  .btn-red:hover{background:#1a0808;border-color:var(--r1)}
+
+  /* ── loading / error ── */
+  #status-bar{font-size:.75rem;padding:8px 14px;border-radius:5px;margin-bottom:16px;display:none}
+  .s-loading{background:#0a1a0a;border:1px solid var(--g3);color:var(--g2)}
+  .s-error{background:#1a0808;border:1px solid var(--r2);color:var(--r1)}
+  .s-ok{background:#081a08;border:1px solid var(--g3);color:var(--g1)}
+
+  /* ── section titles ── */
+  .section-title{font-size:.7rem;letter-spacing:3px;color:var(--dim);text-transform:uppercase;
+    border-bottom:1px solid var(--border);padding-bottom:6px;margin:24px 0 12px}
+
+  /* ── win rate cards ── */
+  .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:12px;margin-bottom:8px}
+  .card{background:var(--card);border:1px solid var(--border);border-radius:8px;padding:14px 12px;text-align:center;position:relative;overflow:hidden}
+  .card::before{content:'';position:absolute;top:0;left:0;right:0;height:2px}
+  .card.green::before{background:var(--g1)}
+  .card.yellow::before{background:var(--y1)}
+  .card.red::before{background:var(--r1)}
+  .card-label{font-size:.62rem;letter-spacing:2px;color:var(--dim);text-transform:uppercase;margin-bottom:8px}
+  .card-wr{font-size:2rem;font-weight:bold;line-height:1}
+  .card.green .card-wr{color:var(--g1)}
+  .card.yellow .card-wr{color:var(--y1)}
+  .card.red .card-wr{color:var(--r1)}
+  .card-sub{font-size:.62rem;color:var(--dim);margin-top:6px}
+
+  /* ── heatmap ── */
+  .heatmap{display:grid;grid-template-columns:repeat(12,1fr);gap:4px}
+  .heatmap-cell{border-radius:4px;padding:6px 2px;text-align:center;font-size:.6rem;cursor:default;border:1px solid transparent;transition:border .15s}
+  .heatmap-cell:hover{border-color:var(--g1)}
+  .heatmap-cell .h-hour{font-weight:bold;font-size:.65rem}
+  .heatmap-cell .h-wr{font-size:.55rem;margin-top:1px}
+  .heatmap-cell .h-n{font-size:.5rem;opacity:.7}
+  /* colors assigned by JS */
+
+  /* ── day-of-week ── */
+  .dow-row{display:grid;grid-template-columns:repeat(7,1fr);gap:8px}
+  .dow-card{background:var(--card);border:1px solid var(--border);border-radius:6px;padding:10px;text-align:center}
+  .dow-card .dow-name{font-size:.62rem;letter-spacing:1px;color:var(--dim);text-transform:uppercase}
+  .dow-card .dow-wr{font-size:1.3rem;font-weight:bold;margin:4px 0}
+  .dow-card .dow-n{font-size:.6rem;color:var(--dim)}
+
+  /* ── signal table ── */
+  .tbl-wrap{overflow-x:auto;border:1px solid var(--border);border-radius:8px}
+  table{width:100%;border-collapse:collapse;font-size:.7rem}
+  thead th{background:#0a1a0a;color:var(--g2);padding:8px 10px;text-align:left;
+    letter-spacing:1px;text-transform:uppercase;border-bottom:1px solid var(--border);white-space:nowrap}
+  tbody tr{border-bottom:1px solid #0a140a;transition:background .1s}
+  tbody tr:hover{background:#0d1a0d}
+  tbody td{padding:6px 10px;white-space:nowrap}
+  .dir-call{color:var(--g1);font-weight:bold}
+  .dir-put{color:var(--r1);font-weight:bold}
+  .res-win{color:var(--g1)}
+  .res-loss{color:var(--r1)}
+  .setup-badge{display:inline-block;background:var(--bg3);border:1px solid var(--g3);
+    border-radius:3px;padding:1px 5px;margin:0 1px;font-size:.6rem;color:var(--g2)}
+
+  /* ── filter bar ── */
+  .filter-bar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+  .filter-bar label{font-size:.7rem;color:var(--dim)}
+  .filter-bar select,.filter-bar input{background:var(--bg3);color:var(--text2);
+    border:1px solid var(--border);border-radius:4px;padding:4px 8px;font-family:inherit;font-size:.7rem}
+  .filter-bar select:focus,.filter-bar input:focus{outline:1px solid var(--g3)}
+  #sig-count{font-size:.7rem;color:var(--dim);margin-left:auto}
+
+  /* ── progress bar for reprocessar ── */
+  #progress-bar{height:3px;background:var(--g3);border-radius:2px;margin-top:4px;display:none;
+    animation:scan 1s linear infinite}
+  @keyframes scan{0%{opacity:1}50%{opacity:.3}100%{opacity:1}}
+
+  /* ── scrollbar ── */
+  ::-webkit-scrollbar{width:6px;height:6px}
+  ::-webkit-scrollbar-track{background:var(--bg)}
+  ::-webkit-scrollbar-thumb{background:var(--g3);border-radius:3px}
+
+  @media(max-width:600px){
+    .heatmap{grid-template-columns:repeat(6,1fr)}
+    .dow-row{grid-template-columns:repeat(4,1fr)}
+    .cards{grid-template-columns:repeat(2,1fr)}
+  }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div>
+    <h1>📊 VAMOD · Backtester</h1>
+    <div class="subtitle">Order Flow Setup Performance Analyzer · Crypto IDX M1</div>
+  </div>
+  <div style="display:flex;gap:8px;flex-direction:column;align-items:flex-end">
+    <div style="display:flex;gap:8px">
+      <button class="btn" id="btn-reload" onclick="loadData()">🔄 ATUALIZAR</button>
+      <button class="btn btn-red" id="btn-run" onclick="runEngine()">⚙️ REPROCESSAR</button>
+    </div>
+    <div id="progress-bar"></div>
+  </div>
+</div>
+
+<div id="status-bar"></div>
+
+<!-- ── WIN RATE CARDS ── -->
+<div class="section-title">▸ Win Rate por Setup</div>
+<div class="cards" id="wr-cards">
+  <div class="card"><div class="card-label">carregando...</div><div class="card-wr" style="color:var(--dim)">—</div></div>
+</div>
+
+<!-- ── HEATMAP HORÁRIO ── -->
+<div class="section-title">▸ Heatmap Horário (UTC)</div>
+<div class="heatmap" id="heatmap"></div>
+
+<!-- ── DIA DA SEMANA ── -->
+<div class="section-title">▸ Desempenho por Dia da Semana</div>
+<div class="dow-row" id="dow-row"></div>
+
+<!-- ── TABELA DE SINAIS ── -->
+<div class="section-title">▸ Log de Sinais</div>
+<div class="filter-bar">
+  <label>Direção:
+    <select id="f-dir" onchange="renderTable()">
+      <option value="">Todos</option>
+      <option value="CALL">CALL</option>
+      <option value="PUT">PUT</option>
+    </select>
+  </label>
+  <label>Resultado:
+    <select id="f-res" onchange="renderTable()">
+      <option value="">Todos</option>
+      <option value="WIN">WIN</option>
+      <option value="LOSS">LOSS</option>
+    </select>
+  </label>
+  <label>Setup:
+    <select id="f-setup" onchange="renderTable()">
+      <option value="">Todos</option>
+      <option value="A">A</option>
+      <option value="B">B</option>
+      <option value="C">C</option>
+      <option value="D">D</option>
+    </select>
+  </label>
+  <label>Hora (UTC):
+    <select id="f-hour" onchange="renderTable()">
+      <option value="">Todas</option>
+    </select>
+  </label>
+  <span id="sig-count">— sinais</span>
+</div>
+<div class="tbl-wrap">
+  <table>
+    <thead>
+      <tr>
+        <th>Vela (UTC)</th>
+        <th>Dir</th>
+        <th>Score</th>
+        <th>Setups</th>
+        <th>Resultado</th>
+        <th>Entrada</th>
+        <th>Saída (próx vela)</th>
+        <th>Move (pips)</th>
+        <th>Buy%</th>
+      </tr>
+    </thead>
+    <tbody id="sig-tbody"></tbody>
+  </table>
+</div>
+<div style="font-size:.65rem;color:var(--dim);margin-top:8px;text-align:right" id="tbl-footer"></div>
+
+<script>
+let ALL_SIGNALS = [];
+let DATA = null;
+
+// ── Cor por win rate ──────────────────────────────────────────────────────────
+function wrClass(wr) {
+  if (wr >= 55) return 'green';
+  if (wr >= 45) return 'yellow';
+  return 'red';
+}
+function wrBg(wr) {
+  if (wr >= 60) return '#0a2b0a';
+  if (wr >= 55) return '#091f09';
+  if (wr >= 50) return '#0d1a0d';
+  if (wr >= 45) return '#1a1700';
+  if (wr >= 40) return '#1a0e00';
+  return '#1a0808';
+}
+function wrFg(wr) {
+  if (wr >= 55) return '#3afd60';
+  if (wr >= 48) return '#fdd83a';
+  return '#fd3a3a';
+}
+
+// ── Status bar ───────────────────────────────────────────────────────────────
+function setStatus(msg, type='loading') {
+  const el = document.getElementById('status-bar');
+  el.textContent = msg;
+  el.className = `s-${type}`;
+  el.style.display = 'block';
+  if (type === 'ok') setTimeout(() => el.style.display = 'none', 3000);
+}
+
+// ── Render Win Rate Cards ─────────────────────────────────────────────────────
+function renderCards(d) {
+  const defs = [
+    {key:'overall', label:'Geral', data: d.overall},
+    {key:'A', label:'Setup A', data: d.by_setup.A},
+    {key:'B', label:'Setup B', data: d.by_setup.B},
+    {key:'C', label:'Setup C', data: d.by_setup.C},
+    {key:'D', label:'Setup D', data: d.by_setup.D},
+    {key:'triple', label:'Triple+', data: d.by_setup.triple},
+  ];
+  document.getElementById('wr-cards').innerHTML = defs.map(def => {
+    const wr = def.data.win_rate || 0;
+    const cls = wrClass(wr);
+    const n = (def.data.wins || 0) + (def.data.losses || 0);
+    return `<div class="card ${cls}">
+      <div class="card-label">${def.label}</div>
+      <div class="card-wr">${wr.toFixed(1)}<span style="font-size:.8rem">%</span></div>
+      <div class="card-sub">${n} sinais · ${def.data.wins||0}W / ${def.data.losses||0}L</div>
+    </div>`;
+  }).join('');
+}
+
+// ── Render Heatmap ────────────────────────────────────────────────────────────
+function renderHeatmap(byHour) {
+  document.getElementById('heatmap').innerHTML = Array.from({length:24}, (_,h) => {
+    const cell = byHour[String(h)] || {signals:0, wins:0, losses:0, win_rate:0};
+    const wr = cell.win_rate || 0;
+    const n  = cell.signals || 0;
+    const bg = n > 0 ? wrBg(wr) : '#080e08';
+    const fg = n > 0 ? wrFg(wr) : '#1a2e1a';
+    return `<div class="heatmap-cell" style="background:${bg};color:${fg}"
+      title="Hora ${h}h UTC: ${n} sinais, WR ${wr}%">
+      <div class="h-hour">${String(h).padStart(2,'0')}h</div>
+      <div class="h-wr">${n > 0 ? wr.toFixed(0)+'%' : '—'}</div>
+      <div class="h-n">${n > 0 ? n+'s' : ''}</div>
+    </div>`;
+  }).join('');
+}
+
+// ── Render Day-of-Week ────────────────────────────────────────────────────────
+function renderDow(byDow) {
+  const days = ['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'];
+  document.getElementById('dow-row').innerHTML = Array.from({length:7}, (_,d) => {
+    const cell = byDow[String(d)] || {signals:0, wins:0, losses:0, win_rate:0};
+    const wr = cell.win_rate || 0;
+    const n  = cell.signals || 0;
+    const cls = wrClass(wr);
+    const fg = n > 0 ? wrFg(wr) : '#1a2e1a';
+    return `<div class="dow-card">
+      <div class="dow-name">${days[d]}</div>
+      <div class="dow-wr" style="color:${fg}">${n > 0 ? wr.toFixed(1)+'%' : '—'}</div>
+      <div class="dow-n">${n} sinais</div>
+    </div>`;
+  }).join('');
+}
+
+// ── Fill hour filter ──────────────────────────────────────────────────────────
+function fillHourFilter() {
+  const sel = document.getElementById('f-hour');
+  for (let h = 0; h < 24; h++) {
+    const opt = document.createElement('option');
+    opt.value = h; opt.textContent = `${String(h).padStart(2,'0')}h`;
+    sel.appendChild(opt);
+  }
+}
+
+// ── Render Table ──────────────────────────────────────────────────────────────
+function renderTable() {
+  const fDir   = document.getElementById('f-dir').value;
+  const fRes   = document.getElementById('f-res').value;
+  const fSetup = document.getElementById('f-setup').value;
+  const fHour  = document.getElementById('f-hour').value;
+
+  let rows = ALL_SIGNALS.filter(s => {
+    if (fDir   && s.direction !== fDir) return false;
+    if (fRes   && s.result !== fRes) return false;
+    if (fSetup && !s.setups.includes(fSetup)) return false;
+    if (fHour !== '' && s.hour !== Number(fHour)) return false;
+    return true;
+  });
+
+  document.getElementById('sig-count').textContent = `${rows.length} sinais filtrados`;
+
+  // show last 200 after filter
+  const show = rows.slice(-200).reverse();
+  document.getElementById('sig-tbody').innerHTML = show.map(s => {
+    const badges = s.setups.map(x => `<span class="setup-badge">${x}</span>`).join('');
+    const dirCls = s.direction === 'CALL' ? 'dir-call' : 'dir-put';
+    const resCls = s.result === 'WIN' ? 'res-win' : 'res-loss';
+    return `<tr>
+      <td>${s.candle_time}</td>
+      <td class="${dirCls}">${s.direction}</td>
+      <td>${s.score}</td>
+      <td>${badges}</td>
+      <td class="${resCls}">${s.result}</td>
+      <td style="font-size:.62rem">${s.entry_price}</td>
+      <td style="font-size:.62rem">${s.exit_price}</td>
+      <td>${s.move_pips != null ? s.move_pips.toFixed(2) : '—'}</td>
+      <td>${s.buy_pct != null ? s.buy_pct.toFixed(1)+'%' : '—'}</td>
+    </tr>`;
+  }).join('');
+
+  document.getElementById('tbl-footer').textContent =
+    `Exibindo ${show.length} de ${rows.length} · dados históricos de ${DATA ? DATA.total_candles : '?'} velas M1`;
+}
+
+// ── Load Data ─────────────────────────────────────────────────────────────────
+async function loadData() {
+  setStatus('⟳ Carregando dados...', 'loading');
+  try {
+    const r = await fetch('/api/backtest?t=' + Date.now());
+    if (!ok(r)) throw new Error('HTTP ' + r.status);
+    DATA = await r.json();
+
+    if (!DATA.total_signals) {
+      setStatus('⚠ Nenhum sinal gerado. Clique em REPROCESSAR.', 'error');
+      return;
+    }
+
+    ALL_SIGNALS = DATA.signals_log || [];
+    renderCards(DATA);
+    renderHeatmap(DATA.by_hour);
+    renderDow(DATA.by_day_of_week);
+    renderTable();
+
+    const gen = DATA.generated_at ? new Date(DATA.generated_at).toLocaleString('pt-BR') : '?';
+    document.querySelector('.topbar .meta') &&
+      (document.querySelector('.topbar .meta').textContent = `Gerado em: ${gen} · ${DATA.total_signals} sinais · ${DATA.total_candles} velas`);
+    setStatus(`✓ ${DATA.total_signals} sinais carregados · WR Geral: ${DATA.overall.win_rate}%`, 'ok');
+  } catch(e) {
+    setStatus('✗ Erro: ' + e.message + ' — rode o servidor VAMOD e clique REPROCESSAR', 'error');
+  }
+}
+
+// ── Run Engine ────────────────────────────────────────────────────────────────
+async function runEngine() {
+  const btn = document.getElementById('btn-run');
+  const bar = document.getElementById('progress-bar');
+  btn.disabled = true; btn.textContent = '⚙ Processando...';
+  bar.style.display = 'block';
+  setStatus('⟳ Rodando o motor de backtest (~10s)...', 'loading');
+  try {
+    const r = await fetch('/api/backtest/run', {method:'POST'});
+    const j = await r.json();
+    if (j.ok) {
+      setStatus('✓ Reprocessamento concluído! Recarregando dados...', 'ok');
+      setTimeout(loadData, 1000);
+    } else {
+      setStatus('✗ Erro no motor: ' + (j.output||'').slice(-300), 'error');
+    }
+  } catch(e) {
+    setStatus('✗ Falha ao chamar /api/backtest/run: ' + e.message, 'error');
+  } finally {
+    btn.disabled = false; btn.textContent = '⚙️ REPROCESSAR';
+    bar.style.display = 'none';
+  }
+}
+
+function ok(r) { return r.status >= 200 && r.status < 300; }
+
+// ── Init ──────────────────────────────────────────────────────────────────────
+fillHourFilter();
+
+// add meta div if not present
+if (!document.querySelector('.topbar .meta')) {
+  const m = document.createElement('div');
+  m.className = 'meta'; m.textContent = 'carregando...';
+  document.querySelector('.topbar').appendChild(m);
+}
+
+loadData();
+</script>
+</body>
+</html>

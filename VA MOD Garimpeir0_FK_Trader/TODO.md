@@ -1,13 +1,41 @@
 # TODO VAMOD
 
-Atualizado em: 2026-11-19 (Sessão #21 -- Validação da Execução Stealth em Tempo Real na Binomo -- CONCLUÍDA)
+Atualizado em: 2026-11-20 (Sessão #22 -- Motor de Backtesting & Dashboard Completo dos Setups de Order Flow -- CONCLUÍDA)
 
 ## Status atual
 
-v0.0.6.5 (Stealth Sniper Live Verified) — Sistema de Execução Automática 100% Indetectável testado e aprovado em tempo real na Binomo Demo.
-Ponte de sinais bidirecional em `vamod_server.py` com suporte simultâneo a WebSocket local (`ws://127.0.0.1:8889`) e Polling HTTP de alta velocidade (`GM_xmlhttpRequest` a 150ms) no Tampermonkey.
-UserScript `binomo_stealth_clicker.user.js` atualizado para v1.4.0 com seletores cirúrgicos dos botões nativos da Binomo Angular (`vui-icon[name="up_filled"]` e `vui-icon[name="down_filled"]`), eliminação do erro de proxy `view: window` no Tampermonkey e disparo orgânico completo (Curvas de Bézier, jitter de reação e eventos físicos).
-Ordem de teste CALL disparada via API executada com sucesso absoluto na interface da corretora.
+v0.0.6.6 (Order Flow Backtest Engine & Dashboard) — Sistema completo de análise estatística e backtesting histórico para os setups de Order Flow do VAMOD.
+Motor em Python (`backtest_engine.py`) com thresholds calibrados para a distribuição real de micro-ticks de Crypto IDX (`cryptoidx_ticks.jsonl`), gerando métricas de Win Rate geral, por setup individual (A, B, C, D e confluência Triple+), heatmap horário de 24h e distribuição por dia da semana.
+Dashboard web escuro estilo cyber (`backtest.html`) servido diretamente via `vamod_server.py` com cards dinâmicos, tabela filtrável dos últimos sinais e botão com acionamento assíncrono de reprocessamento (`POST /api/backtest/run`).
+Botão de acesso rápido fixo `📊 BACKTESTER` integrado à interface principal (`Vamod_Garimpeiro_FK_trader.html`).
+
+---
+
+## Sessão #22 (2026-11-20) -- Motor de Backtesting e Dashboard dos Setups de Order Flow (v0.0.6.6)
+
+- [x] **Calibração do Motor de Backtesting (`backtest_engine.py`)**:
+  - Diagnóstico e adaptação dos thresholds analíticos aos dados históricos gravados (`data/cryptoidx_ticks.jsonl` com 3.095+ velas M1):
+    - Setup A (Tug-of-War / Balanço de Ticks): calibração de pressão em 55% (moderado) e 60% (forte).
+    - Setup B (Micro-VWAP): verificação de fechamento em relação à média ponderada interna da vela M1.
+    - Setup C (Delta Direcional Líquido): variação absoluta em pips ($\ge 1.0\text{ pips}$).
+    - Setup D (Iceberg / Ticks Repetidos): identificação de absorção passiva a partir de repetição de cotações com direcionamento de volume.
+    - Confluência Triple+: detecção de sinais com $\ge 3$ setups alinhados na mesma direção.
+  - Processamento de 2.356 sinais validados contra a vela seguinte com log detalhado e cálculo de Win Rate por setup, hora e dia da semana.
+- [x] **Criação do Dashboard Web (`backtest.html`)**:
+  - Interface Dark Cyber temática com paleta verde/amarelo/vermelho em CSS nativo (sem dependências externas).
+  - Cards de Win Rate: Geral, Setup A, Setup B, Setup C, Setup D e Triple+.
+  - Heatmap horário 24h (UTC) com cores adaptativas por faixa de aproveitamento.
+  - Desempenho comparativo por dia da semana (Dom a Sáb).
+  - Tabela interativa com filtros dinâmicos por Direção (CALL/PUT), Resultado (WIN/LOSS), Setup e Hora.
+  - Botão de atualização imediata e botão de reprocessamento assíncrono com barra de status e animação.
+- [x] **Integração de Endpoints no Servidor (`vamod_server.py`)**:
+  - `GET /api/backtest`: entrega os resultados calculados em JSON com controle de cache e cabeçalhos CORS.
+  - `POST /api/backtest/run`: executa o script `backtest_engine.py` via subprocesso assíncrono e retorna status e logs em tempo real.
+  - Registro de `backtest.html` na lista `PUBLIC_FILES` para servir o arquivo estático sem autenticação prévia.
+- [x] **Acesso Rápido na Interface Principal (`Vamod_Garimpeiro_FK_trader.html`)**:
+  - Botão flutuante `📊 BACKTESTER` posicionado no canto superior direito para abertura instantânea do painel em nova aba (`_blank`).
+
+---
 
 ---
 

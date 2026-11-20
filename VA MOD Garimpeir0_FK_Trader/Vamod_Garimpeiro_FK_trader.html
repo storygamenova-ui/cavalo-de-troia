@@ -670,5 +670,23 @@ function vamodToggleRec() {
     }
 }
 </script>
+
+<!-- ── Botão Backtester ── -->
+<button
+  onclick="window.open('/backtest.html','_blank')"
+  title="Abrir Dashboard de Backtesting"
+  style="
+    position:fixed;top:12px;right:16px;z-index:99999;
+    background:#0d1f10;color:#3afd60;
+    border:1.5px solid #3afd60;border-radius:6px;
+    padding:6px 14px;font-family:monospace;font-size:12px;
+    font-weight:bold;cursor:pointer;letter-spacing:1px;
+    box-shadow:0 0 8px rgba(58,253,96,0.3);
+    transition:all .2s;
+  "
+  onmouseover="this.style.boxShadow='0 0 16px rgba(58,253,96,0.6)'"
+  onmouseout="this.style.boxShadow='0 0 8px rgba(58,253,96,0.3)'"
+>📊 BACKTESTER</button>
+
 </body>
 </html>

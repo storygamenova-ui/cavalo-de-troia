@@ -47,6 +47,7 @@ PUBLIC_FILES = {
     "Vamod_Direct.html",
     "Vamod_Volume.html",
     "icon.png",
+    "backtest.html",
 }
 PUBLIC_DIRECTORIES = {"css", "js", "img"}
 LAST_SIGNAL = None  # Armazena o sinal mais recente para a ponte stealth
@@ -681,6 +682,54 @@ async def process_http(reader, writer):
                 await send_json(writer, "200 OK", {"ok": True}, cors=True)
             except Exception as e:
                 await send_json(writer, "400 Bad Request", {"ok": False, "error": str(e)}, cors=True)
+            return
+        # ─────────────────────────────────────────────────────────────────
+
+        # ── API: GET /api/backtest (lê resultado do backtest) ─────────────
+        if method == "GET" and file_path_url == "/api/backtest":
+            bt_path = os.path.join(BASE_DIR, "data", "backtest_results.json")
+            try:
+                with open(bt_path, "r", encoding="utf-8") as f:
+                    bt_data = f.read()
+                bt_bytes = bt_data.encode("utf-8")
+                header = (
+                    "HTTP/1.1 200 OK\r\n"
+                    "Content-Type: application/json; charset=utf-8\r\n"
+                    f"Content-Length: {len(bt_bytes)}\r\n"
+                    "Access-Control-Allow-Origin: *\r\n"
+                    "Cache-Control: no-cache\r\n"
+                    "Connection: close\r\n\r\n"
+                )
+                writer.write(header.encode() + bt_bytes)
+                await writer.drain()
+            except FileNotFoundError:
+                await send_json(writer, "404 Not Found", {"error": "not_generated_yet"}, cors=True)
+            except Exception as e:
+                await send_json(writer, "500 Internal Server Error", {"error": str(e)}, cors=True)
+            return
+
+        # ── API: POST /api/backtest/run (roda o motor de backtest) ────────
+        if method == "POST" and file_path_url == "/api/backtest/run":
+            import sys
+            engine_path = os.path.join(BASE_DIR, "backtest_engine.py")
+            try:
+                proc = await asyncio.create_subprocess_exec(
+                    sys.executable, engine_path,
+                    stdout=asyncio.subprocess.PIPE,
+                    stderr=asyncio.subprocess.PIPE,
+                    cwd=BASE_DIR
+                )
+                stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=120)
+                ok_run = proc.returncode == 0
+                out_txt = (
+                    stdout.decode("utf-8", errors="replace") +
+                    stderr.decode("utf-8", errors="replace")
+                )
+                await send_json(writer, "200 OK", {"ok": ok_run, "output": out_txt[-2000:]}, cors=True)
+            except asyncio.TimeoutError:
+                await send_json(writer, "200 OK", {"ok": False, "output": "timeout(120s)"}, cors=True)
+            except Exception as e:
+                await send_json(writer, "200 OK", {"ok": False, "output": str(e)}, cors=True)
             return
         # ─────────────────────────────────────────────────────────────────
 
