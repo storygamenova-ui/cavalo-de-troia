@@ -223,8 +223,8 @@ function renderSignalHUD(ctx, canvas, data, candlesdata, odList, all_cd_info, do
             }
         }
 
-        // Auto-Disparo Stealth para o Servidor Local (Janela de Entrada Opção 1: :52s a :56s)
-        if (_isAutoSniperOn && currentSec >= 52 && currentSec <= 56 && signalDirection !== 'NEUTRAL' && signalScore >= 70) {
+        // Disparo e Simulação Contínua para o Servidor Local (Janela de Entrada Opção 1: :52s a :56s)
+        if (currentSec >= 52 && currentSec <= 56 && signalDirection !== 'NEUTRAL' && signalScore >= 70) {
             if (_lastDispatchedCandleId !== candleId) {
                 _lastDispatchedCandleId = candleId;
                 fetch('/api/signal', {
@@ -234,12 +234,19 @@ function renderSignalHUD(ctx, canvas, data, candlesdata, odList, all_cd_info, do
                         direction: signalDirection,
                         score: signalScore,
                         mode: _sniperMode,
-                        candleTime: candleId
+                        candleTime: candleId,
+                        entryPrice: currentClose,
+                        reasons: activeReasons,
+                        buyPct: buyPct,
+                        delta: candleDelta,
+                        microVWAP: microVWAP,
+                        auto_execute: _isAutoSniperOn
                     })
                 }).then(r => r.json()).then(res => {
-                    console.log('[SNIPER BRIDGE] Sinal despachado com sucesso:', res);
+                    const tag = _isAutoSniperOn ? '[SNIPER DISPARO]' : '[SIMULADOR LIVE]';
+                    console.log(`${tag} Sinal despachado para o servidor:`, res);
                 }).catch(err => {
-                    console.warn('[SNIPER BRIDGE] Falha ao despachar sinal:', err);
+                    console.warn('[SNIPER/SIMULADOR] Falha ao despachar sinal:', err);
                 });
             }
         }

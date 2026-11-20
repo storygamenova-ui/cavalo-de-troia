@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>VAMOD · Backtester</title>
+<title>VAMOD · Backtester & Live Simulator</title>
 <style>
   *{margin:0;padding:0;box-sizing:border-box}
   :root{
@@ -20,7 +20,7 @@
   .subtitle{color:var(--dim);font-size:0.72rem;letter-spacing:2px;margin-bottom:24px}
 
   /* ── header bar ── */
-  .topbar{display:flex;align-items:center;justify-content:space-between;margin-bottom:24px;flex-wrap:wrap;gap:10px}
+  .topbar{display:flex;align-items:center;justify-content:space-between;margin-bottom:20px;flex-wrap:wrap;gap:10px}
   .topbar .meta{font-size:0.7rem;color:var(--dim)}
   .btn{background:var(--bg3);color:var(--g1);border:1.5px solid var(--g3);border-radius:5px;
     padding:7px 16px;font-family:inherit;font-size:0.75rem;cursor:pointer;
@@ -29,6 +29,14 @@
   .btn:disabled{opacity:.4;cursor:not-allowed}
   .btn-red{color:var(--r1);border-color:#3d1414}
   .btn-red:hover{background:#1a0808;border-color:var(--r1)}
+  .btn-sm{padding:4px 10px;font-size:0.65rem}
+
+  /* ── live pulse badge ── */
+  .live-badge{display:inline-flex;align-items:center;gap:6px;background:#091f09;border:1px solid var(--g3);
+    border-radius:4px;padding:4px 10px;font-size:0.7rem;color:var(--g1);letter-spacing:1px}
+  .live-dot{width:8px;height:8px;border-radius:50%;background:var(--g1);box-shadow:0 0 8px var(--g1);
+    animation:pulse 1.4s ease-in-out infinite}
+  @keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:0.3;transform:scale(0.8)}}
 
   /* ── loading / error ── */
   #status-bar{font-size:.75rem;padding:8px 14px;border-radius:5px;margin-bottom:16px;display:none}
@@ -38,7 +46,7 @@
 
   /* ── section titles ── */
   .section-title{font-size:.7rem;letter-spacing:3px;color:var(--dim);text-transform:uppercase;
-    border-bottom:1px solid var(--border);padding-bottom:6px;margin:24px 0 12px}
+    border-bottom:1px solid var(--border);padding-bottom:6px;margin:24px 0 12px;display:flex;align-items:center;justify-content:space-between}
 
   /* ── win rate cards ── */
   .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:12px;margin-bottom:8px}
@@ -54,6 +62,11 @@
   .card.red .card-wr{color:var(--r1)}
   .card-sub{font-size:.62rem;color:var(--dim);margin-top:6px}
 
+  /* ── live table & pending rows ── */
+  .tr-open{background:#161c0d !important;border-left:3px solid var(--y1);animation:pulse-row 1.5s infinite}
+  @keyframes pulse-row{0%,100%{background:#141a0b}50%{background:#1c240f}}
+  .badge-timer{background:#2a2408;color:var(--y1);border:1px solid var(--y2);padding:2px 6px;border-radius:3px;font-weight:bold;font-size:0.65rem}
+
   /* ── heatmap ── */
   .heatmap{display:grid;grid-template-columns:repeat(12,1fr);gap:4px}
   .heatmap-cell{border-radius:4px;padding:6px 2px;text-align:center;font-size:.6rem;cursor:default;border:1px solid transparent;transition:border .15s}
@@ -61,7 +74,6 @@
   .heatmap-cell .h-hour{font-weight:bold;font-size:.65rem}
   .heatmap-cell .h-wr{font-size:.55rem;margin-top:1px}
   .heatmap-cell .h-n{font-size:.5rem;opacity:.7}
-  /* colors assigned by JS */
 
   /* ── day-of-week ── */
   .dow-row{display:grid;grid-template-columns:repeat(7,1fr);gap:8px}
@@ -80,8 +92,9 @@
   tbody td{padding:6px 10px;white-space:nowrap}
   .dir-call{color:var(--g1);font-weight:bold}
   .dir-put{color:var(--r1);font-weight:bold}
-  .res-win{color:var(--g1)}
-  .res-loss{color:var(--r1)}
+  .res-win{color:var(--g1);font-weight:bold}
+  .res-loss{color:var(--r1);font-weight:bold}
+  .res-draw{color:var(--y1);font-weight:bold}
   .setup-badge{display:inline-block;background:var(--bg3);border:1px solid var(--g3);
     border-radius:3px;padding:1px 5px;margin:0 1px;font-size:.6rem;color:var(--g2)}
 
@@ -114,11 +127,12 @@
 
 <div class="topbar">
   <div>
-    <h1>📊 VAMOD · Backtester</h1>
-    <div class="subtitle">Order Flow Setup Performance Analyzer · Crypto IDX M1</div>
+    <h1>📊 VAMOD · Backtester & Live Simulator</h1>
+    <div class="subtitle">Order Flow Forward-Testing & Performance Engine · Crypto IDX M1</div>
   </div>
   <div style="display:flex;gap:8px;flex-direction:column;align-items:flex-end">
-    <div style="display:flex;gap:8px">
+    <div style="display:flex;gap:8px;align-items:center">
+      <div class="live-badge"><span class="live-dot"></span>FORWARD-TESTING LIVE</div>
       <button class="btn" id="btn-reload" onclick="loadData()">🔄 ATUALIZAR</button>
       <button class="btn btn-red" id="btn-run" onclick="runEngine()">⚙️ REPROCESSAR</button>
     </div>
@@ -128,8 +142,64 @@
 
 <div id="status-bar"></div>
 
-<!-- ── WIN RATE CARDS ── -->
-<div class="section-title">▸ Win Rate por Setup</div>
+<!-- ═══════════════════════════════════════════════════════════════ -->
+<!-- 1. MONITORAMENTO LIVE & SIMULAÇÕES EM TEMPO REAL                -->
+<!-- ═══════════════════════════════════════════════════════════════ -->
+<div class="section-title">
+  <span>🟢 MONITORAMENTO AO VIVO · SIMULAÇÕES DE ENTRADAS (FORWARD-TESTING)</span>
+  <button class="btn btn-red btn-sm" onclick="clearLiveSimulations()">🗑️ RESETAR PLACAR</button>
+</div>
+
+<div class="cards" id="live-cards">
+  <div class="card yellow">
+    <div class="card-label">WR Live (Hoje)</div>
+    <div class="card-wr" id="live-wr">—</div>
+    <div class="card-sub" id="live-summary">0W / 0L · 0 entradas</div>
+  </div>
+  <div class="card green">
+    <div class="card-label">Assertividade CALL</div>
+    <div class="card-wr" id="live-call-wr">—</div>
+    <div class="card-sub" id="live-call-sub">0 sinais</div>
+  </div>
+  <div class="card red">
+    <div class="card-label">Assertividade PUT</div>
+    <div class="card-wr" id="live-put-wr">—</div>
+    <div class="card-sub" id="live-put-sub">0 sinais</div>
+  </div>
+  <div class="card">
+    <div class="card-label">Ordens em Andamento</div>
+    <div class="card-wr" id="live-pending" style="color:var(--y1)">0</div>
+    <div class="card-sub">Aguardando expiração (60s)</div>
+  </div>
+</div>
+
+<div class="tbl-wrap" style="margin-bottom:28px">
+  <table>
+    <thead>
+      <tr>
+        <th>Horário</th>
+        <th>Direção</th>
+        <th>Score</th>
+        <th>Entrada</th>
+        <th>Saída</th>
+        <th>Status / Tempo</th>
+        <th>Resultado</th>
+        <th>Variação</th>
+        <th>Confluências</th>
+      </tr>
+    </thead>
+    <tbody id="live-tbody">
+      <tr><td colspan="9" style="text-align:center;color:var(--dim);padding:14px">Aguardando novos gatilhos disparados pelo VAMOD...</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════════════ -->
+<!-- 2. ANÁLISE HISTÓRICA DOS SETUPS (BACKTESTING)                   -->
+<!-- ═══════════════════════════════════════════════════════════════ -->
+<div class="section-title">
+  <span>▸ Backtesting Histórico por Setup (Ticks Gravados)</span>
+</div>
 <div class="cards" id="wr-cards">
   <div class="card"><div class="card-label">carregando...</div><div class="card-wr" style="color:var(--dim)">—</div></div>
 </div>
@@ -142,8 +212,8 @@
 <div class="section-title">▸ Desempenho por Dia da Semana</div>
 <div class="dow-row" id="dow-row"></div>
 
-<!-- ── TABELA DE SINAIS ── -->
-<div class="section-title">▸ Log de Sinais</div>
+<!-- ── TABELA DE SINAIS HISTÓRICOS ── -->
+<div class="section-title">▸ Histórico Detalhado do Backtest</div>
 <div class="filter-bar">
   <label>Direção:
     <select id="f-dir" onchange="renderTable()">
@@ -228,10 +298,10 @@ function setStatus(msg, type='loading') {
   if (type === 'ok') setTimeout(() => el.style.display = 'none', 3000);
 }
 
-// ── Render Win Rate Cards ─────────────────────────────────────────────────────
+// ── Render Win Rate Cards Históricos ──────────────────────────────────────────
 function renderCards(d) {
   const defs = [
-    {key:'overall', label:'Geral', data: d.overall},
+    {key:'overall', label:'Geral Histórico', data: d.overall},
     {key:'A', label:'Setup A', data: d.by_setup.A},
     {key:'B', label:'Setup B', data: d.by_setup.B},
     {key:'C', label:'Setup C', data: d.by_setup.C},
@@ -274,7 +344,6 @@ function renderDow(byDow) {
     const cell = byDow[String(d)] || {signals:0, wins:0, losses:0, win_rate:0};
     const wr = cell.win_rate || 0;
     const n  = cell.signals || 0;
-    const cls = wrClass(wr);
     const fg = n > 0 ? wrFg(wr) : '#1a2e1a';
     return `<div class="dow-card">
       <div class="dow-name">${days[d]}</div>
@@ -294,7 +363,7 @@ function fillHourFilter() {
   }
 }
 
-// ── Render Table ──────────────────────────────────────────────────────────────
+// ── Render Table Histórica ────────────────────────────────────────────────────
 function renderTable() {
   const fDir   = document.getElementById('f-dir').value;
   const fRes   = document.getElementById('f-res').value;
@@ -311,7 +380,6 @@ function renderTable() {
 
   document.getElementById('sig-count').textContent = `${rows.length} sinais filtrados`;
 
-  // show last 200 after filter
   const show = rows.slice(-200).reverse();
   document.getElementById('sig-tbody').innerHTML = show.map(s => {
     const badges = s.setups.map(x => `<span class="setup-badge">${x}</span>`).join('');
@@ -334,9 +402,9 @@ function renderTable() {
     `Exibindo ${show.length} de ${rows.length} · dados históricos de ${DATA ? DATA.total_candles : '?'} velas M1`;
 }
 
-// ── Load Data ─────────────────────────────────────────────────────────────────
+// ── Load Backtest Data ────────────────────────────────────────────────────────
 async function loadData() {
-  setStatus('⟳ Carregando dados...', 'loading');
+  setStatus('⟳ Carregando dados históricos...', 'loading');
   try {
     const r = await fetch('/api/backtest?t=' + Date.now());
     if (!ok(r)) throw new Error('HTTP ' + r.status);
@@ -386,12 +454,112 @@ async function runEngine() {
   }
 }
 
+// ══════════════════════════════════════════════════════════════════════════════
+// 3. MONITORAMENTO AO VIVO DE SIMULAÇÕES (FORWARD TESTING)
+// ══════════════════════════════════════════════════════════════════════════════
+async function loadLiveSimulations() {
+  try {
+    const r = await fetch('/api/simulations?t=' + Date.now());
+    if (!ok(r)) return;
+    const sim = await r.json();
+    const sum = sim.summary || {};
+    const active = sim.active || [];
+    const history = (sim.history || []).slice().reverse();
+
+    // Atualiza cards
+    const wr = sum.win_rate || 0;
+    const liveWrEl = document.getElementById('live-wr');
+    liveWrEl.innerHTML = (sum.total > 0 ? wr.toFixed(1) : '—') + '<span style="font-size:.8rem">%</span>';
+    liveWrEl.style.color = wrFg(wr);
+
+    document.getElementById('live-summary').textContent =
+      `${sum.wins || 0}W / ${sum.losses || 0}L ${sum.draws ? '('+sum.draws+'E)' : ''} · ${sum.total || 0} finalizadas`;
+
+    document.getElementById('live-call-wr').innerHTML =
+      (sum.call_signals > 0 ? sum.call_win_rate.toFixed(1) : '—') + '<span style="font-size:.8rem">%</span>';
+    document.getElementById('live-call-sub').textContent = `${sum.call_signals || 0} sinais CALL`;
+
+    document.getElementById('live-put-wr').innerHTML =
+      (sum.put_signals > 0 ? sum.put_win_rate.toFixed(1) : '—') + '<span style="font-size:.8rem">%</span>';
+    document.getElementById('live-put-sub').textContent = `${sum.put_signals || 0} sinais PUT`;
+
+    document.getElementById('live-pending').textContent = active.length;
+
+    // Renderiza tabela combinando ativas + histórico recente
+    const tbody = document.getElementById('live-tbody');
+    let rowsHtml = '';
+
+    // Ordens ativas
+    for (const a of active) {
+      const dtStr = new Date(a.timestamp * 1000).toLocaleTimeString('pt-BR');
+      const dirCls = a.direction === 'CALL' ? 'dir-call' : 'dir-put';
+      const reasonsStr = (a.reasons || []).map(r => `<span class="setup-badge">${r}</span>`).join(' ');
+      rowsHtml += `<tr class="tr-open">
+        <td>${dtStr}</td>
+        <td class="${dirCls}">${a.direction}</td>
+        <td>${a.score}%</td>
+        <td style="font-size:.65rem">${a.entry_price.toFixed(5)}</td>
+        <td style="color:var(--dim)">—</td>
+        <td><span class="badge-timer">⏳ Restam ${a.remaining_seconds}s</span></td>
+        <td style="color:var(--y1);font-weight:bold">EM ABERTO</td>
+        <td style="color:var(--dim)">...</td>
+        <td style="font-size:.62rem">${reasonsStr}</td>
+      </tr>`;
+    }
+
+    // Ordens fechadas
+    for (const h of history.slice(0, 50)) {
+      const dtStr = new Date(h.timestamp * 1000).toLocaleTimeString('pt-BR');
+      const dirCls = h.direction === 'CALL' ? 'dir-call' : 'dir-put';
+      let resCls = 'res-win';
+      if (h.result === 'LOSS') resCls = 'res-loss';
+      if (h.result === 'EMPATE') resCls = 'res-draw';
+
+      const reasonsStr = (h.reasons || []).map(r => `<span class="setup-badge">${r}</span>`).join(' ');
+      const pipsStr = (h.pips_diff != null) ? `${h.pips_diff > 0 ? '+' : ''}${h.pips_diff.toFixed(1)} pips` : '—';
+      const pipsCol = (h.pips_diff > 0) ? 'var(--g1)' : ((h.pips_diff < 0) ? 'var(--r1)' : 'var(--y1)');
+
+      rowsHtml += `<tr>
+        <td>${dtStr}</td>
+        <td class="${dirCls}">${h.direction}</td>
+        <td>${h.score}%</td>
+        <td style="font-size:.65rem">${h.entry_price ? h.entry_price.toFixed(5) : '—'}</td>
+        <td style="font-size:.65rem">${h.exit_price ? h.exit_price.toFixed(5) : '—'}</td>
+        <td style="color:var(--dim);font-size:.62rem">Concluída</td>
+        <td class="${resCls}">${h.result}</td>
+        <td style="color:${pipsCol};font-weight:bold">${pipsStr}</td>
+        <td style="font-size:.62rem">${reasonsStr}</td>
+      </tr>`;
+    }
+
+    if (!rowsHtml) {
+      rowsHtml = `<tr><td colspan="9" style="text-align:center;color:var(--dim);padding:14px">Nenhuma simulação recente. Os gatilhos do VAMOD aparecerão aqui automaticamente!</td></tr>`;
+    }
+
+    tbody.innerHTML = rowsHtml;
+  } catch(e) {
+    // Silencioso em caso de oscilação momentânea
+  }
+}
+
+async function clearLiveSimulations() {
+  if (!confirm('Deseja realmente resetar o placar e histórico de simulações ao vivo?')) return;
+  try {
+    const r = await fetch('/api/simulations/clear', {method:'POST'});
+    if (ok(r)) {
+      setStatus('✓ Placar de simulações ao vivo resetado!', 'ok');
+      loadLiveSimulations();
+    }
+  } catch(e) {
+    alert('Erro ao resetar: ' + e.message);
+  }
+}
+
 function ok(r) { return r.status >= 200 && r.status < 300; }
 
-// ── Init ──────────────────────────────────────────────────────────────────────
+// ── Inicialização ─────────────────────────────────────────────────────────────
 fillHourFilter();
 
-// add meta div if not present
 if (!document.querySelector('.topbar .meta')) {
   const m = document.createElement('div');
   m.className = 'meta'; m.textContent = 'carregando...';
@@ -399,6 +567,10 @@ if (!document.querySelector('.topbar .meta')) {
 }
 
 loadData();
+loadLiveSimulations();
+
+// Loop de atualização contínua em tempo real (a cada 2 segundos)
+setInterval(loadLiveSimulations, 2000);
 </script>
 </body>
 </html>

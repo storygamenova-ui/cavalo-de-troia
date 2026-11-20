@@ -1,13 +1,43 @@
 # TODO VAMOD
 
-Atualizado em: 2026-11-20 (Sessão #22 -- Motor de Backtesting & Dashboard Completo dos Setups de Order Flow -- CONCLUÍDA)
+Atualizado em: 2026-11-20 (Sessão #23 -- Reposicionamento UI & Motor de Forward-Testing Live em Tempo Real -- CONCLUÍDA)
 
 ## Status atual
 
-v0.0.6.6 (Order Flow Backtest Engine & Dashboard) — Sistema completo de análise estatística e backtesting histórico para os setups de Order Flow do VAMOD.
-Motor em Python (`backtest_engine.py`) com thresholds calibrados para a distribuição real de micro-ticks de Crypto IDX (`cryptoidx_ticks.jsonl`), gerando métricas de Win Rate geral, por setup individual (A, B, C, D e confluência Triple+), heatmap horário de 24h e distribuição por dia da semana.
-Dashboard web escuro estilo cyber (`backtest.html`) servido diretamente via `vamod_server.py` com cards dinâmicos, tabela filtrável dos últimos sinais e botão com acionamento assíncrono de reprocessamento (`POST /api/backtest/run`).
-Botão de acesso rápido fixo `📊 BACKTESTER` integrado à interface principal (`Vamod_Garimpeiro_FK_trader.html`).
+v0.0.6.7 (Live Forward-Testing & Simulator Engine) — Sistema de simulação em tempo real para validação contínua dos gatilhos de Order Flow sem risco.
+O VAMOD agora captura automaticamente cada confluência gerada no Sniper HUD (`signal_hud.js`), registra o preço exato de entrada e simula a operação de 60s (M1). O servidor Python (`vamod_server.py`) acompanha a expiração segundo a segundo contra o feed real de ticks da Binomo, apura WIN/LOSS/EMPATE, calcula a variação em pips e alimenta o painel ao vivo em `backtest.html`.
+Botão `📊 BACKTESTER` reposicionado cirurgicamente para o canto inferior esquerdo (`bottom: 12px; left: 16px`), desobstruindo os seletores de ativo e tempo gráfico no topo.
+
+---
+
+## Sessão #23 (2026-11-20) -- Reposicionamento da UI e Motor de Forward-Testing Live (v0.0.6.7)
+
+- [x] **Ajuste Ergonômico de Interface (`Vamod_Garimpeiro_FK_trader.html`)**:
+  - Reposicionamento do botão `📊 BACKTESTER` do topo superior direito para o canto inferior esquerdo (`bottom: 12px; left: 16px`).
+  - Desobstrução completa do menu superior de seleção de par (`Z CRYPTO IDX`) e timeframe (`M1`).
+- [x] **Motor de Simulação e Forward-Testing Contínuo (`LiveSimulationManager` em `vamod_server.py`)**:
+  - Coleta automática e ininterrupta de cotações em tempo real a partir do feed de WebSocket da Binomo (`LAST_MARKET_RATE`).
+  - Monitoramento ativo de sinais disparados via `POST /api/signal`:
+    - Registro de ordens simuladas com preço exato (`entry_price`), score, confluências ativas e timestamp de expiração ($t + 60\text{s}$).
+    - Segregação de segurança: simulações rodam continuamente mesmo se a auto-execução física estiver desligada (`auto_execute=false`), protegendo a conta.
+    - Loop assíncrono contínuo (`simulation_ticker_loop`) a cada 1 segundo para verificar expirações.
+    - Apuração automática de resultado pós-expiração:
+      - CALL: WIN se $P_{\text{saída}} > P_{\text{entrada}}$, LOSS se $P_{\text{saída}} < P_{\text{entrada}}$, EMPATE se igual.
+      - PUT: WIN se $P_{\text{saída}} < P_{\text{entrada}}$, LOSS se $P_{\text{saída}} > P_{\text{entrada}}$, EMPATE se igual.
+      - Cálculo da variação do movimento em pips ($10^5$).
+    - Persistência contínua do histórico e estatísticas em `data/live_simulations.json`.
+- [x] **Atualização do HUD de Sinais (`js/modules/signal_hud.js`)**:
+  - Envio instantâneo dos gatilhos de confluência ($\ge 70\%$ de score) na janela :52s a :56s diretamente para o simulador.
+  - Inclusão dos dados de telemetria da vela: preço atual de fechamento (`entryPrice`), lista de confluências ativas (`reasons`), delta e VWAP.
+  - Incremento de cache-busting para `v=20261120_sim_v1`.
+- [x] **Dashboard com Seção de Forward-Testing Live (`backtest.html`)**:
+  - Banner dinâmico com badge pulsante `● FORWARD-TESTING LIVE`.
+  - Cards em tempo real: Win Rate Live do dia, Assertividade de CALL, Assertividade de PUT e Contador de Ordens em Andamento.
+  - Tabela ao vivo exibindo ordens abertas com contagem regressiva ativa (`⏳ Restam Xs`) e ordens finalizadas com resultado colorido e pips.
+  - Polling assíncrono a cada 2 segundos via `GET /api/simulations`.
+  - Botão de gerenciamento `🗑️ RESETAR PLACAR` integrado a `POST /api/simulations/clear`.
+
+---
 
 ---
 

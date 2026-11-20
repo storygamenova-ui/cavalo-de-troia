@@ -51,6 +51,161 @@ PUBLIC_FILES = {
 }
 PUBLIC_DIRECTORIES = {"css", "js", "img"}
 LAST_SIGNAL = None  # Armazena o sinal mais recente para a ponte stealth
+LAST_MARKET_RATE = None  # Cotação em tempo real para simulação e forward testing
+SIMULATIONS_FILE = os.path.join(BASE_DIR, "data", "live_simulations.json")
+
+
+class LiveSimulationManager:
+    """
+    Motor de Forward Testing & Simulação em Tempo Real.
+    Monitora gatilhos emitidos pelo VAMOD, simula a entrada com o preço exato,
+    acompanha o tempo de expiração (M1 = 60s) e avalia WIN/LOSS com base nos ticks reais.
+    """
+    def __init__(self):
+        self.active_simulations = []
+        self.history = []
+        self.load_history()
+
+    def load_history(self):
+        if os.path.isfile(SIMULATIONS_FILE):
+            try:
+                with open(SIMULATIONS_FILE, "r", encoding="utf-8") as f:
+                    data = json.load(f)
+                    self.history = data.get("history", [])
+            except Exception as e:
+                print(f"[SIMULATOR] Aviso ao ler histórico: {e}")
+
+    def save_history(self):
+        try:
+            os.makedirs(os.path.dirname(SIMULATIONS_FILE), exist_ok=True)
+            with open(SIMULATIONS_FILE, "w", encoding="utf-8") as f:
+                json.dump({
+                    "updated_at": datetime.now(timezone.utc).isoformat(),
+                    "summary": self.get_summary(),
+                    "history": self.history[-300:]
+                }, f, ensure_ascii=False, indent=2)
+        except Exception as e:
+            print(f"[SIMULATOR] Erro ao salvar histórico: {e}")
+
+    def add_simulation(self, sig_id, direction, score, mode, candle_time, entry_price, reasons=None):
+        global LAST_MARKET_RATE
+        price = entry_price if (entry_price and float(entry_price) > 0) else (LAST_MARKET_RATE or 0.0)
+        now_ts = time.time()
+        sim = {
+            "id": sig_id,
+            "direction": direction,
+            "score": score,
+            "mode": mode,
+            "candle_time": candle_time,
+            "entry_price": float(price),
+            "timestamp": now_ts,
+            "reasons": reasons or [],
+            "expiry_timestamp": now_ts + 60,
+            "status": "OPEN",
+            "exit_price": None,
+            "result": None,
+            "pips_diff": None,
+            "closed_at": None
+        }
+        self.active_simulations.append(sim)
+        print(f"[SIMULATOR] 🚀 Nova Entrada Simulada: {direction} (Score: {score}%) a {price:.5f} | Expira em 60s")
+        return sim
+
+    def check_expirations(self, current_rate):
+        if not current_rate or float(current_rate) <= 0:
+            return
+        now_ts = time.time()
+        still_active = []
+        changed = False
+
+        for sim in self.active_simulations:
+            if now_ts >= sim["expiry_timestamp"]:
+                entry = sim["entry_price"]
+                exit_p = float(current_rate)
+                sim["exit_price"] = exit_p
+                sim["closed_at"] = now_ts
+                sim["status"] = "CLOSED"
+                pips = round((exit_p - entry) * 100000, 2)
+                sim["pips_diff"] = pips
+
+                if sim["direction"] == "CALL":
+                    sim["result"] = "WIN" if exit_p > entry else ("LOSS" if exit_p < entry else "EMPATE")
+                else:
+                    sim["result"] = "WIN" if exit_p < entry else ("LOSS" if exit_p > entry else "EMPATE")
+
+                self.history.append(sim)
+                changed = True
+                summary = self.get_summary()
+                res_symbol = "✅ WIN" if sim["result"] == "WIN" else ("❌ LOSS" if sim["result"] == "LOSS" else "⚖️ EMPATE")
+                print(f"[SIMULATOR] {res_symbol} | {sim['direction']} | Entrada: {entry:.5f} -> Saída: {exit_p:.5f} ({pips:+.1f} pips) | Placar Live: {summary['wins']}W / {summary['losses']}L ({summary['win_rate']}%)")
+            else:
+                still_active.append(sim)
+
+        self.active_simulations = still_active
+        if changed:
+            self.save_history()
+
+    def get_summary(self):
+        wins = sum(1 for s in self.history if s.get("result") == "WIN")
+        losses = sum(1 for s in self.history if s.get("result") == "LOSS")
+        draws = sum(1 for s in self.history if s.get("result") == "EMPATE")
+        total = wins + losses
+        wr = round((wins / total * 100), 1) if total > 0 else 0.0
+
+        calls = [s for s in self.history if s.get("direction") == "CALL"]
+        call_w = sum(1 for s in calls if s.get("result") == "WIN")
+        call_total = sum(1 for s in calls if s.get("result") in ("WIN", "LOSS"))
+        call_wr = round((call_w / call_total * 100), 1) if call_total > 0 else 0.0
+
+        puts = [s for s in self.history if s.get("direction") == "PUT"]
+        put_w = sum(1 for s in puts if s.get("result") == "WIN")
+        put_total = sum(1 for s in puts if s.get("result") in ("WIN", "LOSS"))
+        put_wr = round((put_w / put_total * 100), 1) if put_total > 0 else 0.0
+
+        return {
+            "total": total,
+            "wins": wins,
+            "losses": losses,
+            "draws": draws,
+            "win_rate": wr,
+            "call_signals": call_total,
+            "call_win_rate": call_wr,
+            "put_signals": put_total,
+            "put_win_rate": put_wr
+        }
+
+    def get_state(self):
+        now_ts = time.time()
+        active_list = []
+        for s in self.active_simulations:
+            rem = max(0, int(s["expiry_timestamp"] - now_ts))
+            item = dict(s)
+            item["remaining_seconds"] = rem
+            active_list.append(item)
+        return {
+            "summary": self.get_summary(),
+            "active": active_list,
+            "history": self.history[-100:]
+        }
+
+    def clear(self):
+        self.history = []
+        self.active_simulations = []
+        self.save_history()
+
+
+SIMULATOR = LiveSimulationManager()
+
+
+async def simulation_ticker_loop():
+    """Loop de segundo a segundo que verifica as expirações das simulações."""
+    while True:
+        try:
+            await asyncio.sleep(1)
+            if LAST_MARKET_RATE:
+                SIMULATOR.check_expirations(LAST_MARKET_RATE)
+        except Exception:
+            pass
 
 
 def log_market_message(message):
@@ -84,8 +239,16 @@ def log_market_message(message):
                     print("[DEBUG TICKS] ATENCAO: precisao alterada no parse")
 
         TICK_LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
+        global LAST_MARKET_RATE
         with TICK_LOG_PATH.open("a", encoding="utf-8") as log_file:
             for asset in assets:
+                rate_val = asset.get("rate")
+                if rate_val is not None:
+                    try:
+                        LAST_MARKET_RATE = float(rate_val)
+                        SIMULATOR.check_expirations(LAST_MARKET_RATE)
+                    except (ValueError, TypeError):
+                        pass
                 record = {
                     "received_at": datetime.now(timezone.utc).isoformat(),
                     "pair": asset.get("ric"),
@@ -597,6 +760,13 @@ async def process_http(reader, writer):
         if method == "POST" and file_path_url == "/api/save-tick":
             try:
                 payload = json.loads(body.decode("utf-8", errors="replace"))
+                if payload.get("close") is not None:
+                    global LAST_MARKET_RATE
+                    try:
+                        LAST_MARKET_RATE = float(payload.get("close"))
+                        SIMULATOR.check_expirations(LAST_MARKET_RATE)
+                    except (ValueError, TypeError):
+                        pass
                 BACKTEST_LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
                 with BACKTEST_LOG_PATH.open("a", encoding="utf-8") as f:
                     f.write(json.dumps(payload, ensure_ascii=True) + "\n")
@@ -616,7 +786,7 @@ async def process_http(reader, writer):
             await writer.drain()
             writer.close()
             return
-        # ── API: POST /api/signal (Disparo de Sinal do Sniper HUD) ────────
+        # ── API: POST /api/signal (Disparo de Sinal do Sniper HUD & Simulador) ──
         if method == "POST" and file_path_url == "/api/signal":
             try:
                 payload = json.loads(body.decode("utf-8", errors="replace") or "{}")
@@ -624,6 +794,9 @@ async def process_http(reader, writer):
                 score = int(payload.get("score", 0))
                 mode = str(payload.get("mode", "DEMO")).upper()
                 candle_time = payload.get("candleTime", 0)
+                entry_price = payload.get("entryPrice")
+                reasons = payload.get("reasons") or []
+                auto_execute = bool(payload.get("auto_execute", False))
 
                 if direction not in ("CALL", "PUT"):
                     await send_json(writer, "400 Bad Request", {"ok": False, "message": "direcao invalida"}, cors=True)
@@ -637,24 +810,49 @@ async def process_http(reader, writer):
                     return
 
                 sig_id = f"sig_{int(now_ts)}_{uuid.uuid4().hex[:6]}"
-                LAST_SIGNAL = {
-                    "id": sig_id,
-                    "direction": direction,
-                    "score": score,
-                    "mode": mode,
-                    "candle_time": candle_time,
-                    "timestamp": now_ts,
-                    "consumed": False,
-                    "status": "pending"
-                }
-                print(f"[STEALTH BRIDGE] Sinal emitido: {direction} (Score: {score}%, Modo: {mode}, ID: {sig_id})")
                 
-                # Dispara via WebSocket instantâneo para a aba da Binomo
-                asyncio.create_task(broadcast_stealth_signal(LAST_SIGNAL))
+                # 1. Registra no Motor de Simulação em Tempo Real (Forward Testing)
+                SIMULATOR.add_simulation(
+                    sig_id=sig_id,
+                    direction=direction,
+                    score=score,
+                    mode=mode,
+                    candle_time=candle_time,
+                    entry_price=entry_price,
+                    reasons=reasons
+                )
+
+                # 2. Se a auto-execução física estiver ligada, despacha para a ponte stealth
+                if auto_execute:
+                    LAST_SIGNAL = {
+                        "id": sig_id,
+                        "direction": direction,
+                        "score": score,
+                        "mode": mode,
+                        "candle_time": candle_time,
+                        "timestamp": now_ts,
+                        "consumed": False,
+                        "status": "pending"
+                    }
+                    print(f"[STEALTH BRIDGE] Ordem enviada para execucao automatica: {direction} (Score: {score}%, Modo: {mode}, ID: {sig_id})")
+                    asyncio.create_task(broadcast_stealth_signal(LAST_SIGNAL))
+                else:
+                    print(f"[SIMULATOR] Sinal #{sig_id} registrado em observacao passiva (auto_execute=OFF)")
                 
-                await send_json(writer, "200 OK", {"ok": True, "signal_id": sig_id}, cors=True)
+                await send_json(writer, "200 OK", {"ok": True, "signal_id": sig_id, "simulated": True, "executed": auto_execute}, cors=True)
             except Exception as e:
                 await send_json(writer, "400 Bad Request", {"ok": False, "error": str(e)}, cors=True)
+            return
+
+        # ── API: GET /api/simulations (Monitoramento de Simulações Live) ──
+        if method == "GET" and file_path_url == "/api/simulations":
+            await send_json(writer, "200 OK", SIMULATOR.get_state(), cors=True)
+            return
+
+        # ── API: POST /api/simulations/clear (Reseta Histórico de Simulações) ─
+        if method == "POST" and file_path_url == "/api/simulations/clear":
+            SIMULATOR.clear()
+            await send_json(writer, "200 OK", {"ok": True, "message": "historico resetado"}, cors=True)
             return
 
         # ── API: GET /api/signal/latest (Polling do UserScript da Binomo) ──
@@ -830,6 +1028,10 @@ async def main():
     )
     print(f"[WS] OK em ws://localhost:{PORT + 1}/ws")
     print("\n[*] Rodando... (Ctrl+C para parar)\n")
+
+    # Inicia motor de monitoramento de simulações em segundo plano
+    asyncio.create_task(simulation_ticker_loop())
+    print("[SIMULATOR] Motor de Forward Testing Live ativado (intervalo: 1s)")
 
     async with http_server:
         await http_server.serve_forever()
