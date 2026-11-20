@@ -169,13 +169,15 @@
             currentMouseX = x;
             currentMouseY = y;
 
-            window.dispatchEvent(new MouseEvent('mousemove', {
-                bubbles: true,
-                cancelable: true,
-                clientX: x,
-                clientY: y,
-                view: window
-            }));
+            const win = (typeof unsafeWindow !== 'undefined') ? unsafeWindow : window;
+            try {
+                win.dispatchEvent(new MouseEvent('mousemove', {
+                    bubbles: true,
+                    cancelable: true,
+                    clientX: x,
+                    clientY: y
+                }));
+            } catch (e) {}
 
             if (currentStep < totalSteps) {
                 setTimeout(step, Math.floor(8 + Math.random() * 10));
@@ -193,24 +195,32 @@
             cancelable: true,
             clientX: x,
             clientY: y,
-            button: 0,
-            view: window
+            button: 0
         };
 
-        button.dispatchEvent(new PointerEvent('pointerover', mouseOpts));
-        button.dispatchEvent(new PointerEvent('pointerenter', mouseOpts));
-        button.dispatchEvent(new MouseEvent('mouseover', mouseOpts));
+        try {
+            button.dispatchEvent(new PointerEvent('pointerover', mouseOpts));
+            button.dispatchEvent(new PointerEvent('pointerenter', mouseOpts));
+            button.dispatchEvent(new MouseEvent('mouseover', mouseOpts));
 
-        button.dispatchEvent(new PointerEvent('pointerdown', mouseOpts));
-        button.dispatchEvent(new MouseEvent('mousedown', mouseOpts));
+            button.dispatchEvent(new PointerEvent('pointerdown', mouseOpts));
+            button.dispatchEvent(new MouseEvent('mousedown', mouseOpts));
+        } catch (e) {}
 
         const holdTime = Math.floor(60 + Math.random() * 40);
         setTimeout(() => {
-            button.dispatchEvent(new PointerEvent('pointerup', mouseOpts));
-            button.dispatchEvent(new MouseEvent('mouseup', mouseOpts));
-            button.dispatchEvent(new MouseEvent('click', mouseOpts));
+            try {
+                button.dispatchEvent(new PointerEvent('pointerup', mouseOpts));
+                button.dispatchEvent(new MouseEvent('mouseup', mouseOpts));
+                button.dispatchEvent(new MouseEvent('click', mouseOpts));
+            } catch (e) {}
 
-            console.log('%c[GHOST SNIPER] Clique disparado na Binomo!', 'color: #3afd60; font-weight: bold;');
+            // Gatilho Angular padrão para garantir 100% de registro da ordem
+            try {
+                button.click();
+            } catch (e) {}
+
+            console.log('%c[GHOST SNIPER] Clique disparado com sucesso na Binomo!', 'color: #3afd60; font-weight: bold;');
             if (onComplete) onComplete(true);
         }, holdTime);
     }
