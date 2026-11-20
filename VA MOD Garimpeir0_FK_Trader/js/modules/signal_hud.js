@@ -13,6 +13,30 @@
 
 let _audioCtx = null;
 let _lastSoundCandleId = null;
+let _lastDispatchedCandleId = null;
+let _isAutoSniperOn = localStorage.getItem('vamod_auto_sniper') === '1';
+let _sniperMode = localStorage.getItem('vamod_sniper_mode') || 'DEMO';
+
+// Atalhos de teclado para controle instantâneo (A = Auto ON/OFF, M = Demo/Real, ESC = Trava de Pânico)
+if (typeof window !== 'undefined' && !window._sniperKeysRegistered) {
+    window._sniperKeysRegistered = true;
+    window.addEventListener('keydown', (e) => {
+        if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+        if (e.key === 'a' || e.key === 'A') {
+            _isAutoSniperOn = !_isAutoSniperOn;
+            localStorage.setItem('vamod_auto_sniper', _isAutoSniperOn ? '1' : '0');
+            console.log(`[SNIPER HUD] Auto-Sniper: ${_isAutoSniperOn ? 'LIGADO' : 'DESLIGADO'}`);
+        } else if (e.key === 'm' || e.key === 'M') {
+            _sniperMode = (_sniperMode === 'DEMO') ? 'REAL' : 'DEMO';
+            localStorage.setItem('vamod_sniper_mode', _sniperMode);
+            console.log(`[SNIPER HUD] Modo de Operação: ${_sniperMode}`);
+        } else if (e.key === 'Escape') {
+            _isAutoSniperOn = false;
+            localStorage.setItem('vamod_auto_sniper', '0');
+            console.warn('[SNIPER HUD] KILL SWITCH! Auto-Sniper DESLIGADO imediatamente.');
+        }
+    });
+}
 
 function getAudioContext() {
     if (!_audioCtx && (window.AudioContext || window.webkitAudioContext)) {
@@ -199,6 +223,27 @@ function renderSignalHUD(ctx, canvas, data, candlesdata, odList, all_cd_info, do
             }
         }
 
+        // Auto-Disparo Stealth para o Servidor Local (Janela de Entrada Opção 1: :52s a :56s)
+        if (_isAutoSniperOn && currentSec >= 52 && currentSec <= 56 && signalDirection !== 'NEUTRAL' && signalScore >= 70) {
+            if (_lastDispatchedCandleId !== candleId) {
+                _lastDispatchedCandleId = candleId;
+                fetch('/api/signal', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        direction: signalDirection,
+                        score: signalScore,
+                        mode: _sniperMode,
+                        candleTime: candleId
+                    })
+                }).then(r => r.json()).then(res => {
+                    console.log('[SNIPER BRIDGE] Sinal despachado com sucesso:', res);
+                }).catch(err => {
+                    console.warn('[SNIPER BRIDGE] Falha ao despachar sinal:', err);
+                });
+            }
+        }
+
         // =========================================================================
         // RENDERIZAÇÃO VISUAL DO HUD NO CANVAS
         // =========================================================================
@@ -235,17 +280,38 @@ function renderSignalHUD(ctx, canvas, data, candlesdata, odList, all_cd_info, do
         ctx.roundRect(hudX, hudY, HUD_W, HUD_H, 8);
         ctx.stroke();
 
-        // 3. Barra Superior: Título & Status do Cronômetro
-        ctx.font = 'bold 10px "Segoe UI", Arial';
+        // 3. Barra Superior: Título & Badges Interativos (Auto & Modo)
+        ctx.font = 'bold 9px "Segoe UI", Arial';
         ctx.fillStyle = '#94a3b8';
         ctx.textAlign = 'left';
-        ctx.fillText('SNIPER ORDER FLOW', hudX + 10, hudY + 16);
+        ctx.fillText('SNIPER OF', hudX + 8, hudY + 16);
+
+        // Badge Auto (A)
+        const autoText = _isAutoSniperOn ? 'AUTO: ON (A)' : 'AUTO: OFF (A)';
+        const autoColor = _isAutoSniperOn ? '#3afd60' : '#64748b';
+        ctx.fillStyle = _isAutoSniperOn ? 'rgba(58,253,96,0.18)' : 'rgba(255,255,255,0.06)';
+        ctx.beginPath();
+        ctx.roundRect(hudX + 66, hudY + 6, 68, 14, 3);
+        ctx.fill();
+        ctx.fillStyle = autoColor;
+        ctx.textAlign = 'center';
+        ctx.fillText(autoText, hudX + 100, hudY + 16);
+
+        // Badge Modo (M)
+        const modeText = _sniperMode === 'REAL' ? 'REAL (M)' : 'DEMO (M)';
+        const modeColor = _sniperMode === 'REAL' ? '#f59e0b' : '#38bdf8';
+        ctx.fillStyle = _sniperMode === 'REAL' ? 'rgba(245,158,11,0.18)' : 'rgba(56,189,248,0.12)';
+        ctx.beginPath();
+        ctx.roundRect(hudX + 138, hudY + 6, 52, 14, 3);
+        ctx.fill();
+        ctx.fillStyle = modeColor;
+        ctx.fillText(modeText, hudX + 164, hudY + 16);
 
         // Timer badge
         const timerText = `${String(currentSec).padStart(2, '0')}s / 60s`;
         ctx.textAlign = 'right';
-        ctx.fillStyle = isEntryWindow ? '#38bdf8' : '#64748b';
-        ctx.fillText(timerText, hudX + HUD_W - 10, hudY + 16);
+        ctx.fillStyle = isEntryWindow ? '#38bdf8' : '#94a3b8';
+        ctx.fillText(timerText, hudX + HUD_W - 8, hudY + 16);
         ctx.textAlign = 'left';
 
         // Linha divisória fina

@@ -10,6 +10,7 @@ import asyncio
 import json
 import secrets
 import time
+import uuid
 import websockets
 import os
 from datetime import datetime, timezone
@@ -48,6 +49,7 @@ PUBLIC_FILES = {
     "icon.png",
 }
 PUBLIC_DIRECTORIES = {"css", "js", "img"}
+LAST_SIGNAL = None  # Armazena o sinal mais recente para a ponte stealth
 
 
 def log_market_message(message):
@@ -494,6 +496,20 @@ async def process_http(reader, writer):
         print(f"[HTTP] {method} {path}")
         file_path_url = urlsplit(path).path
 
+        # ── CORS Preflight (OPTIONS) ──────────────────────────────────────
+        if method == "OPTIONS":
+            header = (
+                "HTTP/1.1 204 No Content\r\n"
+                "Access-Control-Allow-Origin: *\r\n"
+                "Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n"
+                "Access-Control-Allow-Headers: Content-Type, Authorization\r\n"
+                "Connection: close\r\n\r\n"
+            )
+            writer.write(header.encode())
+            await writer.drain()
+            writer.close()
+            return
+
         # ── API: POST /api/login ──────────────────────────────────────────
         if method == "POST" and file_path_url == "/api/login":
             try:
@@ -548,6 +564,69 @@ async def process_http(reader, writer):
             writer.write(header.encode() + resp_body)
             await writer.drain()
             writer.close()
+            return
+        # ── API: POST /api/signal (Disparo de Sinal do Sniper HUD) ────────
+        if method == "POST" and file_path_url == "/api/signal":
+            try:
+                payload = json.loads(body.decode("utf-8", errors="replace") or "{}")
+                direction = str(payload.get("direction", "")).upper()
+                score = int(payload.get("score", 0))
+                mode = str(payload.get("mode", "DEMO")).upper()
+                candle_time = payload.get("candleTime", 0)
+
+                if direction not in ("CALL", "PUT"):
+                    await send_json(writer, "400 Bad Request", {"ok": False, "message": "direcao invalida"}, cors=True)
+                    return
+
+                global LAST_SIGNAL
+                now_ts = time.time()
+                # Cooldown de 40s para evitar disparo duplo na mesma vela
+                if LAST_SIGNAL and (now_ts - LAST_SIGNAL.get("timestamp", 0) < 40) and LAST_SIGNAL.get("candle_time") == candle_time:
+                    await send_json(writer, "200 OK", {"ok": False, "message": "cooldown_ativo_mesma_vela"}, cors=True)
+                    return
+
+                sig_id = f"sig_{int(now_ts)}_{uuid.uuid4().hex[:6]}"
+                LAST_SIGNAL = {
+                    "id": sig_id,
+                    "direction": direction,
+                    "score": score,
+                    "mode": mode,
+                    "candle_time": candle_time,
+                    "timestamp": now_ts,
+                    "consumed": False,
+                    "status": "pending"
+                }
+                print(f"[STEALTH BRIDGE] Sinal emitido: {direction} (Score: {score}%, Modo: {mode}, ID: {sig_id})")
+                await send_json(writer, "200 OK", {"ok": True, "signal_id": sig_id}, cors=True)
+            except Exception as e:
+                await send_json(writer, "400 Bad Request", {"ok": False, "error": str(e)}, cors=True)
+            return
+
+        # ── API: GET /api/signal/latest (Polling do UserScript da Binomo) ──
+        if method == "GET" and file_path_url == "/api/signal/latest":
+            now_ts = time.time()
+            sig = None
+            if LAST_SIGNAL and not LAST_SIGNAL.get("consumed"):
+                # Sinal válido por 12 segundos após ser gerado
+                if now_ts - LAST_SIGNAL.get("timestamp", 0) <= 12:
+                    sig = LAST_SIGNAL
+            await send_json(writer, "200 OK", {"ok": True, "signal": sig}, cors=True)
+            return
+
+        # ── API: POST /api/signal/ack (Confirmação de Execução Stealth) ───
+        if method == "POST" and file_path_url == "/api/signal/ack":
+            try:
+                payload = json.loads(body.decode("utf-8", errors="replace") or "{}")
+                sig_id = payload.get("signal_id")
+                if LAST_SIGNAL and LAST_SIGNAL.get("id") == sig_id:
+                    LAST_SIGNAL["consumed"] = True
+                    LAST_SIGNAL["status"] = "executed"
+                    LAST_SIGNAL["executed_at"] = time.time()
+                    LAST_SIGNAL["delay_ms"] = payload.get("delay_ms", 0)
+                    print(f"[STEALTH BRIDGE] Ordem executada com sucesso na Binomo! (ID: {sig_id}, delay: {payload.get('delay_ms')}ms)")
+                await send_json(writer, "200 OK", {"ok": True}, cors=True)
+            except Exception as e:
+                await send_json(writer, "400 Bad Request", {"ok": False, "error": str(e)}, cors=True)
             return
         # ─────────────────────────────────────────────────────────────────
 
