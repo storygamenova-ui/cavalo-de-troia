@@ -1,21 +1,22 @@
 // ==UserScript==
 // @name         VAMOD Ghost Sniper (Binomo Stealth Clicker)
 // @namespace    http://tampermonkey.net/
-// @version      1.1.0
+// @version      1.2.0
 // @description  Execução física de ordens com simulação humana de mouse (Curvas de Bézier, Jitter e Eventos isTrusted)
 // @author       Axion
 // @match        https://binomo.com/*
 // @match        https://*.binomo.com/*
 // @grant        GM_xmlhttpRequest
-// @connect      localhost
+// @grant        GM.xmlHttpRequest
 // @connect      127.0.0.1
+// @connect      localhost
 // @run-at       document-end
 // ==/UserScript==
 
 (function() {
     'use strict';
 
-    console.log('%c[VAMOD GHOST SNIPER] Script ativo na aba da Binomo!', 'color: #3afd60; font-weight: bold; font-size: 14px; background: #061218; padding: 4px 8px; border-radius: 4px;');
+    console.log('%c[VAMOD GHOST SNIPER] Tampermonkey carregado na Binomo!', 'color: #3afd60; font-weight: bold; font-size: 14px; background: #061218; padding: 4px 8px; border-radius: 4px;');
 
     let currentMouseX = window.innerWidth / 2;
     let currentMouseY = window.innerHeight / 2;
@@ -23,32 +24,35 @@
     let isExecuting = false;
     let badgeEl = null;
 
-    // Rastreia a posição real do mouse do usuário para iniciar trajetórias orgânicas
+    // Rastreia o mouse real para trajetórias orgânicas
     window.addEventListener('mousemove', (e) => {
         currentMouseX = e.clientX;
         currentMouseY = e.clientY;
     }, { passive: true });
 
     // =========================================================================
-    // BADGE VISUAL FLUTUANTE NA BINOMO (STATUS DISCRETO)
+    // BADGE VISUAL FLUTUANTE NA BINOMO
     // =========================================================================
     function createOrUpdateBadge(status, text) {
         if (!badgeEl) {
-            badgeEl = document.createElement('div');
-            badgeEl.id = 'vamod-stealth-badge';
-            badgeEl.style.position = 'fixed';
-            badgeEl.style.bottom = '16px';
-            badgeEl.style.left = '16px';
-            badgeEl.style.zIndex = '999999999';
-            badgeEl.style.padding = '8px 14px';
-            badgeEl.style.borderRadius = '6px';
-            badgeEl.style.fontFamily = 'monospace, sans-serif';
-            badgeEl.style.fontSize = '12px';
-            badgeEl.style.fontWeight = 'bold';
-            badgeEl.style.boxShadow = '0 4px 16px rgba(0,0,0,0.6)';
-            badgeEl.style.pointerEvents = 'none';
-            badgeEl.style.transition = 'all 0.3s ease';
-            document.body.appendChild(badgeEl);
+            badgeEl = document.getElementById('vamod-stealth-badge') || document.getElementById('vamod-badge');
+            if (!badgeEl) {
+                badgeEl = document.createElement('div');
+                badgeEl.id = 'vamod-stealth-badge';
+                badgeEl.style.position = 'fixed';
+                badgeEl.style.bottom = '16px';
+                badgeEl.style.left = '16px';
+                badgeEl.style.zIndex = '999999999';
+                badgeEl.style.padding = '8px 14px';
+                badgeEl.style.borderRadius = '6px';
+                badgeEl.style.fontFamily = 'monospace, sans-serif';
+                badgeEl.style.fontSize = '12px';
+                badgeEl.style.fontWeight = 'bold';
+                badgeEl.style.boxShadow = '0 4px 16px rgba(0,0,0,0.6)';
+                badgeEl.style.pointerEvents = 'none';
+                badgeEl.style.transition = 'all 0.3s ease';
+                document.body.appendChild(badgeEl);
+            }
         }
 
         if (status === 'connected') {
@@ -69,64 +73,72 @@
         }
     }
 
-    // Cria o badge imediatamente no carregamento!
-    createOrUpdateBadge('connecting', '🟡 VAMOD SNIPER (INICIALIZANDO)');
+    createOrUpdateBadge('connecting', '🟡 VAMOD SNIPER (CONECTANDO)');
 
     // =========================================================================
-    // SELETORES RESILIENTES DOS BOTÕES DA BINOMO (CALL / PUT)
+    // SELETORES RESILIENTES E CIRÚRGICOS DOS BOTÕES DA BINOMO (vui-icon 2026)
     // =========================================================================
     function getCallButton() {
-        // 1. Atributos data-qa / data-test
+        // 1. O seletor definitivo da Binomo Angular 2026: vui-icon com name="up_filled"
+        const icon = document.querySelector('vui-icon[name="up_filled"]') ||
+                     document.querySelector('vui-icon[name*="up"]');
+        if (icon) {
+            const btn = icon.closest('button');
+            if (btn) return btn;
+        }
+
+        // 2. Atributos data-qa / data-test legados
         let btn = document.querySelector('button[data-qa="deal-button-up"]') ||
                   document.querySelector('button.qa-DealButton-up') ||
                   document.querySelector('button[data-test="deal-button-up"]') ||
-                  document.querySelector('button[class*="deal-button_up"]') ||
-                  document.querySelector('button[class*="button_up"]');
+                  document.querySelector('button[class*="deal-button_up"]');
         if (btn) return btn;
 
-        // 2. Busca por botões que possuem seta para cima ou cor verde
+        // 3. Fallback: Botão na lateral direita com cor verde esmeralda
         const allButtons = Array.from(document.querySelectorAll('button'));
         for (const b of allButtons) {
-            const html = b.innerHTML.toLowerCase();
-            const cls = (b.className || '').toLowerCase();
-            if (cls.includes('up') && !cls.includes('down')) return b;
-            if (html.includes('arrow-up') || html.includes('deal-button-up')) return b;
-            // Verifica cor de fundo esmeralda/verde da Binomo
-            const bg = window.getComputedStyle(b).backgroundColor;
-            if (bg.includes('0, 185') || bg.includes('38, 166') || bg.includes('18, 183')) return b;
+            const r = b.getBoundingClientRect();
+            if (r.right > window.innerWidth - 250 && r.height >= 38 && r.height <= 70) {
+                const bg = window.getComputedStyle(b).backgroundColor;
+                if (bg.includes('0, 185') || bg.includes('38, 166') || bg.includes('18, 183') || bg.includes('34, 197')) return b;
+            }
         }
         return null;
     }
 
     function getPutButton() {
-        // 1. Atributos data-qa / data-test
+        // 1. O seletor definitivo da Binomo Angular 2026: vui-icon com name="down_filled"
+        const icon = document.querySelector('vui-icon[name="down_filled"]') ||
+                     document.querySelector('vui-icon[name*="down"]');
+        if (icon) {
+            const btn = icon.closest('button');
+            if (btn) return btn;
+        }
+
+        // 2. Atributos data-qa / data-test legados
         let btn = document.querySelector('button[data-qa="deal-button-down"]') ||
                   document.querySelector('button.qa-DealButton-down') ||
                   document.querySelector('button[data-test="deal-button-down"]') ||
-                  document.querySelector('button[class*="deal-button_down"]') ||
-                  document.querySelector('button[class*="button_down"]');
+                  document.querySelector('button[class*="deal-button_down"]');
         if (btn) return btn;
 
-        // 2. Busca por botões que possuem seta para baixo ou cor vermelha
+        // 3. Fallback: Botão na lateral direita com cor vermelha
         const allButtons = Array.from(document.querySelectorAll('button'));
         for (const b of allButtons) {
-            const html = b.innerHTML.toLowerCase();
-            const cls = (b.className || '').toLowerCase();
-            if (cls.includes('down') && !cls.includes('up')) return b;
-            if (html.includes('arrow-down') || html.includes('deal-button-down')) return b;
-            // Verifica cor de fundo vermelha da Binomo
-            const bg = window.getComputedStyle(b).backgroundColor;
-            if (bg.includes('242, 78') || bg.includes('239, 83') || bg.includes('220, 38')) return b;
+            const r = b.getBoundingClientRect();
+            if (r.right > window.innerWidth - 250 && r.height >= 38 && r.height <= 70) {
+                const bg = window.getComputedStyle(b).backgroundColor;
+                if (bg.includes('242, 78') || bg.includes('239, 83') || bg.includes('220, 38') || bg.includes('239, 68')) return b;
+            }
         }
         return null;
     }
 
     // =========================================================================
-    // SIMULADOR DE MÃO HUMANA (CURVAS DE BÉZIER + TREMORES + EVENTOS FÍSICOS)
+    // SIMULADOR HUMANO DE MOUSE
     // =========================================================================
     function simulateHumanClick(button, onComplete) {
         if (!button) {
-            console.warn('[GHOST SNIPER] Botão alvo não encontrado no DOM!');
             if (onComplete) onComplete(false);
             return;
         }
@@ -141,7 +153,7 @@
         const ctrlX = (startX + targetX) / 2 + (Math.random() - 0.5) * 80;
         const ctrlY = (startY + targetY) / 2 + (Math.random() - 0.5) * 80;
 
-        const totalSteps = Math.floor(8 + Math.random() * 6);
+        const totalSteps = Math.floor(7 + Math.random() * 5);
         let currentStep = 0;
 
         function step() {
@@ -151,11 +163,8 @@
             const bx = Math.pow(1 - t, 2) * startX + 2 * (1 - t) * t * ctrlX + Math.pow(t, 2) * targetX;
             const by = Math.pow(1 - t, 2) * startY + 2 * (1 - t) * t * ctrlY + Math.pow(t, 2) * targetY;
 
-            const jitterX = (Math.random() - 0.5) * 2;
-            const jitterY = (Math.random() - 0.5) * 2;
-
-            const x = bx + jitterX;
-            const y = by + jitterY;
+            const x = bx + (Math.random() - 0.5) * 2;
+            const y = by + (Math.random() - 0.5) * 2;
 
             currentMouseX = x;
             currentMouseY = y;
@@ -169,7 +178,7 @@
             }));
 
             if (currentStep < totalSteps) {
-                setTimeout(step, Math.floor(10 + Math.random() * 12));
+                setTimeout(step, Math.floor(8 + Math.random() * 10));
             } else {
                 triggerPhysicalClick(button, targetX, targetY, onComplete);
             }
@@ -195,88 +204,87 @@
         button.dispatchEvent(new PointerEvent('pointerdown', mouseOpts));
         button.dispatchEvent(new MouseEvent('mousedown', mouseOpts));
 
-        const holdTime = Math.floor(65 + Math.random() * 45);
+        const holdTime = Math.floor(60 + Math.random() * 40);
         setTimeout(() => {
             button.dispatchEvent(new PointerEvent('pointerup', mouseOpts));
             button.dispatchEvent(new MouseEvent('mouseup', mouseOpts));
             button.dispatchEvent(new MouseEvent('click', mouseOpts));
 
-            console.log('%c[GHOST SNIPER] Clique disparado na Binomo!', 'color: #3afd60; font-weight: bold; font-size: 13px;');
+            console.log('%c[GHOST SNIPER] Clique disparado na Binomo!', 'color: #3afd60; font-weight: bold;');
             if (onComplete) onComplete(true);
         }, holdTime);
     }
 
     // =========================================================================
-    // COMUNICAÇÃO WEBSOCKET DE ALTA VELOCIDADE (Zero Mixed-Content, Zero Polling)
+    // COMUNICAÇÃO IMUNE A BLOQUEIOS (GM_xmlhttpRequest do Tampermonkey)
     // =========================================================================
-    let ws = null;
-    let reconnectTimer = null;
+    function httpGet(url, cbOk, cbErr) {
+        const fn = typeof GM_xmlhttpRequest !== 'undefined' ? GM_xmlhttpRequest :
+                   (typeof GM !== 'undefined' && GM.xmlHttpRequest ? GM.xmlHttpRequest : null);
 
-    function connectStealthSocket() {
-        if (ws && (ws.readyState === WebSocket.CONNECTING || ws.readyState === WebSocket.OPEN)) return;
-
-        createOrUpdateBadge('connecting', '🟡 VAMOD (CONECTANDO WS...)');
-        try {
-            ws = new WebSocket('ws://127.0.0.1:8889');
-
-            ws.onopen = function() {
-                console.log('%c[GHOST SNIPER] Conectado ao VAMOD Server via WebSocket (127.0.0.1:8889)!', 'color: #3afd60; font-weight: bold;');
-                ws.send(JSON.stringify({ type: 'stealth_sniper' }));
-                createOrUpdateBadge('connected', '🟢 VAMOD SNIPER ATIVO');
-            };
-
-            ws.onmessage = function(event) {
-                try {
-                    const data = JSON.parse(event.data);
-                    if (data.type === 'SNIPER_READY') {
-                        createOrUpdateBadge('connected', '🟢 VAMOD SNIPER ATIVO');
-                    } else if (data.type === 'SIGNAL' && data.signal) {
-                        const sig = data.signal;
-                        if (sig.id !== lastExecutedSignalId && !isExecuting) {
-                            lastExecutedSignalId = sig.id;
-                            executeSignal(sig);
-                        }
+        if (fn) {
+            fn({
+                method: 'GET',
+                url: url,
+                headers: { 'Accept': 'application/json' },
+                timeout: 1000,
+                onload: function(r) {
+                    try {
+                        const json = JSON.parse(r.responseText);
+                        cbOk(json);
+                    } catch (e) {
+                        cbErr(e);
                     }
-                } catch (err) {
-                    console.error('[GHOST SNIPER] Erro processando frame:', err);
-                }
-            };
-
-            ws.onerror = function() {
-                createOrUpdateBadge('disconnected', '🔴 VAMOD DESCONECTADO');
-            };
-
-            ws.onclose = function() {
-                createOrUpdateBadge('disconnected', '🔴 VAMOD DESCONECTADO');
-                if (!reconnectTimer) {
-                    reconnectTimer = setTimeout(() => {
-                        reconnectTimer = null;
-                        connectStealthSocket();
-                    }, 2000);
-                }
-            };
-        } catch (e) {
-            createOrUpdateBadge('disconnected', '🔴 VAMOD DESCONECTADO');
-            if (!reconnectTimer) {
-                reconnectTimer = setTimeout(() => {
-                    reconnectTimer = null;
-                    connectStealthSocket();
-                }, 2000);
-            }
+                },
+                onerror: cbErr,
+                ontimeout: cbErr
+            });
+        } else {
+            fetch(url).then(r => r.json()).then(cbOk).catch(cbErr);
         }
+    }
+
+    function httpPost(url, data) {
+        const fn = typeof GM_xmlhttpRequest !== 'undefined' ? GM_xmlhttpRequest :
+                   (typeof GM !== 'undefined' && GM.xmlHttpRequest ? GM.xmlHttpRequest : null);
+
+        if (fn) {
+            fn({
+                method: 'POST',
+                url: url,
+                headers: { 'Content-Type': 'application/json' },
+                data: JSON.stringify(data),
+                timeout: 2000
+            });
+        }
+    }
+
+    function pollVamodSignal() {
+        httpGet('http://127.0.0.1:8888/api/signal/latest?t=' + Date.now(), function(res) {
+            createOrUpdateBadge('connected', '🟢 VAMOD SNIPER ATIVO');
+            if (res && res.ok && res.signal) {
+                const sig = res.signal;
+                if (sig.id !== lastExecutedSignalId && !isExecuting) {
+                    lastExecutedSignalId = sig.id;
+                    executeSignal(sig);
+                }
+            }
+        }, function(err) {
+            createOrUpdateBadge('disconnected', '🔴 VAMOD DESCONECTADO');
+        });
     }
 
     function executeSignal(sig) {
         isExecuting = true;
-        const reactionJitter = Math.floor(180 + Math.random() * 160);
-        console.log(`%c[GHOST SNIPER] DISPARO: ${sig.direction} (Score: ${sig.score}%). Reação humana: ${reactionJitter}ms...`, 'color: #fbbf24; font-weight: bold;');
+        const reactionJitter = Math.floor(180 + Math.random() * 150);
+        console.log(`%c[GHOST SNIPER] DISPARO: ${sig.direction} (Score: ${sig.score}%). Reação: ${reactionJitter}ms`, 'color: #fbbf24; font-weight: bold;');
 
         createOrUpdateBadge('connected', `⚡ EXECUTANDO: ${sig.direction}...`);
 
         setTimeout(() => {
             const btn = sig.direction === 'CALL' ? getCallButton() : getPutButton();
             if (!btn) {
-                console.warn(`[GHOST SNIPER] Botão para ${sig.direction} não encontrado!`);
+                console.warn('[GHOST SNIPER] Botão não encontrado:', sig.direction);
                 isExecuting = false;
                 createOrUpdateBadge('connected', '🟢 VAMOD SNIPER ATIVO');
                 return;
@@ -289,18 +297,18 @@
                     createOrUpdateBadge('connected', '🟢 VAMOD SNIPER ATIVO');
                 }, 3000);
 
-                if (success && ws && ws.readyState === WebSocket.OPEN) {
-                    ws.send(JSON.stringify({
-                        type: 'ACK',
+                if (success) {
+                    httpPost('http://127.0.0.1:8888/api/signal/ack', {
                         signal_id: sig.id,
                         status: 'executed',
                         delay_ms: reactionJitter
-                    }));
+                    });
                 }
             });
         }, reactionJitter);
     }
 
-    // Inicia conexão WebSocket
-    connectStealthSocket();
+    // Polling contínuo e ultrarrápido (150ms) usando privilégios da extensão Tampermonkey
+    setInterval(pollVamodSignal, 150);
+    pollVamodSignal();
 })();
