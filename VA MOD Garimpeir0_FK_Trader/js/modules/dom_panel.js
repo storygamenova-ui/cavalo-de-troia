@@ -7,56 +7,142 @@
 function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data, obrez, candleHeightPct) {
     let odList = [];
     try {
-        // 1. Tentar coletar níveis coincidentes históricos (tickszero)
-        for (let z = 0; z < tickszero.length; z++) {
-            if (!tickszero[z]) continue;
-            let buyVal  = zeroticksell[z].b;
-            let sellVal = zeroticksell[z].s;
-            let delta_  = buyVal + sellVal;
-            let count_  = tickszero[z][4] || 1;
-            let lastS_  = tickszero[z][5] || 0;
+        // =========================================================================
+        // MOTOR PRIMÁRIO DO DOM: TAPE & ORDER FLOW DA BARRA ATUAL (data[0].tick)
+        // Processa cada tick em tempo real com algoritmo de Agressão (Lee-Ready)
+        // =========================================================================
+        let liveLevelsMap = new Map();
 
-            // Filtro: delta mínimo (se ativo)
-            if (window.odinak_min_delta_on === 1 && Math.abs(delta_) < window.odinak_min_delta) continue;
-            // Filtro: nível ativo nas últimas N velas (se ativo)
-            if (window.odinak_active_on === 1 && lastS_ > window.odinak_active_candles) continue;
+        if (data && data[0] && data[0].tick && data[0].tick.length > 0) {
+            const ticks0 = data[0].tick; // [0] = mais recente, [len-1] = mais antigo
+            let ticksToProcess = [];
 
-            if (zeroticksell[z].total > 0) {
-                odList.push({
-                    price: tickszero[z][0],
-                    buyVal,
-                    sellVal,
-                    totalVol: zeroticksell[z].total,
-                    delta: delta_,
-                    count: count_,
-                    lastSeen: lastS_,
-                    isCoincident: tickszero[z][2] > 0
-                });
+            // Adiciona ticks do candle 0 em ordem cronológica (antigo -> novo)
+            for (let i = ticks0.length - 1; i >= 0; i--) {
+                ticksToProcess.push({ tick: ticks0[i], isCurrent: true });
+            }
+
+            // Se o candle atual acabou de abrir (< 15 ticks), completa com os ticks finais do candle 1
+            if (ticks0.length < 15 && data[1] && data[1].tick && data[1].tick.length > 0) {
+                const ticks1 = data[1].tick;
+                const takeFrom1 = Math.min(30, ticks1.length);
+                const prepend = [];
+                for (let i = takeFrom1 - 1; i >= 0; i--) {
+                    prepend.push({ tick: ticks1[i], isCurrent: false });
+                }
+                ticksToProcess = prepend.concat(ticksToProcess);
+            }
+
+            // Algoritmo de Tick Rule (Agressão Compradora vs Vendedora)
+            let barOpen = (+data[0].open) || (+ticksToProcess[0].tick.close);
+            let lastDir = +ticksToProcess[0].tick.close >= barOpen ? 'B' : 'S';
+
+            for (let k = 0; k < ticksToProcess.length; k++) {
+                const item = ticksToProcess[k];
+                const currP = +item.tick.close;
+
+                if (k > 0) {
+                    const prevP = +ticksToProcess[k - 1].tick.close;
+                    if (currP > prevP) {
+                        lastDir = 'B';
+                    } else if (currP < prevP) {
+                        lastDir = 'S';
+                    }
+                }
+
+                // Vincula o tick ao nível correspondente no gráfico (candlesdata[0]) se houver
+                let pKey = '';
+                if (candlesdata && candlesdata[0] && candlesdata[0].length > 0) {
+                    let minDiff = Infinity;
+                    for (let c = 0; c < candlesdata[0].length; c++) {
+                        const diff = Math.abs(Number(candlesdata[0][c][0]) - currP);
+                        if (diff < minDiff) {
+                            minDiff = diff;
+                            pKey = candlesdata[0][c][0];
+                        }
+                    }
+                }
+                if (!pKey) {
+                    pKey = window.fmtPrice ? window.fmtPrice(currP) : String(currP);
+                }
+
+                let lvl = liveLevelsMap.get(pKey);
+                if (!lvl) {
+                    lvl = {
+                        price: pKey,
+                        buyVal: 0,
+                        sellVal: 0,
+                        totalVol: 0,
+                        delta: 0,
+                        count: 1,
+                        lastSeen: item.isCurrent ? 0 : 1,
+                        isCoincident: false
+                    };
+                    liveLevelsMap.set(pKey, lvl);
+                }
+
+                if (lastDir === 'B') {
+                    lvl.buyVal += 1;
+                } else {
+                    lvl.sellVal -= 1; // mantendo convenção negativa para sell
+                }
+                lvl.totalVol += 1;
+                lvl.delta = lvl.buyVal + lvl.sellVal;
             }
         }
 
-        // 2. Fallback dinâmico: se houver poucos níveis, completa com os níveis da vela atual (candle 0)
-        if (odList.length < 16 && candlesdata[0] && candlesdata[0].length > 0) {
+        // Garante que todos os níveis de candlesdata[0] estejam no map
+        if (candlesdata && candlesdata[0]) {
             const activeClose = (data[0] && data[0].tick && data[0].tick[0]) ? +data[0].tick[0].close : 0;
             for (let c = 0; c < candlesdata[0].length; c++) {
-                const cPrice = candlesdata[0][c][0];
-                const cVol   = candlesdata[0][c][1];
-                if (!odList.some(e => e.price === cPrice)) {
-                    const isBuy = Number(cPrice) <= activeClose;
-                    const bVal = isBuy ? cVol : 0;
-                    const sVal = isBuy ? 0 : -cVol;
-                    odList.push({
-                        price: cPrice,
-                        buyVal: bVal,
-                        sellVal: sVal,
+                const pKey = candlesdata[0][c][0];
+                if (!liveLevelsMap.has(pKey)) {
+                    const cVol = candlesdata[0][c][1];
+                    const isBuy = Number(pKey) <= activeClose;
+                    liveLevelsMap.set(pKey, {
+                        price: pKey,
+                        buyVal: isBuy ? cVol : 0,
+                        sellVal: isBuy ? 0 : -cVol,
                         totalVol: cVol,
-                        delta: bVal + sVal,
+                        delta: isBuy ? cVol : -cVol,
                         count: 1,
                         lastSeen: 0,
                         isCoincident: false
                     });
-                    if (odList.length >= 24) break;
                 }
+            }
+        }
+
+        // Mescla histórico de níveis coincidentes de tickszero se disponível
+        if (tickszero && tickszero.length > 0) {
+            for (let z = 0; z < tickszero.length; z++) {
+                if (!tickszero[z]) continue;
+                const tzPrice = tickszero[z][0];
+                const tzLvl = liveLevelsMap.get(tzPrice);
+                if (tzLvl) {
+                    tzLvl.isCoincident = tickszero[z][2] > 0;
+                    if (tickszero[z][4]) tzLvl.count = Math.max(tzLvl.count, tickszero[z][4]);
+                } else if (zeroticksell && zeroticksell[z] && zeroticksell[z].total > 0) {
+                    liveLevelsMap.set(tzPrice, {
+                        price: tzPrice,
+                        buyVal: zeroticksell[z].b,
+                        sellVal: zeroticksell[z].s,
+                        totalVol: zeroticksell[z].total,
+                        delta: zeroticksell[z].b + zeroticksell[z].s,
+                        count: tickszero[z][4] || 1,
+                        lastSeen: tickszero[z][5] || 0,
+                        isCoincident: tickszero[z][2] > 0
+                    });
+                }
+            }
+        }
+
+        // Converte para odList aplicando filtros ativos
+        for (let lvl of liveLevelsMap.values()) {
+            if (window.odinak_min_delta_on === 1 && Math.abs(lvl.delta) < window.odinak_min_delta) continue;
+            if (window.odinak_active_on === 1 && lvl.lastSeen > window.odinak_active_candles) continue;
+            if (lvl.totalVol > 0) {
+                odList.push(lvl);
             }
         }
 

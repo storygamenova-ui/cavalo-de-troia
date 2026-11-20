@@ -128,6 +128,7 @@ function fmtPrice(value) {
     if (isNaN(num)) return String(value);
     return num.toFixed(getEffectivePrecision());
 }
+window.fmtPrice = fmtPrice;
 
 // Granularidade das barras horizontais (footprint e profile lateral)
 let barGranularityMode = localStorage.getItem('vamod_granularity_mode') || 'exact';
