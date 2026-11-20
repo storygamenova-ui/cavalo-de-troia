@@ -1,6 +1,6 @@
 # TODO VAMOD
 
-Atualizado em: 2026-11-20 (Sessão #24 -- Laboratório Analítico Integrado: Order Flow vs POC/Preço -- CONCLUÍDA)
+Atualizado em: 2026-11-20 (Sessão #25 -- EM ANDAMENTO)
 
 ## Status atual
 
@@ -8,6 +8,12 @@ v0.0.6.8 (Dual-Engine Analytics Dashboard) — Laboratório analítico completo 
 1. **Módulo Order Flow & DOM** (Verde Neon): Monitoramento micro-estrutural de book de ofertas, velocidade tick-a-tick, absorção iceberg e micro-VWAP (Setups A, B, C, D e Triple+) com simulação de Forward-Testing em tempo real.
 2. **Módulo de Estratégias de POC & Preço** (Ciano Elétrico): Modelagem quantitativa do `signal_logger.py` baseada em Point of Control (POC), sequências direcionais (R2), absorções no fundo (R6, R7) e picos de volume de ticks (R9) em 30s, M1 e M2.
 Acesso comutável por abas no topo (`[⚡ ORDER FLOW]`, `[🎯 POC & PREÇO]` e `[👁️ VISÃO COMPLETA]`) servido via `vamod_server.py`.
+
+---
+
+## Sessão #25 (2026-11-20) -- [Definindo Escopo da Sessão] (v0.0.6.9)
+
+- [ ] Definir o objetivo e escopo da Sessão #25 com o trader.
 
 ---
 
