@@ -199,18 +199,68 @@ def collector_holder():
 
 
 # ========================================================================
-# PROXY WEBSOCKET
+# PROXY WEBSOCKET & STEALTH SNIPER BRIDGE
 # ========================================================================
+STEALTH_CLIENTS = set()
+
+async def handle_stealth_client(client_ws):
+    """
+    Mantem conexao WebSocket direta com a aba da Binomo.
+    Imune a Mixed Content (W3C Trustworthy Origin para 127.0.0.1).
+    Recebe broadcasts instantaneos de operacoes com latencia zero!
+    """
+    STEALTH_CLIENTS.add(client_ws)
+    print(f"[STEALTH WS] Aba da Binomo conectada via WebSocket! Total de ouvintes: {len(STEALTH_CLIENTS)}")
+    try:
+        # Envia confirmacao imediata de boas-vindas
+        await client_ws.send(json.dumps({"type": "SNIPER_READY", "status": "connected"}))
+        async for msg in client_ws:
+            try:
+                data = json.loads(msg)
+                if data.get("type") == "ACK":
+                    sig_id = data.get("signal_id")
+                    global LAST_SIGNAL
+                    if LAST_SIGNAL and LAST_SIGNAL.get("id") == sig_id:
+                        LAST_SIGNAL["consumed"] = True
+                        LAST_SIGNAL["status"] = "executed"
+                        print(f"[STEALTH WS] Operacao confirmada pela aba: {sig_id}")
+            except Exception:
+                pass
+    except Exception as e:
+        print(f"[STEALTH WS] Aba desconectada: {e}")
+    finally:
+        STEALTH_CLIENTS.discard(client_ws)
+        print(f"[STEALTH WS] Ouvinte removido. Restantes: {len(STEALTH_CLIENTS)}")
+
+
+async def broadcast_stealth_signal(signal_payload):
+    """Dispara o sinal imediatamente para todas as abas da Binomo conectadas."""
+    if not STEALTH_CLIENTS:
+        return
+    msg = json.dumps({"type": "SIGNAL", "signal": signal_payload})
+    dead = set()
+    for ws in list(STEALTH_CLIENTS):
+        try:
+            await ws.send(msg)
+        except Exception:
+            dead.add(ws)
+    STEALTH_CLIENTS.difference_update(dead)
+
+
 async def proxy_to_binomo(client_ws):
     token = AUTH_TOKEN
     device_id = DEVICE_ID
 
-    # --- Autenticação de sessão local ---
-    # O primeiro frame deve ser {"type":"session","secret":"<WS_SECRET>"}
-    # opcionalmente seguido de {"type":"auth","token":"...","deviceId":"..."}
+    # --- Autenticação ou Identificação do Cliente ---
     try:
         session_msg = await asyncio.wait_for(client_ws.recv(), timeout=5)
         session_data = json.loads(session_msg)
+        
+        # Se for a aba da Binomo se conectando como Stealth Sniper:
+        if session_data.get("type") == "stealth_sniper":
+            await handle_stealth_client(client_ws)
+            return
+
         if session_data.get("type") == "session":
             if session_data.get("secret") != WS_SECRET:
                 print("[WS] Segredo de sessão inválido; encerrando conexão")
@@ -218,7 +268,7 @@ async def proxy_to_binomo(client_ws):
                 return
             print("[WS] Sessão autenticada")
         else:
-            # Frame não é "session" — rejeitar
+            # Frame não é "session" nem "stealth_sniper" — rejeitar
             print("[WS] Primeiro frame inesperado; encerrando conexão")
             await client_ws.send(json.dumps({"type": "auth_error", "message": "expected_session_frame"}))
             return
@@ -597,6 +647,10 @@ async def process_http(reader, writer):
                     "status": "pending"
                 }
                 print(f"[STEALTH BRIDGE] Sinal emitido: {direction} (Score: {score}%, Modo: {mode}, ID: {sig_id})")
+                
+                # Dispara via WebSocket instantâneo para a aba da Binomo
+                asyncio.create_task(broadcast_stealth_signal(LAST_SIGNAL))
+                
                 await send_json(writer, "200 OK", {"ok": True, "signal_id": sig_id}, cors=True)
             except Exception as e:
                 await send_json(writer, "400 Bad Request", {"ok": False, "error": str(e)}, cors=True)

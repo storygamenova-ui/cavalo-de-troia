@@ -207,49 +207,63 @@
     }
 
     // =========================================================================
-    // COMUNICAÇÃO HTTP COM VAMOD SERVER (Compatível com Tampermonkey e Console)
+    // COMUNICAÇÃO WEBSOCKET DE ALTA VELOCIDADE (Zero Mixed-Content, Zero Polling)
     // =========================================================================
-    function makeRequest(opts) {
-        if (typeof GM_xmlhttpRequest !== 'undefined') {
-            GM_xmlhttpRequest(opts);
-        } else {
-            // Fallback para fetch direto caso executado no Console
-            fetch(opts.url, {
-                method: opts.method || 'GET',
-                headers: opts.headers || {},
-                body: opts.data || null
-            }).then(r => r.text()).then(txt => {
-                if (opts.onload) opts.onload({ responseText: txt });
-            }).catch(err => {
-                if (opts.onerror) opts.onerror(err);
-            });
-        }
-    }
+    let ws = null;
+    let reconnectTimer = null;
 
-    function checkVamodSignals() {
-        makeRequest({
-            method: 'GET',
-            url: 'http://localhost:8888/api/signal/latest?t=' + Date.now(),
-            timeout: 800,
-            onload: function(response) {
+    function connectStealthSocket() {
+        if (ws && (ws.readyState === WebSocket.CONNECTING || ws.readyState === WebSocket.OPEN)) return;
+
+        createOrUpdateBadge('connecting', '🟡 VAMOD (CONECTANDO WS...)');
+        try {
+            ws = new WebSocket('ws://127.0.0.1:8889');
+
+            ws.onopen = function() {
+                console.log('%c[GHOST SNIPER] Conectado ao VAMOD Server via WebSocket (127.0.0.1:8889)!', 'color: #3afd60; font-weight: bold;');
+                ws.send(JSON.stringify({ type: 'stealth_sniper' }));
+                createOrUpdateBadge('connected', '🟢 VAMOD SNIPER ATIVO');
+            };
+
+            ws.onmessage = function(event) {
                 try {
-                    const res = JSON.parse(response.responseText);
-                    createOrUpdateBadge('connected', '🟢 VAMOD SNIPER ATIVO');
-                    if (res && res.ok && res.signal) {
-                        const sig = res.signal;
+                    const data = JSON.parse(event.data);
+                    if (data.type === 'SNIPER_READY') {
+                        createOrUpdateBadge('connected', '🟢 VAMOD SNIPER ATIVO');
+                    } else if (data.type === 'SIGNAL' && data.signal) {
+                        const sig = data.signal;
                         if (sig.id !== lastExecutedSignalId && !isExecuting) {
                             lastExecutedSignalId = sig.id;
                             executeSignal(sig);
                         }
                     }
-                } catch (e) {
-                    createOrUpdateBadge('connected', '🟢 VAMOD SNIPER ATIVO');
+                } catch (err) {
+                    console.error('[GHOST SNIPER] Erro processando frame:', err);
                 }
-            },
-            onerror: function() {
+            };
+
+            ws.onerror = function() {
                 createOrUpdateBadge('disconnected', '🔴 VAMOD DESCONECTADO');
+            };
+
+            ws.onclose = function() {
+                createOrUpdateBadge('disconnected', '🔴 VAMOD DESCONECTADO');
+                if (!reconnectTimer) {
+                    reconnectTimer = setTimeout(() => {
+                        reconnectTimer = null;
+                        connectStealthSocket();
+                    }, 2000);
+                }
+            };
+        } catch (e) {
+            createOrUpdateBadge('disconnected', '🔴 VAMOD DESCONECTADO');
+            if (!reconnectTimer) {
+                reconnectTimer = setTimeout(() => {
+                    reconnectTimer = null;
+                    connectStealthSocket();
+                }, 2000);
             }
-        });
+        }
     }
 
     function executeSignal(sig) {
@@ -275,21 +289,18 @@
                     createOrUpdateBadge('connected', '🟢 VAMOD SNIPER ATIVO');
                 }, 3000);
 
-                if (success) {
-                    makeRequest({
-                        method: 'POST',
-                        url: 'http://localhost:8888/api/signal/ack',
-                        headers: { 'Content-Type': 'application/json' },
-                        data: JSON.stringify({ signal_id: sig.id, status: 'executed', delay_ms: reactionJitter })
-                    });
+                if (success && ws && ws.readyState === WebSocket.OPEN) {
+                    ws.send(JSON.stringify({
+                        type: 'ACK',
+                        signal_id: sig.id,
+                        status: 'executed',
+                        delay_ms: reactionJitter
+                    }));
                 }
             });
         }, reactionJitter);
     }
 
-    // Inicia polling a cada 250ms
-    setInterval(checkVamodSignals, 250);
-
-    // Primeira verificação imediata
-    checkVamodSignals();
+    // Inicia conexão WebSocket
+    connectStealthSocket();
 })();
