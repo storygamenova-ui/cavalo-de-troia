@@ -13,6 +13,7 @@ import time
 import uuid
 import websockets
 import os
+from collections import defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -195,6 +196,110 @@ class LiveSimulationManager:
 
 
 SIMULATOR = LiveSimulationManager()
+
+
+def get_poc_summary_and_signals():
+    """Lê e agrega estatísticas de regras de POC do signal_logger."""
+    poc_file = Path(os.path.join(BASE_DIR, "data", "sinais_hipoteticos.jsonl"))
+    if not poc_file.exists():
+        return {"ok": False, "error": "file_not_found"}
+
+    vistos = {}
+    try:
+        with poc_file.open(encoding="utf-8", errors="ignore") as f:
+            for line in f:
+                try:
+                    sig = json.loads(line.strip())
+                    sid = sig.get("signal_id")
+                    if sid:
+                        vistos[sid] = sig
+                except Exception:
+                    pass
+    except Exception as e:
+        return {"ok": False, "error": str(e)}
+
+    sinais = list(vistos.values())
+    resolvidos = [s for s in sinais if s.get("result") not in (None, "PENDENTE", "EXPIRADO")]
+    pendentes = [s for s in sinais if s.get("result") == "PENDENTE"]
+    expirados = [s for s in sinais if s.get("result") == "EXPIRADO"]
+
+    rule_descriptions = {
+        "R2": "5x Velas CALL Consecutivas (M1)",
+        "R3": "POC Subiu em M2 (Regime Normal)",
+        "R6": "POC no Fundo 30s (Absorção)",
+        "R7": "Pressão Neutra + POC Fundo M1",
+        "R9": "Pico de Volume de Ticks M1 (Lag+2)",
+        "R4": "3x CALL Seguidas M2 (Descartada)",
+        "R5": "3x PUT Seguidas M2 (Descartada)",
+        "R8": "Exaustão M1 (Descartada)",
+    }
+
+    by_rule = defaultdict(lambda: {
+        "signals": 0, "wins": 0, "losses": 0, "ties": 0, "pnl": 0.0,
+        "tf": "", "direction": "", "status": "ativa", "description": ""
+    })
+
+    total_pnl = 0.0
+    total_wins = 0
+    total_losses = 0
+    total_ties = 0
+
+    for s in resolvidos:
+        r = s.get("rule", "OTHER")
+        pnl = s.get("pnl")
+        by_rule[r]["signals"] += 1
+        by_rule[r]["tf"] = s.get("tf", "")
+        by_rule[r]["direction"] = s.get("direction", "")
+        by_rule[r]["description"] = rule_descriptions.get(r, "Regra Estatística")
+        if r in ("R4", "R5", "R8"):
+            by_rule[r]["status"] = "descartada"
+        else:
+            by_rule[r]["status"] = "ativa"
+
+        if pnl is not None and pnl > 0:
+            by_rule[r]["wins"] += 1
+            by_rule[r]["pnl"] += pnl
+            total_wins += 1
+            total_pnl += pnl
+        elif pnl == 0.0:
+            by_rule[r]["ties"] += 1
+            total_ties += 1
+        elif pnl is not None and pnl < 0:
+            by_rule[r]["losses"] += 1
+            by_rule[r]["pnl"] += pnl
+            total_losses += 1
+            total_pnl += pnl
+
+    for r, d in by_rule.items():
+        dec = d["wins"] + d["losses"]
+        d["win_rate"] = round(d["wins"] / dec * 100, 1) if dec > 0 else 0.0
+        d["pnl"] = round(d["pnl"], 2)
+        d["pnl_per_op"] = round(d["pnl"] / d["signals"], 3) if d["signals"] > 0 else 0.0
+
+    total_dec = total_wins + total_losses
+    overall_wr = round(total_wins / total_dec * 100, 1) if total_dec > 0 else 0.0
+
+    ultimos = resolvidos[-200:]
+    ultimos.reverse()
+
+    return {
+        "ok": True,
+        "total_unique": len(sinais),
+        "total_resolved": len(resolvidos),
+        "total_pending": len(pendentes),
+        "total_expired": len(expirados),
+        "overall": {
+            "wins": total_wins,
+            "losses": total_losses,
+            "ties": total_ties,
+            "win_rate": overall_wr,
+            "total_pnl": round(total_pnl, 2),
+            "pnl_per_op": round(total_pnl / len(resolvidos), 3) if resolvidos else 0.0
+        },
+        "by_rule": dict(by_rule),
+        "recent_signals": ultimos
+    }
+
 
 
 async def simulation_ticker_loop():
@@ -926,6 +1031,36 @@ async def process_http(reader, writer):
                 await send_json(writer, "200 OK", {"ok": ok_run, "output": out_txt[-2000:]}, cors=True)
             except asyncio.TimeoutError:
                 await send_json(writer, "200 OK", {"ok": False, "output": "timeout(120s)"}, cors=True)
+            except Exception as e:
+                await send_json(writer, "200 OK", {"ok": False, "output": str(e)}, cors=True)
+            return
+
+        # ── API: GET /api/poc-signals (Estatísticas do Signal Logger / POC) ─
+        if method == "GET" and file_path_url == "/api/poc-signals":
+            data = get_poc_summary_and_signals()
+            await send_json(writer, "200 OK", data, cors=True)
+            return
+
+        # ── API: POST /api/poc-signals/run (Reprocessa histórico de POC) ──
+        if method == "POST" and file_path_url == "/api/poc-signals/run":
+            import sys
+            logger_script = os.path.join(BASE_DIR, "signal_logger.py")
+            try:
+                proc = await asyncio.create_subprocess_exec(
+                    sys.executable, logger_script, "--history",
+                    stdout=asyncio.subprocess.PIPE,
+                    stderr=asyncio.subprocess.PIPE,
+                    cwd=BASE_DIR
+                )
+                stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=180)
+                ok_run = proc.returncode == 0
+                out_txt = (
+                    stdout.decode("utf-8", errors="replace") +
+                    stderr.decode("utf-8", errors="replace")
+                )
+                await send_json(writer, "200 OK", {"ok": ok_run, "output": out_txt[-2000:]}, cors=True)
+            except asyncio.TimeoutError:
+                await send_json(writer, "200 OK", {"ok": False, "output": "timeout(180s)"}, cors=True)
             except Exception as e:
                 await send_json(writer, "200 OK", {"ok": False, "output": str(e)}, cors=True)
             return

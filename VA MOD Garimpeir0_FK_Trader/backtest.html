@@ -3,139 +3,145 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>VAMOD · Backtester & Live Simulator</title>
+<title>VAMOD · Backtester & Laboratório de Sinais</title>
 <style>
   *{margin:0;padding:0;box-sizing:border-box}
   :root{
-    --bg:#060a06;--bg2:#0a110a;--bg3:#0d170d;
+    --bg:#050805;--bg2:#091009;--bg3:#0e170e;
     --g1:#3afd60;--g2:#1fc43f;--g3:#0d6b22;
+    --c1:#3ad4fd;--c2:#1faec4;--c3:#0d4d6b;
     --r1:#fd3a3a;--r2:#c41f1f;
     --y1:#fdd83a;--y2:#c4a21f;
-    --c1:#3ad4fd;
-    --text:#c8e6c9;--text2:#81c784;--dim:#4a7a4d;
-    --border:#1a2e1a;--card:#0a160a;
+    --text:#d1e7d1;--text2:#9ec39e;--dim:#486b4a;
+    --border:#172b17;--border-poc:#132d3a;
+    --card:#091409;--card-poc:#071217;
   }
-  body{background:var(--bg);color:var(--text);font-family:'Courier New',monospace;min-height:100vh;padding:20px}
-  h1{color:var(--g1);font-size:1.3rem;letter-spacing:3px;text-transform:uppercase;margin-bottom:4px}
-  .subtitle{color:var(--dim);font-size:0.72rem;letter-spacing:2px;margin-bottom:24px}
+  body{background:var(--bg);color:var(--text);font-family:'Courier New',monospace;min-height:100vh;padding:18px}
 
-  /* ── header bar ── */
-  .topbar{display:flex;align-items:center;justify-content:space-between;margin-bottom:20px;flex-wrap:wrap;gap:10px}
-  .topbar .meta{font-size:0.7rem;color:var(--dim)}
+  /* ── Header Topbar ── */
+  .topbar{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:12px}
+  h1{font-size:1.25rem;letter-spacing:2px;text-transform:uppercase}
+  .title-flow{color:var(--g1)}
+  .title-poc{color:var(--c1)}
+  .subtitle{color:var(--dim);font-size:0.7rem;letter-spacing:1px;margin-top:2px}
+
+  /* ── View Switch Tabs ── */
+  .tabs-container{display:flex;gap:6px;margin-bottom:20px;border-bottom:1px solid var(--border);padding-bottom:10px;flex-wrap:wrap}
+  .tab-btn{background:var(--bg3);color:var(--dim);border:1px solid #1c2e1c;border-radius:5px;
+    padding:8px 16px;font-family:inherit;font-size:0.75rem;cursor:pointer;font-weight:bold;letter-spacing:1px;
+    transition:all .2s;display:inline-flex;align-items:center;gap:6px}
+  .tab-btn:hover{color:var(--text);border-color:var(--g3)}
+  .tab-btn.active-flow{background:#091e0b;color:var(--g1);border-color:var(--g1);box-shadow:0 0 10px rgba(58,253,96,.25)}
+  .tab-btn.active-poc{background:#071c26;color:var(--c1);border-color:var(--c1);box-shadow:0 0 10px rgba(58,212,253,.25)}
+  .tab-btn.active-all{background:#111a14;color:#ffffff;border-color:#4a7a4d;box-shadow:0 0 10px rgba(255,255,255,.15)}
+
   .btn{background:var(--bg3);color:var(--g1);border:1.5px solid var(--g3);border-radius:5px;
-    padding:7px 16px;font-family:inherit;font-size:0.75rem;cursor:pointer;
+    padding:6px 14px;font-family:inherit;font-size:0.72rem;cursor:pointer;
     transition:all .2s;letter-spacing:1px;font-weight:bold}
-  .btn:hover{background:var(--g3);border-color:var(--g1);box-shadow:0 0 10px rgba(58,253,96,.3)}
+  .btn:hover{background:var(--g3);border-color:var(--g1);box-shadow:0 0 8px rgba(58,253,96,.3)}
   .btn:disabled{opacity:.4;cursor:not-allowed}
+  .btn-blue{color:var(--c1);border-color:var(--c3)}
+  .btn-blue:hover{background:var(--c3);border-color:var(--c1);box-shadow:0 0 8px rgba(58,212,253,.3)}
   .btn-red{color:var(--r1);border-color:#3d1414}
   .btn-red:hover{background:#1a0808;border-color:var(--r1)}
-  .btn-sm{padding:4px 10px;font-size:0.65rem}
+  .btn-sm{padding:3px 8px;font-size:0.62rem}
 
-  /* ── live pulse badge ── */
-  .live-badge{display:inline-flex;align-items:center;gap:6px;background:#091f09;border:1px solid var(--g3);
-    border-radius:4px;padding:4px 10px;font-size:0.7rem;color:var(--g1);letter-spacing:1px}
-  .live-dot{width:8px;height:8px;border-radius:50%;background:var(--g1);box-shadow:0 0 8px var(--g1);
-    animation:pulse 1.4s ease-in-out infinite}
-  @keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:0.3;transform:scale(0.8)}}
+  /* ── Status Bar ── */
+  #status-bar{font-size:.72rem;padding:7px 12px;border-radius:4px;margin-bottom:14px;display:none}
+  .s-loading{background:#091709;border:1px solid var(--g3);color:var(--g2)}
+  .s-error{background:#1a0707;border:1px solid var(--r2);color:var(--r1)}
+  .s-ok{background:#071707;border:1px solid var(--g3);color:var(--g1)}
 
-  /* ── loading / error ── */
-  #status-bar{font-size:.75rem;padding:8px 14px;border-radius:5px;margin-bottom:16px;display:none}
-  .s-loading{background:#0a1a0a;border:1px solid var(--g3);color:var(--g2)}
-  .s-error{background:#1a0808;border:1px solid var(--r2);color:var(--r1)}
-  .s-ok{background:#081a08;border:1px solid var(--g3);color:var(--g1)}
+  /* ── Category Banner ── */
+  .category-banner{border-radius:6px;padding:12px 16px;margin:20px 0 14px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}
+  .banner-flow{background:linear-gradient(90deg,#071707 0%,#050805 100%);border-left:4px solid var(--g1);border-top:1px solid var(--border);border-bottom:1px solid var(--border)}
+  .banner-poc{background:linear-gradient(90deg,#061720 0%,#050805 100%);border-left:4px solid var(--c1);border-top:1px solid var(--border-poc);border-bottom:1px solid var(--border-poc)}
+  .cat-title{font-size:.85rem;font-weight:bold;letter-spacing:1.5px;text-transform:uppercase}
+  .cat-desc{font-size:.65rem;color:var(--dim);margin-top:2px}
 
-  /* ── section titles ── */
-  .section-title{font-size:.7rem;letter-spacing:3px;color:var(--dim);text-transform:uppercase;
-    border-bottom:1px solid var(--border);padding-bottom:6px;margin:24px 0 12px;display:flex;align-items:center;justify-content:space-between}
+  /* ── Section Titles ── */
+  .section-title{font-size:.68rem;letter-spacing:2px;color:var(--dim);text-transform:uppercase;
+    border-bottom:1px solid var(--border);padding-bottom:5px;margin:18px 0 10px;display:flex;align-items:center;justify-content:space-between}
 
-  /* ── win rate cards ── */
-  .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:12px;margin-bottom:8px}
-  .card{background:var(--card);border:1px solid var(--border);border-radius:8px;padding:14px 12px;text-align:center;position:relative;overflow:hidden}
+  /* ── Cards Grid ── */
+  .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(145px,1fr));gap:10px;margin-bottom:8px}
+  .card{background:var(--card);border:1px solid var(--border);border-radius:6px;padding:12px 10px;text-align:center;position:relative;overflow:hidden}
+  .card-poc-theme{background:var(--card-poc);border:1px solid var(--border-poc)}
   .card::before{content:'';position:absolute;top:0;left:0;right:0;height:2px}
   .card.green::before{background:var(--g1)}
+  .card.blue::before{background:var(--c1)}
   .card.yellow::before{background:var(--y1)}
   .card.red::before{background:var(--r1)}
-  .card-label{font-size:.62rem;letter-spacing:2px;color:var(--dim);text-transform:uppercase;margin-bottom:8px}
-  .card-wr{font-size:2rem;font-weight:bold;line-height:1}
+  .card-label{font-size:.6rem;letter-spacing:1px;color:var(--dim);text-transform:uppercase;margin-bottom:6px}
+  .card-wr{font-size:1.8rem;font-weight:bold;line-height:1}
   .card.green .card-wr{color:var(--g1)}
+  .card.blue .card-wr{color:var(--c1)}
   .card.yellow .card-wr{color:var(--y1)}
   .card.red .card-wr{color:var(--r1)}
-  .card-sub{font-size:.62rem;color:var(--dim);margin-top:6px}
+  .card-sub{font-size:.6rem;color:var(--dim);margin-top:5px}
 
-  /* ── live table & pending rows ── */
-  .tr-open{background:#161c0d !important;border-left:3px solid var(--y1);animation:pulse-row 1.5s infinite}
-  @keyframes pulse-row{0%,100%{background:#141a0b}50%{background:#1c240f}}
-  .badge-timer{background:#2a2408;color:var(--y1);border:1px solid var(--y2);padding:2px 6px;border-radius:3px;font-weight:bold;font-size:0.65rem}
-
-  /* ── heatmap ── */
+  /* ── Heatmap & Days ── */
   .heatmap{display:grid;grid-template-columns:repeat(12,1fr);gap:4px}
-  .heatmap-cell{border-radius:4px;padding:6px 2px;text-align:center;font-size:.6rem;cursor:default;border:1px solid transparent;transition:border .15s}
+  .heatmap-cell{border-radius:4px;padding:5px 2px;text-align:center;font-size:.58rem;cursor:default;border:1px solid transparent;transition:border .15s}
   .heatmap-cell:hover{border-color:var(--g1)}
-  .heatmap-cell .h-hour{font-weight:bold;font-size:.65rem}
-  .heatmap-cell .h-wr{font-size:.55rem;margin-top:1px}
-  .heatmap-cell .h-n{font-size:.5rem;opacity:.7}
+  .heatmap-cell .h-hour{font-weight:bold;font-size:.62rem}
+  .dow-row{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
+  .dow-card{background:var(--card);border:1px solid var(--border);border-radius:6px;padding:8px;text-align:center}
+  .dow-card .dow-name{font-size:.6rem;letter-spacing:1px;color:var(--dim);text-transform:uppercase}
+  .dow-card .dow-wr{font-size:1.15rem;font-weight:bold;margin:3px 0}
+  .dow-card .dow-n{font-size:.58rem;color:var(--dim)}
 
-  /* ── day-of-week ── */
-  .dow-row{display:grid;grid-template-columns:repeat(7,1fr);gap:8px}
-  .dow-card{background:var(--card);border:1px solid var(--border);border-radius:6px;padding:10px;text-align:center}
-  .dow-card .dow-name{font-size:.62rem;letter-spacing:1px;color:var(--dim);text-transform:uppercase}
-  .dow-card .dow-wr{font-size:1.3rem;font-weight:bold;margin:4px 0}
-  .dow-card .dow-n{font-size:.6rem;color:var(--dim)}
-
-  /* ── signal table ── */
-  .tbl-wrap{overflow-x:auto;border:1px solid var(--border);border-radius:8px}
-  table{width:100%;border-collapse:collapse;font-size:.7rem}
-  thead th{background:#0a1a0a;color:var(--g2);padding:8px 10px;text-align:left;
+  /* ── Tables ── */
+  .tbl-wrap{overflow-x:auto;border:1px solid var(--border);border-radius:6px;margin-bottom:12px}
+  .tbl-poc{border-color:var(--border-poc)}
+  table{width:100%;border-collapse:collapse;font-size:.68rem}
+  thead th{background:#091409;color:var(--g2);padding:7px 9px;text-align:left;
     letter-spacing:1px;text-transform:uppercase;border-bottom:1px solid var(--border);white-space:nowrap}
-  tbody tr{border-bottom:1px solid #0a140a;transition:background .1s}
-  tbody tr:hover{background:#0d1a0d}
-  tbody td{padding:6px 10px;white-space:nowrap}
+  .tbl-poc thead th{background:#07141a;color:var(--c2);border-bottom-color:var(--border-poc)}
+  tbody tr{border-bottom:1px solid #081108;transition:background .1s}
+  .tbl-poc tbody tr{border-bottom-color:#081318}
+  tbody tr:hover{background:#0d180d}
+  .tbl-poc tbody tr:hover{background:#0b1921}
+  tbody td{padding:5px 9px;white-space:nowrap}
   .dir-call{color:var(--g1);font-weight:bold}
   .dir-put{color:var(--r1);font-weight:bold}
   .res-win{color:var(--g1);font-weight:bold}
   .res-loss{color:var(--r1);font-weight:bold}
   .res-draw{color:var(--y1);font-weight:bold}
   .setup-badge{display:inline-block;background:var(--bg3);border:1px solid var(--g3);
-    border-radius:3px;padding:1px 5px;margin:0 1px;font-size:.6rem;color:var(--g2)}
+    border-radius:3px;padding:1px 5px;margin:0 1px;font-size:.58rem;color:var(--g2)}
+  .poc-badge{display:inline-block;background:#091924;border:1px solid var(--c3);
+    border-radius:3px;padding:1px 6px;margin:0 1px;font-size:.6rem;color:var(--c1);font-weight:bold}
+  .regime-badge{display:inline-block;background:#14170a;border:1px solid #3d3b0e;
+    border-radius:3px;padding:1px 5px;font-size:.55rem;color:var(--y1)}
+  .badge-timer{background:#2a2408;color:var(--y1);border:1px solid var(--y2);padding:2px 6px;border-radius:3px;font-weight:bold;font-size:0.62rem}
+  .tr-open{background:#161c0d !important;border-left:3px solid var(--y1)}
 
-  /* ── filter bar ── */
-  .filter-bar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
-  .filter-bar label{font-size:.7rem;color:var(--dim)}
+  /* ── Filter Bar ── */
+  .filter-bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
+  .filter-bar label{font-size:.68rem;color:var(--dim)}
   .filter-bar select,.filter-bar input{background:var(--bg3);color:var(--text2);
-    border:1px solid var(--border);border-radius:4px;padding:4px 8px;font-family:inherit;font-size:.7rem}
+    border:1px solid var(--border);border-radius:4px;padding:3px 7px;font-family:inherit;font-size:.68rem}
   .filter-bar select:focus,.filter-bar input:focus{outline:1px solid var(--g3)}
-  #sig-count{font-size:.7rem;color:var(--dim);margin-left:auto}
 
-  /* ── progress bar for reprocessar ── */
-  #progress-bar{height:3px;background:var(--g3);border-radius:2px;margin-top:4px;display:none;
-    animation:scan 1s linear infinite}
+  #progress-bar{height:3px;background:var(--g3);border-radius:2px;margin-top:4px;display:none;animation:scan 1s linear infinite}
   @keyframes scan{0%{opacity:1}50%{opacity:.3}100%{opacity:1}}
 
-  /* ── scrollbar ── */
-  ::-webkit-scrollbar{width:6px;height:6px}
+  /* ── Scrollbars ── */
+  ::-webkit-scrollbar{width:5px;height:5px}
   ::-webkit-scrollbar-track{background:var(--bg)}
   ::-webkit-scrollbar-thumb{background:var(--g3);border-radius:3px}
-
-  @media(max-width:600px){
-    .heatmap{grid-template-columns:repeat(6,1fr)}
-    .dow-row{grid-template-columns:repeat(4,1fr)}
-    .cards{grid-template-columns:repeat(2,1fr)}
-  }
 </style>
 </head>
 <body>
 
 <div class="topbar">
   <div>
-    <h1>📊 VAMOD · Backtester & Live Simulator</h1>
-    <div class="subtitle">Order Flow Forward-Testing & Performance Engine · Crypto IDX M1</div>
+    <h1><span class="title-flow">⚡ VAMOD</span> · <span class="title-poc">LABORATÓRIO ANALÍTICO</span></h1>
+    <div class="subtitle">Order Flow (DOM) + Estatísticas de Point of Control (POC) · Crypto IDX</div>
   </div>
-  <div style="display:flex;gap:8px;flex-direction:column;align-items:flex-end">
-    <div style="display:flex;gap:8px;align-items:center">
-      <div class="live-badge"><span class="live-dot"></span>FORWARD-TESTING LIVE</div>
-      <button class="btn" id="btn-reload" onclick="loadData()">🔄 ATUALIZAR</button>
-      <button class="btn btn-red" id="btn-run" onclick="runEngine()">⚙️ REPROCESSAR</button>
-    </div>
+  <div style="display:flex;gap:8px;align-items:center">
+    <button class="btn" id="btn-reload" onclick="loadAllData()">🔄 ATUALIZAR TUDO</button>
     <div id="progress-bar"></div>
   </div>
 </div>
@@ -143,153 +149,269 @@
 <div id="status-bar"></div>
 
 <!-- ═══════════════════════════════════════════════════════════════ -->
-<!-- 1. MONITORAMENTO LIVE & SIMULAÇÕES EM TEMPO REAL                -->
+<!-- ABAS DE NAVEGAÇÃO / ALTERNADOR DE VISUALIZAÇÃO                 -->
 <!-- ═══════════════════════════════════════════════════════════════ -->
-<div class="section-title">
-  <span>🟢 MONITORAMENTO AO VIVO · SIMULAÇÕES DE ENTRADAS (FORWARD-TESTING)</span>
-  <button class="btn btn-red btn-sm" onclick="clearLiveSimulations()">🗑️ RESETAR PLACAR</button>
-</div>
-
-<div class="cards" id="live-cards">
-  <div class="card yellow">
-    <div class="card-label">WR Live (Hoje)</div>
-    <div class="card-wr" id="live-wr">—</div>
-    <div class="card-sub" id="live-summary">0W / 0L · 0 entradas</div>
-  </div>
-  <div class="card green">
-    <div class="card-label">Assertividade CALL</div>
-    <div class="card-wr" id="live-call-wr">—</div>
-    <div class="card-sub" id="live-call-sub">0 sinais</div>
-  </div>
-  <div class="card red">
-    <div class="card-label">Assertividade PUT</div>
-    <div class="card-wr" id="live-put-wr">—</div>
-    <div class="card-sub" id="live-put-sub">0 sinais</div>
-  </div>
-  <div class="card">
-    <div class="card-label">Ordens em Andamento</div>
-    <div class="card-wr" id="live-pending" style="color:var(--y1)">0</div>
-    <div class="card-sub">Aguardando expiração (60s)</div>
-  </div>
-</div>
-
-<div class="tbl-wrap" style="margin-bottom:28px">
-  <table>
-    <thead>
-      <tr>
-        <th>Horário</th>
-        <th>Direção</th>
-        <th>Score</th>
-        <th>Entrada</th>
-        <th>Saída</th>
-        <th>Status / Tempo</th>
-        <th>Resultado</th>
-        <th>Variação</th>
-        <th>Confluências</th>
-      </tr>
-    </thead>
-    <tbody id="live-tbody">
-      <tr><td colspan="9" style="text-align:center;color:var(--dim);padding:14px">Aguardando novos gatilhos disparados pelo VAMOD...</td></tr>
-    </tbody>
-  </table>
+<div class="tabs-container">
+  <button class="tab-btn active-flow" id="btn-tab-flow" onclick="switchView('flow')">
+    <span>⚡ TESTES DE ORDER FLOW (DOM)</span>
+  </button>
+  <button class="tab-btn" id="btn-tab-poc" onclick="switchView('poc')">
+    <span>🎯 TESTES DE POC & PREÇO (SIGNAL LOGGER)</span>
+  </button>
+  <button class="tab-btn" id="btn-tab-all" onclick="switchView('all')">
+    <span>👁️ VISÃO COMPLETA (AMBOS LADO A LADO)</span>
+  </button>
 </div>
 
 <!-- ═══════════════════════════════════════════════════════════════ -->
-<!-- 2. ANÁLISE HISTÓRICA DOS SETUPS (BACKTESTING)                   -->
+<!-- BLOCO 1: TESTES DE ORDER FLOW & DOM (SETUPS A, B, C, D)         -->
 <!-- ═══════════════════════════════════════════════════════════════ -->
-<div class="section-title">
-  <span>▸ Backtesting Histórico por Setup (Ticks Gravados)</span>
-</div>
-<div class="cards" id="wr-cards">
-  <div class="card"><div class="card-label">carregando...</div><div class="card-wr" style="color:var(--dim)">—</div></div>
+<div id="view-orderflow">
+  <div class="category-banner banner-flow">
+    <div>
+      <div class="cat-title" style="color:var(--g1)">⚡ MÓDULO 1: SETUPS DE ORDER FLOW & DOM</div>
+      <div class="cat-desc">
+        Baseado no fluxo dinâmico do livro de ofertas: Tug-of-War (Setup A), Micro-VWAP (Setup B), Delta Líquido (Setup C) e Absorção Iceberg/Stacking (Setup D).
+      </div>
+    </div>
+    <div style="display:flex;gap:8px">
+      <button class="btn btn-red btn-sm" onclick="runFlowEngine()">⚙️ REPROCESSAR ORDER FLOW</button>
+    </div>
+  </div>
+
+  <!-- 1.1 SIMULAÇÕES LIVE (FORWARD-TESTING) -->
+  <div class="section-title">
+    <span>🟢 SIMULAÇÕES AO VIVO EM TEMPO REAL (FORWARD-TESTING DE GATILHOS)</span>
+    <button class="btn btn-red btn-sm" onclick="clearLiveSimulations()">🗑️ RESETAR PLACAR LIVE</button>
+  </div>
+  <div class="cards" id="live-cards">
+    <div class="card yellow">
+      <div class="card-label">WR Live (Hoje)</div>
+      <div class="card-wr" id="live-wr">—</div>
+      <div class="card-sub" id="live-summary">0W / 0L · 0 entradas</div>
+    </div>
+    <div class="card green">
+      <div class="card-label">Assertividade CALL</div>
+      <div class="card-wr" id="live-call-wr">—</div>
+      <div class="card-sub" id="live-call-sub">0 sinais</div>
+    </div>
+    <div class="card red">
+      <div class="card-label">Assertividade PUT</div>
+      <div class="card-wr" id="live-put-wr">—</div>
+      <div class="card-sub" id="live-put-sub">0 sinais</div>
+    </div>
+    <div class="card">
+      <div class="card-label">Ordens em Andamento</div>
+      <div class="card-wr" id="live-pending" style="color:var(--y1)">0</div>
+      <div class="card-sub">Aguardando expiração (60s)</div>
+    </div>
+  </div>
+  <div class="tbl-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Horário</th>
+          <th>Direção</th>
+          <th>Score</th>
+          <th>Entrada</th>
+          <th>Saída</th>
+          <th>Status / Tempo</th>
+          <th>Resultado</th>
+          <th>Variação</th>
+          <th>Confluências do DOM</th>
+        </tr>
+      </thead>
+      <tbody id="live-tbody">
+        <tr><td colspan="9" style="text-align:center;color:var(--dim);padding:10px">Aguardando gatilhos do VAMOD...</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- 1.2 BACKTESTING HISTÓRICO DE ORDER FLOW -->
+  <div class="section-title">
+    <span>▸ Desempenho Histórico dos Setups de Order Flow (3.095+ Velas M1)</span>
+  </div>
+  <div class="cards" id="flow-cards">
+    <div class="card"><div class="card-label">carregando...</div><div class="card-wr" style="color:var(--dim)">—</div></div>
+  </div>
+
+  <div class="section-title">▸ Heatmap Horário Order Flow (UTC)</div>
+  <div class="heatmap" id="flow-heatmap"></div>
+
+  <div class="section-title">▸ Desempenho Order Flow por Dia da Semana</div>
+  <div class="dow-row" id="flow-dow"></div>
+
+  <div class="section-title">▸ Log de Sinais de Order Flow</div>
+  <div class="filter-bar">
+    <label>Direção:
+      <select id="f-dir" onchange="renderFlowTable()">
+        <option value="">Todos</option>
+        <option value="CALL">CALL</option>
+        <option value="PUT">PUT</option>
+      </select>
+    </label>
+    <label>Resultado:
+      <select id="f-res" onchange="renderFlowTable()">
+        <option value="">Todos</option>
+        <option value="WIN">WIN</option>
+        <option value="LOSS">LOSS</option>
+      </select>
+    </label>
+    <label>Setup:
+      <select id="f-setup" onchange="renderFlowTable()">
+        <option value="">Todos</option>
+        <option value="A">A</option>
+        <option value="B">B</option>
+        <option value="C">C</option>
+        <option value="D">D</option>
+      </select>
+    </label>
+    <span id="sig-count" style="margin-left:auto;font-size:0.68rem;color:var(--dim)">—</span>
+  </div>
+  <div class="tbl-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Vela (UTC)</th>
+          <th>Dir</th>
+          <th>Score</th>
+          <th>Setups</th>
+          <th>Resultado</th>
+          <th>Entrada</th>
+          <th>Saída</th>
+          <th>Move (pips)</th>
+          <th>Buy%</th>
+        </tr>
+      </thead>
+      <tbody id="flow-tbody"></tbody>
+    </table>
+  </div>
 </div>
 
-<!-- ── HEATMAP HORÁRIO ── -->
-<div class="section-title">▸ Heatmap Horário (UTC)</div>
-<div class="heatmap" id="heatmap"></div>
+<!-- ═══════════════════════════════════════════════════════════════ -->
+<!-- BLOCO 2: TESTES DE POC & PREÇO (SIGNAL LOGGER · FASE 3)         -->
+<!-- ═══════════════════════════════════════════════════════════════ -->
+<div id="view-poc" style="display:none">
+  <div class="category-banner banner-poc">
+    <div>
+      <div class="cat-title" style="color:var(--c1)">🎯 MÓDULO 2: ESTRATÉGIAS DE POINT OF CONTROL (POC) & PREÇO</div>
+      <div class="cat-desc">
+        Modelagem estatística quantitativa com 2.625+ sinais: Posição do POC, sequências consecutivas (R2), absorções no fundo (R6, R7) e picos de ticks (R9) em 30s, M1 e M2.
+      </div>
+    </div>
+    <div style="display:flex;gap:8px">
+      <button class="btn btn-blue btn-sm" onclick="runPocEngine()">⚙️ REPROCESSAR POC (SIGNAL_LOGGER)</button>
+    </div>
+  </div>
 
-<!-- ── DIA DA SEMANA ── -->
-<div class="section-title">▸ Desempenho por Dia da Semana</div>
-<div class="dow-row" id="dow-row"></div>
+  <!-- Cards POC -->
+  <div class="section-title">
+    <span>▸ Assertividade por Regra de POC (Fase 3 Validada)</span>
+    <span id="poc-summary-meta" style="color:var(--dim)">—</span>
+  </div>
+  <div class="cards" id="poc-cards">
+    <div class="card card-poc-theme"><div class="card-label">carregando...</div><div class="card-wr" style="color:var(--dim)">—</div></div>
+  </div>
 
-<!-- ── TABELA DE SINAIS HISTÓRICOS ── -->
-<div class="section-title">▸ Histórico Detalhado do Backtest</div>
-<div class="filter-bar">
-  <label>Direção:
-    <select id="f-dir" onchange="renderTable()">
-      <option value="">Todos</option>
-      <option value="CALL">CALL</option>
-      <option value="PUT">PUT</option>
-    </select>
-  </label>
-  <label>Resultado:
-    <select id="f-res" onchange="renderTable()">
-      <option value="">Todos</option>
-      <option value="WIN">WIN</option>
-      <option value="LOSS">LOSS</option>
-    </select>
-  </label>
-  <label>Setup:
-    <select id="f-setup" onchange="renderTable()">
-      <option value="">Todos</option>
-      <option value="A">A</option>
-      <option value="B">B</option>
-      <option value="C">C</option>
-      <option value="D">D</option>
-    </select>
-  </label>
-  <label>Hora (UTC):
-    <select id="f-hour" onchange="renderTable()">
-      <option value="">Todas</option>
-    </select>
-  </label>
-  <span id="sig-count">— sinais</span>
+  <!-- Tabela de Sinais POC -->
+  <div class="section-title">
+    <span>▸ Log Histórico de Sinais de POC Resolvidos</span>
+  </div>
+  <div class="filter-bar">
+    <label>Regra:
+      <select id="f-poc-rule" onchange="renderPocTable()">
+        <option value="">Todas</option>
+        <option value="R2">R2 (5x Velas M1)</option>
+        <option value="R7">R7 (Pressão Neutra + POC Fundo)</option>
+        <option value="R9">R9 (Pico de Ticks)</option>
+        <option value="R3">R3 (POC Subiu M2)</option>
+        <option value="R6">R6 (POC Fundo 30s)</option>
+        <option value="R8">R8 (Exaustão - Descartada)</option>
+      </select>
+    </label>
+    <label>Resultado:
+      <select id="f-poc-res" onchange="renderPocTable()">
+        <option value="">Todos</option>
+        <option value="WIN">WIN (Positivo)</option>
+        <option value="LOSS">LOSS (Negativo)</option>
+      </select>
+    </label>
+    <label>Timeframe:
+      <select id="f-poc-tf" onchange="renderPocTable()">
+        <option value="">Todos</option>
+        <option value="30s">30s</option>
+        <option value="M1">M1</option>
+        <option value="M2">M2</option>
+      </select>
+    </label>
+    <span id="poc-sig-count" style="margin-left:auto;font-size:0.68rem;color:var(--dim)">—</span>
+  </div>
+  <div class="tbl-wrap tbl-poc">
+    <table>
+      <thead>
+        <tr>
+          <th>Horário (UTC)</th>
+          <th>Regra</th>
+          <th>TF</th>
+          <th>Direção</th>
+          <th>Regime</th>
+          <th>Entrada</th>
+          <th>Saída</th>
+          <th>Resultado</th>
+          <th>PnL (Unid.)</th>
+          <th>Descrição da Estratégia</th>
+        </tr>
+      </thead>
+      <tbody id="poc-tbody">
+        <tr><td colspan="10" style="text-align:center;color:var(--dim);padding:12px">Carregando sinais de POC...</td></tr>
+      </tbody>
+    </table>
+  </div>
 </div>
-<div class="tbl-wrap">
-  <table>
-    <thead>
-      <tr>
-        <th>Vela (UTC)</th>
-        <th>Dir</th>
-        <th>Score</th>
-        <th>Setups</th>
-        <th>Resultado</th>
-        <th>Entrada</th>
-        <th>Saída (próx vela)</th>
-        <th>Move (pips)</th>
-        <th>Buy%</th>
-      </tr>
-    </thead>
-    <tbody id="sig-tbody"></tbody>
-  </table>
-</div>
-<div style="font-size:.65rem;color:var(--dim);margin-top:8px;text-align:right" id="tbl-footer"></div>
 
 <script>
-let ALL_SIGNALS = [];
-let DATA = null;
+let CURRENT_VIEW = 'flow';
+let FLOW_DATA = null;
+let FLOW_SIGNALS = [];
+let POC_DATA = null;
+let POC_SIGNALS = [];
 
-// ── Cor por win rate ──────────────────────────────────────────────────────────
+// ── Alternador de Abas ────────────────────────────────────────────────────────
+function switchView(view) {
+  CURRENT_VIEW = view;
+  const flowDiv = document.getElementById('view-orderflow');
+  const pocDiv = document.getElementById('view-poc');
+  const btnFlow = document.getElementById('btn-tab-flow');
+  const btnPoc = document.getElementById('btn-tab-poc');
+  const btnAll = document.getElementById('btn-tab-all');
+
+  btnFlow.className = 'tab-btn' + (view === 'flow' ? ' active-flow' : '');
+  btnPoc.className = 'tab-btn' + (view === 'poc' ? ' active-poc' : '');
+  btnAll.className = 'tab-btn' + (view === 'all' ? ' active-all' : '');
+
+  if (view === 'flow') {
+    flowDiv.style.display = 'block';
+    pocDiv.style.display = 'none';
+  } else if (view === 'poc') {
+    flowDiv.style.display = 'none';
+    pocDiv.style.display = 'block';
+  } else {
+    flowDiv.style.display = 'block';
+    pocDiv.style.display = 'block';
+  }
+}
+
+// ── Utilitários de Cor ────────────────────────────────────────────────────────
 function wrClass(wr) {
   if (wr >= 55) return 'green';
-  if (wr >= 45) return 'yellow';
+  if (wr >= 48) return 'yellow';
   return 'red';
-}
-function wrBg(wr) {
-  if (wr >= 60) return '#0a2b0a';
-  if (wr >= 55) return '#091f09';
-  if (wr >= 50) return '#0d1a0d';
-  if (wr >= 45) return '#1a1700';
-  if (wr >= 40) return '#1a0e00';
-  return '#1a0808';
 }
 function wrFg(wr) {
   if (wr >= 55) return '#3afd60';
   if (wr >= 48) return '#fdd83a';
   return '#fd3a3a';
 }
-
-// ── Status bar ───────────────────────────────────────────────────────────────
 function setStatus(msg, type='loading') {
   const el = document.getElementById('status-bar');
   el.textContent = msg;
@@ -297,91 +419,83 @@ function setStatus(msg, type='loading') {
   el.style.display = 'block';
   if (type === 'ok') setTimeout(() => el.style.display = 'none', 3000);
 }
+function ok(r) { return r.status >= 200 && r.status < 300; }
 
-// ── Render Win Rate Cards Históricos ──────────────────────────────────────────
-function renderCards(d) {
-  const defs = [
-    {key:'overall', label:'Geral Histórico', data: d.overall},
-    {key:'A', label:'Setup A', data: d.by_setup.A},
-    {key:'B', label:'Setup B', data: d.by_setup.B},
-    {key:'C', label:'Setup C', data: d.by_setup.C},
-    {key:'D', label:'Setup D', data: d.by_setup.D},
-    {key:'triple', label:'Triple+', data: d.by_setup.triple},
-  ];
-  document.getElementById('wr-cards').innerHTML = defs.map(def => {
-    const wr = def.data.win_rate || 0;
-    const cls = wrClass(wr);
-    const n = (def.data.wins || 0) + (def.data.losses || 0);
-    return `<div class="card ${cls}">
-      <div class="card-label">${def.label}</div>
-      <div class="card-wr">${wr.toFixed(1)}<span style="font-size:.8rem">%</span></div>
-      <div class="card-sub">${n} sinais · ${def.data.wins||0}W / ${def.data.losses||0}L</div>
-    </div>`;
-  }).join('');
+// ══════════════════════════════════════════════════════════════════════════════
+// 1. CARREGAR E RENDERIZAR ORDER FLOW
+// ══════════════════════════════════════════════════════════════════════════════
+async function loadFlowData() {
+  try {
+    const r = await fetch('/api/backtest?t=' + Date.now());
+    if (!ok(r)) return;
+    FLOW_DATA = await r.json();
+    FLOW_SIGNALS = FLOW_DATA.signals_log || [];
+
+    // Render Cards
+    const defs = [
+      {label:'Geral Order Flow', data: FLOW_DATA.overall},
+      {label:'Setup A (Tug-of-War)', data: FLOW_DATA.by_setup.A},
+      {label:'Setup B (Micro-VWAP)', data: FLOW_DATA.by_setup.B},
+      {label:'Setup C (Delta Vela)', data: FLOW_DATA.by_setup.C},
+      {label:'Setup D (Iceberg)', data: FLOW_DATA.by_setup.D},
+      {label:'Triple+ Confluência', data: FLOW_DATA.by_setup.triple},
+    ];
+    document.getElementById('flow-cards').innerHTML = defs.map(def => {
+      const wr = def.data.win_rate || 0;
+      const n = (def.data.wins || 0) + (def.data.losses || 0);
+      return `<div class="card ${wrClass(wr)}">
+        <div class="card-label">${def.label}</div>
+        <div class="card-wr">${wr.toFixed(1)}<span style="font-size:.7rem">%</span></div>
+        <div class="card-sub">${n} sinais · ${def.data.wins||0}W / ${def.data.losses||0}L</div>
+      </div>`;
+    }).join('');
+
+    // Heatmap
+    document.getElementById('flow-heatmap').innerHTML = Array.from({length:24}, (_,h) => {
+      const cell = FLOW_DATA.by_hour[String(h)] || {signals:0, win_rate:0};
+      const wr = cell.win_rate || 0;
+      const n  = cell.signals || 0;
+      const bg = n > 0 ? (wr>=55 ? '#0a2b0a' : (wr>=48 ? '#1a1700' : '#1a0808')) : '#080e08';
+      const fg = n > 0 ? wrFg(wr) : '#1a2e1a';
+      return `<div class="heatmap-cell" style="background:${bg};color:${fg}" title="${h}h UTC: ${n} sinais, WR ${wr}%">
+        <div class="h-hour">${String(h).padStart(2,'0')}h</div>
+        <div>${n > 0 ? wr.toFixed(0)+'%' : '—'}</div>
+      </div>`;
+    }).join('');
+
+    // Day of Week
+    const days = ['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'];
+    document.getElementById('flow-dow').innerHTML = Array.from({length:7}, (_,d) => {
+      const cell = FLOW_DATA.by_day_of_week[String(d)] || {signals:0, win_rate:0};
+      const wr = cell.win_rate || 0;
+      const n  = cell.signals || 0;
+      return `<div class="dow-card">
+        <div class="dow-name">${days[d]}</div>
+        <div class="dow-wr" style="color:${n > 0 ? wrFg(wr) : '#1a2e1a'}">${n > 0 ? wr.toFixed(1)+'%' : '—'}</div>
+        <div class="dow-n">${n} sinais</div>
+      </div>`;
+    }).join('');
+
+    renderFlowTable();
+  } catch(e) {}
 }
 
-// ── Render Heatmap ────────────────────────────────────────────────────────────
-function renderHeatmap(byHour) {
-  document.getElementById('heatmap').innerHTML = Array.from({length:24}, (_,h) => {
-    const cell = byHour[String(h)] || {signals:0, wins:0, losses:0, win_rate:0};
-    const wr = cell.win_rate || 0;
-    const n  = cell.signals || 0;
-    const bg = n > 0 ? wrBg(wr) : '#080e08';
-    const fg = n > 0 ? wrFg(wr) : '#1a2e1a';
-    return `<div class="heatmap-cell" style="background:${bg};color:${fg}"
-      title="Hora ${h}h UTC: ${n} sinais, WR ${wr}%">
-      <div class="h-hour">${String(h).padStart(2,'0')}h</div>
-      <div class="h-wr">${n > 0 ? wr.toFixed(0)+'%' : '—'}</div>
-      <div class="h-n">${n > 0 ? n+'s' : ''}</div>
-    </div>`;
-  }).join('');
-}
-
-// ── Render Day-of-Week ────────────────────────────────────────────────────────
-function renderDow(byDow) {
-  const days = ['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'];
-  document.getElementById('dow-row').innerHTML = Array.from({length:7}, (_,d) => {
-    const cell = byDow[String(d)] || {signals:0, wins:0, losses:0, win_rate:0};
-    const wr = cell.win_rate || 0;
-    const n  = cell.signals || 0;
-    const fg = n > 0 ? wrFg(wr) : '#1a2e1a';
-    return `<div class="dow-card">
-      <div class="dow-name">${days[d]}</div>
-      <div class="dow-wr" style="color:${fg}">${n > 0 ? wr.toFixed(1)+'%' : '—'}</div>
-      <div class="dow-n">${n} sinais</div>
-    </div>`;
-  }).join('');
-}
-
-// ── Fill hour filter ──────────────────────────────────────────────────────────
-function fillHourFilter() {
-  const sel = document.getElementById('f-hour');
-  for (let h = 0; h < 24; h++) {
-    const opt = document.createElement('option');
-    opt.value = h; opt.textContent = `${String(h).padStart(2,'0')}h`;
-    sel.appendChild(opt);
-  }
-}
-
-// ── Render Table Histórica ────────────────────────────────────────────────────
-function renderTable() {
-  const fDir   = document.getElementById('f-dir').value;
-  const fRes   = document.getElementById('f-res').value;
+function renderFlowTable() {
+  const fDir = document.getElementById('f-dir').value;
+  const fRes = document.getElementById('f-res').value;
   const fSetup = document.getElementById('f-setup').value;
-  const fHour  = document.getElementById('f-hour').value;
 
-  let rows = ALL_SIGNALS.filter(s => {
-    if (fDir   && s.direction !== fDir) return false;
-    if (fRes   && s.result !== fRes) return false;
+  let rows = FLOW_SIGNALS.filter(s => {
+    if (fDir && s.direction !== fDir) return false;
+    if (fRes && s.result !== fRes) return false;
     if (fSetup && !s.setups.includes(fSetup)) return false;
-    if (fHour !== '' && s.hour !== Number(fHour)) return false;
     return true;
   });
 
   document.getElementById('sig-count').textContent = `${rows.length} sinais filtrados`;
 
-  const show = rows.slice(-200).reverse();
-  document.getElementById('sig-tbody').innerHTML = show.map(s => {
+  const show = rows.slice(-100).reverse();
+  document.getElementById('flow-tbody').innerHTML = show.map(s => {
     const badges = s.setups.map(x => `<span class="setup-badge">${x}</span>`).join('');
     const dirCls = s.direction === 'CALL' ? 'dir-call' : 'dir-put';
     const resCls = s.result === 'WIN' ? 'res-win' : 'res-loss';
@@ -397,65 +511,10 @@ function renderTable() {
       <td>${s.buy_pct != null ? s.buy_pct.toFixed(1)+'%' : '—'}</td>
     </tr>`;
   }).join('');
-
-  document.getElementById('tbl-footer').textContent =
-    `Exibindo ${show.length} de ${rows.length} · dados históricos de ${DATA ? DATA.total_candles : '?'} velas M1`;
-}
-
-// ── Load Backtest Data ────────────────────────────────────────────────────────
-async function loadData() {
-  setStatus('⟳ Carregando dados históricos...', 'loading');
-  try {
-    const r = await fetch('/api/backtest?t=' + Date.now());
-    if (!ok(r)) throw new Error('HTTP ' + r.status);
-    DATA = await r.json();
-
-    if (!DATA.total_signals) {
-      setStatus('⚠ Nenhum sinal gerado. Clique em REPROCESSAR.', 'error');
-      return;
-    }
-
-    ALL_SIGNALS = DATA.signals_log || [];
-    renderCards(DATA);
-    renderHeatmap(DATA.by_hour);
-    renderDow(DATA.by_day_of_week);
-    renderTable();
-
-    const gen = DATA.generated_at ? new Date(DATA.generated_at).toLocaleString('pt-BR') : '?';
-    document.querySelector('.topbar .meta') &&
-      (document.querySelector('.topbar .meta').textContent = `Gerado em: ${gen} · ${DATA.total_signals} sinais · ${DATA.total_candles} velas`);
-    setStatus(`✓ ${DATA.total_signals} sinais carregados · WR Geral: ${DATA.overall.win_rate}%`, 'ok');
-  } catch(e) {
-    setStatus('✗ Erro: ' + e.message + ' — rode o servidor VAMOD e clique REPROCESSAR', 'error');
-  }
-}
-
-// ── Run Engine ────────────────────────────────────────────────────────────────
-async function runEngine() {
-  const btn = document.getElementById('btn-run');
-  const bar = document.getElementById('progress-bar');
-  btn.disabled = true; btn.textContent = '⚙ Processando...';
-  bar.style.display = 'block';
-  setStatus('⟳ Rodando o motor de backtest (~10s)...', 'loading');
-  try {
-    const r = await fetch('/api/backtest/run', {method:'POST'});
-    const j = await r.json();
-    if (j.ok) {
-      setStatus('✓ Reprocessamento concluído! Recarregando dados...', 'ok');
-      setTimeout(loadData, 1000);
-    } else {
-      setStatus('✗ Erro no motor: ' + (j.output||'').slice(-300), 'error');
-    }
-  } catch(e) {
-    setStatus('✗ Falha ao chamar /api/backtest/run: ' + e.message, 'error');
-  } finally {
-    btn.disabled = false; btn.textContent = '⚙️ REPROCESSAR';
-    bar.style.display = 'none';
-  }
 }
 
 // ══════════════════════════════════════════════════════════════════════════════
-// 3. MONITORAMENTO AO VIVO DE SIMULAÇÕES (FORWARD TESTING)
+// 2. CARREGAR E RENDERIZAR SINAIS LIVE (FORWARD TESTING)
 // ══════════════════════════════════════════════════════════════════════════════
 async function loadLiveSimulations() {
   try {
@@ -466,30 +525,25 @@ async function loadLiveSimulations() {
     const active = sim.active || [];
     const history = (sim.history || []).slice().reverse();
 
-    // Atualiza cards
     const wr = sum.win_rate || 0;
     const liveWrEl = document.getElementById('live-wr');
-    liveWrEl.innerHTML = (sum.total > 0 ? wr.toFixed(1) : '—') + '<span style="font-size:.8rem">%</span>';
+    liveWrEl.innerHTML = (sum.total > 0 ? wr.toFixed(1) : '—') + '<span style="font-size:.7rem">%</span>';
     liveWrEl.style.color = wrFg(wr);
 
     document.getElementById('live-summary').textContent =
       `${sum.wins || 0}W / ${sum.losses || 0}L ${sum.draws ? '('+sum.draws+'E)' : ''} · ${sum.total || 0} finalizadas`;
 
     document.getElementById('live-call-wr').innerHTML =
-      (sum.call_signals > 0 ? sum.call_win_rate.toFixed(1) : '—') + '<span style="font-size:.8rem">%</span>';
+      (sum.call_signals > 0 ? sum.call_win_rate.toFixed(1) : '—') + '<span style="font-size:.7rem">%</span>';
     document.getElementById('live-call-sub').textContent = `${sum.call_signals || 0} sinais CALL`;
 
     document.getElementById('live-put-wr').innerHTML =
-      (sum.put_signals > 0 ? sum.put_win_rate.toFixed(1) : '—') + '<span style="font-size:.8rem">%</span>';
+      (sum.put_signals > 0 ? sum.put_win_rate.toFixed(1) : '—') + '<span style="font-size:.7rem">%</span>';
     document.getElementById('live-put-sub').textContent = `${sum.put_signals || 0} sinais PUT`;
 
     document.getElementById('live-pending').textContent = active.length;
 
-    // Renderiza tabela combinando ativas + histórico recente
-    const tbody = document.getElementById('live-tbody');
     let rowsHtml = '';
-
-    // Ordens ativas
     for (const a of active) {
       const dtStr = new Date(a.timestamp * 1000).toLocaleTimeString('pt-BR');
       const dirCls = a.direction === 'CALL' ? 'dir-call' : 'dir-put';
@@ -498,17 +552,16 @@ async function loadLiveSimulations() {
         <td>${dtStr}</td>
         <td class="${dirCls}">${a.direction}</td>
         <td>${a.score}%</td>
-        <td style="font-size:.65rem">${a.entry_price.toFixed(5)}</td>
+        <td style="font-size:.62rem">${a.entry_price.toFixed(5)}</td>
         <td style="color:var(--dim)">—</td>
         <td><span class="badge-timer">⏳ Restam ${a.remaining_seconds}s</span></td>
         <td style="color:var(--y1);font-weight:bold">EM ABERTO</td>
         <td style="color:var(--dim)">...</td>
-        <td style="font-size:.62rem">${reasonsStr}</td>
+        <td style="font-size:.6rem">${reasonsStr}</td>
       </tr>`;
     }
 
-    // Ordens fechadas
-    for (const h of history.slice(0, 50)) {
+    for (const h of history.slice(0, 40)) {
       const dtStr = new Date(h.timestamp * 1000).toLocaleTimeString('pt-BR');
       const dirCls = h.direction === 'CALL' ? 'dir-call' : 'dir-put';
       let resCls = 'res-win';
@@ -523,23 +576,20 @@ async function loadLiveSimulations() {
         <td>${dtStr}</td>
         <td class="${dirCls}">${h.direction}</td>
         <td>${h.score}%</td>
-        <td style="font-size:.65rem">${h.entry_price ? h.entry_price.toFixed(5) : '—'}</td>
-        <td style="font-size:.65rem">${h.exit_price ? h.exit_price.toFixed(5) : '—'}</td>
-        <td style="color:var(--dim);font-size:.62rem">Concluída</td>
+        <td style="font-size:.62rem">${h.entry_price ? h.entry_price.toFixed(5) : '—'}</td>
+        <td style="font-size:.62rem">${h.exit_price ? h.exit_price.toFixed(5) : '—'}</td>
+        <td style="color:var(--dim);font-size:.6rem">Concluída</td>
         <td class="${resCls}">${h.result}</td>
         <td style="color:${pipsCol};font-weight:bold">${pipsStr}</td>
-        <td style="font-size:.62rem">${reasonsStr}</td>
+        <td style="font-size:.6rem">${reasonsStr}</td>
       </tr>`;
     }
 
     if (!rowsHtml) {
-      rowsHtml = `<tr><td colspan="9" style="text-align:center;color:var(--dim);padding:14px">Nenhuma simulação recente. Os gatilhos do VAMOD aparecerão aqui automaticamente!</td></tr>`;
+      rowsHtml = `<tr><td colspan="9" style="text-align:center;color:var(--dim);padding:10px">Nenhuma simulação recente. Os gatilhos aparecerão aqui automaticamente!</td></tr>`;
     }
-
-    tbody.innerHTML = rowsHtml;
-  } catch(e) {
-    // Silencioso em caso de oscilação momentânea
-  }
+    document.getElementById('live-tbody').innerHTML = rowsHtml;
+  } catch(e) {}
 }
 
 async function clearLiveSimulations() {
@@ -547,29 +597,152 @@ async function clearLiveSimulations() {
   try {
     const r = await fetch('/api/simulations/clear', {method:'POST'});
     if (ok(r)) {
-      setStatus('✓ Placar de simulações ao vivo resetado!', 'ok');
+      setStatus('✓ Placar live resetado com sucesso!', 'ok');
       loadLiveSimulations();
     }
+  } catch(e) {}
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
+// 3. CARREGAR E RENDERIZAR SINAIS DE POC (SIGNAL LOGGER)
+// ══════════════════════════════════════════════════════════════════════════════
+async function loadPocData() {
+  try {
+    const r = await fetch('/api/poc-signals?t=' + Date.now());
+    if (!ok(r)) return;
+    POC_DATA = await r.json();
+    if (!POC_DATA.ok) return;
+
+    POC_SIGNALS = POC_DATA.recent_signals || [];
+    const bRule = POC_DATA.by_rule || {};
+    const ov = POC_DATA.overall || {};
+
+    document.getElementById('poc-summary-meta').textContent =
+      `Total: ${POC_DATA.total_resolved} resolvidos · PnL Total: ${ov.total_pnl > 0 ? '+' : ''}${ov.total_pnl} un · WR Médio: ${ov.win_rate}%`;
+
+    // Cards POC organizados: R2, R7, R9 (Top Performance) depois R3, R6 e Geral
+    const priorityRules = ['R7', 'R9', 'R2', 'R3', 'R6'];
+    let cardsHtml = '';
+
+    // Card Geral
+    cardsHtml += `<div class="card card-poc-theme blue">
+      <div class="card-label">Geral POC (Fase 3)</div>
+      <div class="card-wr" style="color:var(--c1)">${ov.win_rate.toFixed(1)}<span style="font-size:.7rem">%</span></div>
+      <div class="card-sub">${ov.wins}W / ${ov.losses}L · PnL: ${ov.total_pnl>0?'+':''}${ov.total_pnl} un</div>
+    </div>`;
+
+    for (const rKey of priorityRules) {
+      const d = bRule[rKey];
+      if (!d) continue;
+      const wr = d.win_rate || 0;
+      const pnlColor = d.pnl >= 0 ? 'var(--g1)' : 'var(--r1)';
+      cardsHtml += `<div class="card card-poc-theme ${wrClass(wr)}">
+        <div class="card-label">${rKey} [${d.tf}] ${d.direction}</div>
+        <div class="card-wr">${wr.toFixed(1)}<span style="font-size:.7rem">%</span></div>
+        <div class="card-sub">${d.signals} sinais · PnL: <span style="color:${pnlColor}">${d.pnl>0?'+':''}${d.pnl}</span></div>
+      </div>`;
+    }
+
+    document.getElementById('poc-cards').innerHTML = cardsHtml;
+    renderPocTable();
+  } catch(e) {}
+}
+
+function renderPocTable() {
+  const fRule = document.getElementById('f-poc-rule').value;
+  const fRes  = document.getElementById('f-poc-res').value;
+  const fTf   = document.getElementById('f-poc-tf').value;
+
+  let rows = POC_SIGNALS.filter(s => {
+    if (fRule && s.rule !== fRule) return false;
+    if (fTf && s.tf !== fTf) return false;
+    const isWin = s.pnl != null && s.pnl > 0;
+    if (fRes === 'WIN' && !isWin) return false;
+    if (fRes === 'LOSS' && isWin) return false;
+    return true;
+  });
+
+  document.getElementById('poc-sig-count').textContent = `${rows.length} sinais filtrados`;
+
+  const show = rows.slice(0, 100);
+  document.getElementById('poc-tbody').innerHTML = show.map(s => {
+    const isWin = s.pnl != null && s.pnl > 0;
+    const resCls = isWin ? 'res-win' : (s.pnl === 0 ? 'res-draw' : 'res-loss');
+    const resText = isWin ? 'WIN' : (s.pnl === 0 ? 'EMPATE' : 'LOSS');
+    const pnlStr = s.pnl != null ? `${s.pnl > 0 ? '+' : ''}${Number(s.pnl).toFixed(2)}` : '—';
+    const pnlCol = (s.pnl > 0) ? 'var(--g1)' : ((s.pnl < 0) ? 'var(--r1)' : 'var(--y1)');
+    const dirCls = s.direction === 'CALL' ? 'dir-call' : 'dir-put';
+
+    const descriptions = {
+      'R2': '5x Velas CALL Seguidas (Tendência M1)',
+      'R3': 'POC Subiu M2 (Regime Normal)',
+      'R6': 'POC no Fundo 30s (Absorção)',
+      'R7': 'Pressão Neutra + POC Fundo M1 (Alta Assertividade)',
+      'R9': 'Pico de Volume de Ticks M1 (Lag+2)',
+      'R8': 'Exaustão M1 (Estratégia Descartada)'
+    };
+    const desc = descriptions[s.rule] || 'Estratégia Quantitativa POC';
+
+    return `<tr>
+      <td>${(s.signal_at || '').slice(0, 19).replace('T', ' ')}</td>
+      <td><span class="poc-badge">${s.rule}</span></td>
+      <td style="color:var(--dim)">${s.tf || '—'}</td>
+      <td class="${dirCls}">${s.direction || '—'}</td>
+      <td><span class="regime-badge">${s.regime || 'NORMAL'}</span></td>
+      <td style="font-size:.62rem">${s.entry_price != null ? Number(s.entry_price).toFixed(5) : '—'}</td>
+      <td style="font-size:.62rem">${s.observed_close != null ? Number(s.observed_close).toFixed(5) : '—'}</td>
+      <td class="${resCls}">${resText}</td>
+      <td style="color:${pnlCol};font-weight:bold">${pnlStr}</td>
+      <td style="font-size:.6rem;color:var(--text2)">${desc}</td>
+    </tr>`;
+  }).join('');
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
+// 4. MOTORES DE REPROCESSAMENTO
+// ══════════════════════════════════════════════════════════════════════════════
+async function runFlowEngine() {
+  setStatus('⟳ Reprocessando motor de Order Flow...', 'loading');
+  try {
+    const r = await fetch('/api/backtest/run', {method:'POST'});
+    const j = await r.json();
+    if (j.ok) {
+      setStatus('✓ Order Flow reprocessado com sucesso!', 'ok');
+      loadFlowData();
+    } else {
+      setStatus('✗ Erro: ' + (j.output||'').slice(-200), 'error');
+    }
   } catch(e) {
-    alert('Erro ao resetar: ' + e.message);
+    setStatus('✗ Falha na conexão: ' + e.message, 'error');
   }
 }
 
-function ok(r) { return r.status >= 200 && r.status < 300; }
-
-// ── Inicialização ─────────────────────────────────────────────────────────────
-fillHourFilter();
-
-if (!document.querySelector('.topbar .meta')) {
-  const m = document.createElement('div');
-  m.className = 'meta'; m.textContent = 'carregando...';
-  document.querySelector('.topbar').appendChild(m);
+async function runPocEngine() {
+  setStatus('⟳ Reprocessando motor de POC (signal_logger.py)...', 'loading');
+  try {
+    const r = await fetch('/api/poc-signals/run', {method:'POST'});
+    const j = await r.json();
+    if (j.ok) {
+      setStatus('✓ Sinais de POC reprocessados com sucesso!', 'ok');
+      loadPocData();
+    } else {
+      setStatus('✗ Erro: ' + (j.output||'').slice(-200), 'error');
+    }
+  } catch(e) {
+    setStatus('✗ Falha na conexão: ' + e.message, 'error');
+  }
 }
 
-loadData();
-loadLiveSimulations();
+function loadAllData() {
+  setStatus('⟳ Atualizando todos os módulos...', 'loading');
+  loadFlowData();
+  loadLiveSimulations();
+  loadPocData();
+  setTimeout(() => setStatus('✓ Dados sincronizados!', 'ok'), 800);
+}
 
-// Loop de atualização contínua em tempo real (a cada 2 segundos)
+// ── Inicialização ─────────────────────────────────────────────────────────────
+loadAllData();
 setInterval(loadLiveSimulations, 2000);
 </script>
 </body>

@@ -1,12 +1,34 @@
 # TODO VAMOD
 
-Atualizado em: 2026-11-20 (Sessão #23 -- Reposicionamento UI & Motor de Forward-Testing Live em Tempo Real -- CONCLUÍDA)
+Atualizado em: 2026-11-20 (Sessão #24 -- Laboratório Analítico Integrado: Order Flow vs POC/Preço -- CONCLUÍDA)
 
 ## Status atual
 
-v0.0.6.7 (Live Forward-Testing & Simulator Engine) — Sistema de simulação em tempo real para validação contínua dos gatilhos de Order Flow sem risco.
-O VAMOD agora captura automaticamente cada confluência gerada no Sniper HUD (`signal_hud.js`), registra o preço exato de entrada e simula a operação de 60s (M1). O servidor Python (`vamod_server.py`) acompanha a expiração segundo a segundo contra o feed real de ticks da Binomo, apura WIN/LOSS/EMPATE, calcula a variação em pips e alimenta o painel ao vivo em `backtest.html`.
-Botão `📊 BACKTESTER` reposicionado cirurgicamente para o canto inferior esquerdo (`bottom: 12px; left: 16px`), desobstruindo os seletores de ativo e tempo gráfico no topo.
+v0.0.6.8 (Dual-Engine Analytics Dashboard) — Laboratório analítico completo integrando os dois motores de inteligência estatística do VAMOD na mesma interface, com segregação visual e conceitual total:
+1. **Módulo Order Flow & DOM** (Verde Neon): Monitoramento micro-estrutural de book de ofertas, velocidade tick-a-tick, absorção iceberg e micro-VWAP (Setups A, B, C, D e Triple+) com simulação de Forward-Testing em tempo real.
+2. **Módulo de Estratégias de POC & Preço** (Ciano Elétrico): Modelagem quantitativa do `signal_logger.py` baseada em Point of Control (POC), sequências direcionais (R2), absorções no fundo (R6, R7) e picos de volume de ticks (R9) em 30s, M1 e M2.
+Acesso comutável por abas no topo (`[⚡ ORDER FLOW]`, `[🎯 POC & PREÇO]` e `[👁️ VISÃO COMPLETA]`) servido via `vamod_server.py`.
+
+---
+
+## Sessão #24 (2026-11-20) -- Integração Segregada de POC e Order Flow no Dashboard (v0.0.6.8)
+
+- [x] **Endpoints Analíticos de POC (`vamod_server.py`)**:
+  - `GET /api/poc-signals`: leitura atômica e agregação de 2.591+ sinais históricos de `data/sinais_hipoteticos.jsonl`.
+    - Apuração de métricas individuais por regra: R2, R3, R6, R7, R9 (e histórico de regras descartadas R4, R5, R8).
+    - Cálculo de Win Rate, PnL total acumulado em unidades (com payout de 84%), expectativa por operação (`PnL/op`) e log dos últimos 200 sinais.
+  - `POST /api/poc-signals/run`: acionamento assíncrono do `signal_logger.py --history` para reprocessamento completo do arquivo de ticks sob demanda.
+- [x] **Redesign do Dashboard com Segregação em Abas (`backtest.html`)**:
+  - Navegação superior dinâmica por abas:
+    - `⚡ TESTES DE ORDER FLOW (DOM)`: exibe exclusivamente simulações live do Sniper HUD, cards A/B/C/D, heatmap 24h e log de ticks.
+    - `🎯 TESTES DE POC & PREÇO (SIGNAL LOGGER)`: exibe exclusivamente as estratégias de POC (R2, R3, R6, R7, R9), PnL de unidades, regime de mercado e log de sinais quantitativos.
+    - `👁️ VISÃO COMPLETA (AMBOS LADO A LADO)`: exibe ambos os módulos simultaneamente com faixas temáticas distintas (Verde vs Ciano).
+  - Identidade visual temática separada:
+    - Order Flow: acentos em Verde Neon (#3afd60) e badges de confluência do DOM.
+    - POC & Preço: acentos em Ciano Elétrico (#3ad4fd), badges de regra (`R2`, `R7`, `R9`) e badges de regime (`NORMAL`, `TRENDING`, `VOLATILE`).
+  - Filtros independentes para cada tabela e sincronização periódica a cada 2 segundos.
+
+---
 
 ---
 
