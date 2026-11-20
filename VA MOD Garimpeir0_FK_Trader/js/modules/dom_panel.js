@@ -273,6 +273,7 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
 
             const PANEL_W = PAD_X * 2 + COL_TAGS_X + COL_TAGS_W;
             const panelX  = Math.max(8, canvas.width - PANEL_W - 14);
+            window._vamod_dom_panel_x = panelX;
             const panelY0 = 46;
 
             const hdrY = panelY0 + PAD_TOP;

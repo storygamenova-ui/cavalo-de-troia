@@ -2066,6 +2066,11 @@ const Sign = function () {
         // =====================================================================
         odList = renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data, obrez, candleHeightPct);
 
+        // [SNIPER ORDER FLOW - HUD DE SINAIS DE ALTA CONFLUÊNCIA]
+        if (typeof renderSignalHUD === 'function') {
+            renderSignalHUD(ctx, canvas, data, candlesdata, odList, all_cd_info, window._vamod_dom_panel_x);
+        }
+
         if (isVisible($preload)) {
             console.log('Carregamento concluído');
             hideElement($preload, 'fade');
@@ -2822,7 +2827,7 @@ const Sign = function () {
     // Adicionar versão
     let versionLink = document.createElement('a');
     let versionLabel = document.createElement('LABEL');
-    versionLabel.textContent = ' Ver 0.0.6.2 (Modular Files) ';
+    versionLabel.textContent = ' Ver 0.0.6.3 (Sniper HUD) ';
     versionLabel.style.right = '15px';
     versionLabel.style.bottom = '5px';
     versionLabel.style.position = 'absolute';
