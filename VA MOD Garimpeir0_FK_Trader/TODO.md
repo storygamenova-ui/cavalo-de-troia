@@ -11,21 +11,31 @@ Acesso comutável por abas no topo (`[⚡ ORDER FLOW]`, `[🎯 POC & PREÇO]` e 
 
 ---
 
-## Sessão #24 (2026-11-20) -- Integração Segregada de POC e Order Flow no Dashboard (v0.0.6.8)
+## Sessão #24 (2026-11-20) -- Investigação do Signal Logger & Laboratório Analítico Integrado (v0.0.6.8)
 
-- [x] **Endpoints Analíticos de POC (`vamod_server.py`)**:
-  - `GET /api/poc-signals`: leitura atômica e agregação de 2.591+ sinais históricos de `data/sinais_hipoteticos.jsonl`.
-    - Apuração de métricas individuais por regra: R2, R3, R6, R7, R9 (e histórico de regras descartadas R4, R5, R8).
-    - Cálculo de Win Rate, PnL total acumulado em unidades (com payout de 84%), expectativa por operação (`PnL/op`) e log dos últimos 200 sinais.
-  - `POST /api/poc-signals/run`: acionamento assíncrono do `signal_logger.py --history` para reprocessamento completo do arquivo de ticks sob demanda.
-- [x] **Redesign do Dashboard com Segregação em Abas (`backtest.html`)**:
-  - Navegação superior dinâmica por abas:
-    - `⚡ TESTES DE ORDER FLOW (DOM)`: exibe exclusivamente simulações live do Sniper HUD, cards A/B/C/D, heatmap 24h e log de ticks.
-    - `🎯 TESTES DE POC & PREÇO (SIGNAL LOGGER)`: exibe exclusivamente as estratégias de POC (R2, R3, R6, R7, R9), PnL de unidades, regime de mercado e log de sinais quantitativos.
-    - `👁️ VISÃO COMPLETA (AMBOS LADO A LADO)`: exibe ambos os módulos simultaneamente com faixas temáticas distintas (Verde vs Ciano).
-  - Identidade visual temática separada:
-    - Order Flow: acentos em Verde Neon (#3afd60) e badges de confluência do DOM.
-    - POC & Preço: acentos em Ciano Elétrico (#3ad4fd), badges de regra (`R2`, `R7`, `R9`) e badges de regime (`NORMAL`, `TRENDING`, `VOLATILE`).
+- [x] **Investigação e Engenharia Reversa do `signal_logger.py` (Fase 3 do Roadmap)**:
+  - Análise aprofundada da arquitetura quantitativa autônoma de geração e resolução de sinais hipotéticos a partir do `cryptoidx_ticks.jsonl`:
+    - Processamento simultâneo em 3 timeframes: 30 segundos (`30s`), 1 minuto (`M1`) e 2 minutos (`M2`).
+    - Catálogo de regras de Point of Control (POC), sequências de velas e regimes de volatilidade:
+      - **R2 [M1 CALL]**: 5 velas CALL consecutivas (micro-tendência forte) $\rightarrow$ 62.1% Win Rate (n=124, PnL: +17.68 un).
+      - **R3 [M2 CALL]**: POC Subiu em relação ao candle anterior sob regime `NORMAL` $\rightarrow$ 53.8% Win Rate (n=757, PnL: -7.64 un).
+      - **R6 [30s CALL]**: POC posicionado na zona de `FUNDO` (absorção passiva na mínima) $\rightarrow$ 53.0% Win Rate (n=995, PnL: -24.00 un).
+      - **R7 [M1 CALL]**: Pressão neutra (`press5 == 0`) com POC no `FUNDO` fora das 16h UTC $\rightarrow$ 67.9% Win Rate (n=53, PnL: +13.24 un) 🚀.
+      - **R9 [M1]**: Pico de volume de ticks anômalo ($>149$ ticks) com operação a favor do movimento em lag+2 $\rightarrow$ 64.3% Win Rate (n=42, PnL: +7.68 un) 🚀.
+      - **Regras Descartadas**: R4 (46.4%), R5 (45.8%) e R8 (48.1%) identificadas com edge negativo comprovado em amostras expressivas.
+    - Mecanismos de blindagem de risco: Cooldown anti-autocorrelação, filtro de janelas operacionais lucrativas (0h, 1h, 2h, 16h, 17h, 18h, 22h UTC) e circuito de congelamento após 3 losses consecutivos.
+- [x] **Backend & Endpoints de Estatísticas de POC (`vamod_server.py`)**:
+  - `GET /api/poc-signals`: leitura atômica e deduplicação de 2.591+ sinais históricos de `data/sinais_hipoteticos.jsonl`.
+    - Agregação dinâmica de Win Rate, volume de amostras, PnL acumulado em unidades (calculado com payout real de 84%), expectativa matemática por operação (`PnL/op`) e log dos últimos 200 sinais resolvidos.
+  - `POST /api/poc-signals/run`: acionamento assíncrono do `signal_logger.py --history` para reprocessamento completo do arquivo de ticks sob demanda via subprocesso.
+- [x] **Redesign Completo do Dashboard com Segregação em Abas (`backtest.html`)**:
+  - Navegação superior dinâmica por abas comutáveis:
+    - `⚡ TESTES DE ORDER FLOW (DOM)`: exibe exclusivamente simulações live do Sniper HUD, cards dos Setups A, B, C, D e Triple+, heatmap 24h e log de ticks do livro de ofertas.
+    - `🎯 TESTES DE POC & PREÇO (SIGNAL LOGGER)`: exibe exclusivamente as estratégias de POC (R2, R3, R6, R7, R9), métricas de PnL em unidades, classificação de regime de mercado e log de sinais quantitativos.
+    - `👁️ VISÃO COMPLETA (AMBOS LADO A LADO)`: exibe ambos os módulos simultaneamente com faixas temáticas e cores distintas (Verde vs Ciano) para comparação lado a lado.
+  - Identidade visual temática e cristalina:
+    - Order Flow: acentos em Verde Neon (#3afd60), badges de confluência do DOM e telemetria tick-a-tick.
+    - POC & Preço: acentos em Ciano Elétrico (#3ad4fd), badges de regras (`R2`, `R7`, `R9`) e badges de regime (`NORMAL`, `TRENDING`, `VOLATILE`).
   - Filtros independentes para cada tabela e sincronização periódica a cada 2 segundos.
 
 ---
