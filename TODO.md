@@ -1,15 +1,41 @@
 # TODO VAMOD
 
-Atualizado em: 2026-11-19 (Sessão #18 -- Modularização Física & Fix de Roteamento -- CONCLUÍDA)
+Atualizado em: 2026-11-19 (Sessão #19 -- HUD Sniper de Sinais Automáticos CALL/PUT -- CONCLUÍDA)
 
 ## Status atual
 
-v0.0.6.2 (Modular Files) — Separação física dos módulos concluída e validada em produção.
-Módulos independentes servidos diretamente em `js/modules/` (`central_indicators.js`, `orderflow_analytics.js`, `dom_panel.js`).
-Roteamento do servidor Python (`vamod_server.py`) atualizado para servir subdiretórios com segurança (`>= 2`).
-Painel DOM Elite 2026, Analíticos de Order Flow e Indicadores Centrais funcionando de forma reativa e autônoma.
-Proxy seguro + operacional. Garimpeiro com PIN + auto-login. VAMOD.bat (1 clique).
-Validação OOS concluída: R2 70.0%, R3 59.3%, R6 59.4%.
+v0.0.6.3 (Sniper HUD) — Sistema de Sinais Automáticos de Alta Confluência (Order Flow Sniper) implementado e ativo.
+Novo módulo físico em `js/modules/signal_hud.js`.
+Confluência tripla: Absorção com Iceberg + Tug-of-War Imbalance + Micro-VWAP & Delta da Vela.
+Janela de timing cirúrgico (:35s a :52s) com cálculo em tempo real e alerta sonoro sintetizado nativo (Web Audio API).
+Servidor Python em daemon (portas 8888 e 8889).
+Sintaxe validada com `node -c` (exit code 0) em todos os 5 módulos. Commit `f59d4ee`.
+
+---
+
+## Sessão #19 (2026-11-19) -- Módulo Signal HUD "Cyber Sniper" (v0.0.6.3)
+
+- [x] **Criação do Módulo `js/modules/signal_hud.js`**:
+  - Detecção dos 3 setups táticos de Order Flow:
+    1. Reversão por Absorção com Iceberg / Stacking no DOM.
+    2. Rompimento por Desequilíbrio & Vácuo no Tug-of-War (> 65%/75%).
+    3. Alinhamento de Tendência Institucional (Preço vs Micro-VWAP + Delta da Vela).
+  - Cálculo de Confluência Multivariada (Score de 0% a 99%).
+  - Identificação de Janela Ideal de Execução (:35s a :52s).
+  - Sintetizador de áudio Web Audio API (chime futurista ascendente para CALL e descendente para PUT, 1x por vela).
+- [x] **Integração no Canvas**:
+  - Card Glassmorphism dark neon posicionado estrategicamente ao lado do painel DOM.
+  - Exibição de direção garrafal: `🟢 ENTRAR: CALL ▲` ou `🔴 ENTRAR: PUT ▼` com percentual de força.
+  - Barra de confluência proporcional e diagnóstico em texto dos motivos da entrada.
+  - Timer regressivo em tempo real (`⏱️ JANELA IDEAL (Ns restantes) — CLIQUE!`).
+- [x] **Inclusão no HTML & Cache-Busting**:
+  - Tag adicionada em `Vamod_Garimpeiro_FK_trader.html`: `js/modules/signal_hud.js?v=20261119_sniper_v1`.
+  - Main atualizado para `?v=20261119_refactor_v4`.
+  - Versão do rodapé incrementada para `Ver 0.0.6.3 (Sniper HUD)`.
+- [x] **Validação & Servidor**:
+  - `node -c` exit code 0 em todos os 5 arquivos JS.
+  - Servidor `vamod_server.py` ativo e servindo todos os módulos com status `200 OK`.
+  - Git index recuperado e commit `f59d4ee` registrado.
 
 ---
 
