@@ -71,11 +71,11 @@ function renderSignalHUD(ctx, canvas, data, candlesdata, odList, all_cd_info, do
         const currentClose = +data[0].tick[0].close;
         const currentOpen  = +data[0].open || currentClose;
 
-        // 1. Cronômetro da Vela Atual (0 a 59 segundos)
+        // 1. Cronômetro da Vela Atual (Opção 1: Entrada aos :50s-:57s para próxima vela)
         const now = new Date();
         const currentSec = now.getSeconds();
-        const isEntryWindow = (currentSec >= 35 && currentSec <= 52);
-        const isEarlyStage  = (currentSec < 35);
+        const isEntryWindow = (currentSec >= 50 && currentSec <= 57);
+        const isEarlyStage  = (currentSec < 50);
         const candleId = data[0].time || (now.getMinutes() + '_' + now.getHours());
 
         // 2. Análise dos Indicadores do DOM (odList)
@@ -191,8 +191,8 @@ function renderSignalHUD(ctx, canvas, data, candlesdata, odList, all_cd_info, do
             activeReasons = ['Aguardando confluência tripla...'];
         }
 
-        // Disparo sonoro (apenas se sinal forte e dentro da janela :35 - :52s)
-        if (isEntryWindow && signalDirection !== 'NEUTRAL' && signalScore >= 75) {
+        // Disparo sonoro (apenas se sinal forte e dentro da janela :51 - :56s)
+        if (currentSec >= 51 && currentSec <= 56 && signalDirection !== 'NEUTRAL' && signalScore >= 70) {
             if (_lastSoundCandleId !== candleId) {
                 _lastSoundCandleId = candleId;
                 playSignalChime(signalDirection);
@@ -321,18 +321,18 @@ function renderSignalHUD(ctx, canvas, data, candlesdata, odList, all_cd_info, do
 
         if (isEntryWindow) {
             if (signalDirection !== 'NEUTRAL') {
-                timingMsg = `⚡ JANELA IDEAL (${60 - currentSec}s restantes) — CLIQUE!`;
+                timingMsg = `⚡ ENTRADA PRÓX. VELA (${60 - currentSec}s) — CLIQUE!`;
                 timingColor = '#facc15';
             } else {
                 timingMsg = `⏱️ Janela aberta (${60 - currentSec}s) — Sem confluência`;
                 timingColor = '#94a3b8';
             }
         } else if (isEarlyStage) {
-            timingMsg = `⏳ Coletando fluxo... (${35 - currentSec}s p/ janela de entrada)`;
+            timingMsg = `⏳ Acumulando fluxo... (${50 - currentSec}s p/ disparo)`;
             timingColor = '#64748b';
         } else {
-            timingMsg = '⌛ Fim de vela — Aguarde próxima abertura';
-            timingColor = '#ef4444';
+            timingMsg = '⌛ Ordem enviada — Aguarde abertura';
+            timingColor = '#38bdf8';
         }
 
         ctx.font = 'bold 10px "Segoe UI", Arial';
