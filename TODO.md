@@ -1,15 +1,39 @@
 # TODO VAMOD
 
-Atualizado em: 2026-11-19 (Sessão #19 -- HUD Sniper de Sinais Automáticos CALL/PUT -- CONCLUÍDA)
+Atualizado em: 2026-11-19 (Sessão #20 -- Ponte de Execução Automática Stealth com Curvas de Bézier -- CONCLUÍDA)
 
 ## Status atual
 
-v0.0.6.3 (Sniper HUD) — Sistema de Sinais Automáticos de Alta Confluência (Order Flow Sniper) implementado e ativo.
-Novo módulo físico em `js/modules/signal_hud.js`.
-Confluência tripla: Absorção com Iceberg + Tug-of-War Imbalance + Micro-VWAP & Delta da Vela.
-Janela de timing cirúrgico (:35s a :52s) com cálculo em tempo real e alerta sonoro sintetizado nativo (Web Audio API).
-Servidor Python em daemon (portas 8888 e 8889).
-Sintaxe validada com `node -c` (exit code 0) em todos os 5 módulos. Commit `f59d4ee`.
+v0.0.6.4 (Stealth Auto-Sniper) — Sistema de Execução Automática 100% Indetectável integrado.
+Ponte de sinais implementada no `vamod_server.py` (`POST /api/signal`, `GET /api/signal/latest`, `POST /api/signal/ack`).
+Controle interativo no Canvas HUD (teclas `A` para Auto ON/OFF, `M` para Modo DEMO/REAL, `ESC` para Kill Switch).
+UserScript stealth criado em `js/binomo_stealth_clicker.user.js` com simulação de mão humana por Curvas de Bézier, jitter orgânico e disparo de eventos físicos.
+Janela de timing cirúrgico Opção 1 (:50s a :57s para próxima vela M1).
+Sintaxe validada com `node -c` e `py_compile`. Commit `d3a9582`.
+
+---
+
+## Sessão #20 (2026-11-19) -- Ponte Stealth de Auto-Execução (v0.0.6.4)
+
+- [x] **Endpoints de Sinais no Servidor (`vamod_server.py`)**:
+  - `POST /api/signal`: Recebe disparo de ordem do Sniper HUD com trava anti-duplicação por vela (cooldown de 40s).
+  - `GET /api/signal/latest`: Polling leve com validade de 12s para o UserScript consumir.
+  - `POST /api/signal/ack`: Confirmação de execução física e medição do delay em milissegundos.
+  - Suporte completo a CORS preflight (`OPTIONS`).
+- [x] **Controles Interativos no Sniper HUD (`signal_hud.js`)**:
+  - Badges visuais no cabeçalho do HUD: `[AUTO: ON/OFF (A)]` e `[MODO: DEMO/REAL (M)]`.
+  - Atalhos de teclado instantâneos:
+    - Tecla `A`: Liga/Desliga o envio automático de ordens.
+    - Tecla `M`: Alterna entre modo DEMO e modo REAL.
+    - Tecla `ESC`: Trava de pânico de emergência (Kill Switch imediato).
+  - Auto-dispatch para `/api/signal` exatamente entre `:52s` e `:56s` quando confluência $\ge 70\%$.
+- [x] **UserScript Stealth (`js/binomo_stealth_clicker.user.js`)**:
+  - Instalação via Tampermonkey / Violentmonkey na aba da Binomo (`https://binomo.com/*`).
+  - Simulação de trajetória de cursor por Curvas Cúbicas de Bézier com micro-tremores.
+  - Jitter de latência de reação humana aleatório (180ms a 340ms).
+  - Seleção de pixel aleatório dentro do botão da Binomo (nunca clica no centro exato).
+  - Despacho da cascata física de eventos (`pointerover`, `pointerenter`, `pointerdown`, `mousedown`, `mouseup`, `click`).
+  - Badge flutuante discreto no canto inferior da Binomo indicando status da conexão com o VAMOD.
 
 ---
 
