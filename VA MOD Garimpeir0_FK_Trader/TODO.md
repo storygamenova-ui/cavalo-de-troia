@@ -39,6 +39,7 @@ Validação OOS concluída: R2 70.0%, R3 59.3%, R6 59.4%.
   - `e4cce75`: docs: registrar fix de subdiretorios dos modulos no TODO
   - `4aa5c13`: feat(dom): expandir largura (354px), 16 níveis, alinhamento profissional e correção do ponteiro de preço atual única linha
   - `a54b8b3`: fix(dom): desacoplar coordenadas verticais entre linha de cabeçalho e primeira linha de dados (elimina sobreposição)
+  - `9f8e1a5`: feat(dom): integrar motor Tape & Flow real-time com captura tick-a-tick da barra atual (Lee-Ready) e preenchimento real de BID/ASK e Tug-of-War ao vivo
 
 ---
 
