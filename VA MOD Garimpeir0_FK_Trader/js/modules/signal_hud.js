@@ -16,8 +16,10 @@ let _lastSoundCandleId = null;
 let _lastDispatchedCandleId = null;
 let _isAutoSniperOn = localStorage.getItem('vamod_auto_sniper') === '1';
 let _sniperMode = localStorage.getItem('vamod_sniper_mode') || 'DEMO';
+let _ultraSniperStrict = localStorage.getItem('vamod_ultra_sniper') !== '0'; // Ativo por padrão (Filtro estatístico rigoroso)
 
-// Atalhos de teclado para controle instantâneo (A = Auto ON/OFF, M = Demo/Real, ESC = Trava de Pânico)
+// Atalhos de teclado para controle instantâneo:
+// A = Auto ON/OFF, M = Demo/Real, U = Ultra-Sniper Strict ON/OFF, ESC = Trava de Pânico
 if (typeof window !== 'undefined' && !window._sniperKeysRegistered) {
     window._sniperKeysRegistered = true;
     window.addEventListener('keydown', (e) => {
@@ -30,6 +32,10 @@ if (typeof window !== 'undefined' && !window._sniperKeysRegistered) {
             _sniperMode = (_sniperMode === 'DEMO') ? 'REAL' : 'DEMO';
             localStorage.setItem('vamod_sniper_mode', _sniperMode);
             console.log(`[SNIPER HUD] Modo de Operação: ${_sniperMode}`);
+        } else if (e.key === 'u' || e.key === 'U') {
+            _ultraSniperStrict = !_ultraSniperStrict;
+            localStorage.setItem('vamod_ultra_sniper', _ultraSniperStrict ? '1' : '0');
+            console.log(`[SNIPER HUD] Ultra-Sniper Strict (Horários Dourados + Timing 52s): ${_ultraSniperStrict ? 'ATIVADO' : 'DESATIVADO'}`);
         } else if (e.key === 'Escape') {
             _isAutoSniperOn = false;
             localStorage.setItem('vamod_auto_sniper', '0');
@@ -95,11 +101,12 @@ function renderSignalHUD(ctx, canvas, data, candlesdata, odList, all_cd_info, do
         const currentClose = +data[0].tick[0].close;
         const currentOpen  = +data[0].open || currentClose;
 
-        // 1. Cronômetro da Vela Atual (Opção 1: Entrada aos :50s-:57s para próxima vela)
+        // 1. Cronômetro da Vela Atual (Opção 1: Entrada estrita aos :52s-:58s para próxima vela)
         const now = new Date();
         const currentSec = now.getSeconds();
-        const isEntryWindow = (currentSec >= 50 && currentSec <= 57);
-        const isEarlyStage  = (currentSec < 50);
+        const isMicroTiming = (currentSec >= 52 && currentSec <= 58);
+        const isEntryWindow = _ultraSniperStrict ? (isMicroTiming && isGoldenHour) : (currentSec >= 50 && currentSec <= 58);
+        const isEarlyStage  = (currentSec < 52);
         const candleId = data[0].time || (now.getMinutes() + '_' + now.getHours());
 
         // 2. Análise dos Indicadores do DOM (odList)
@@ -266,16 +273,19 @@ function renderSignalHUD(ctx, canvas, data, candlesdata, odList, all_cd_info, do
             pocConfluences.push('R2_CONSEC_PUT');
         }
 
-        // Confluência G: Regra R3 (Deslocamento de POC entre velas)
+        // Confluência G: Regra R3 (Deslocamento de POC entre velas - apenas com Golden Hour se Ultra Strict)
         if (pocCurr !== null && pocPrev !== null) {
-            if (pocCurr > pocPrev) {
-                callScore += 10;
-                callReasons.push('▲ POC Subiu (R3)');
-                pocConfluences.push('R3_SUBIU');
-            } else if (pocCurr < pocPrev) {
-                putScore += 10;
-                putReasons.push('▼ POC Caiu');
-                pocConfluences.push('R3_CAIU');
+            const allowR3 = !_ultraSniperStrict || isGoldenHour;
+            if (allowR3) {
+                if (pocCurr > pocPrev) {
+                    callScore += 10;
+                    callReasons.push('▲ POC Subiu (R3)');
+                    pocConfluences.push('R3_SUBIU');
+                } else if (pocCurr < pocPrev) {
+                    putScore += 10;
+                    putReasons.push('▼ POC Caiu');
+                    pocConfluences.push('R3_CAIU');
+                }
             }
         }
 
@@ -285,12 +295,14 @@ function renderSignalHUD(ctx, canvas, data, candlesdata, odList, all_cd_info, do
         let activeReasons = [];
         let isHybrid = false;
 
-        if (callScore >= 70 && callScore > putScore) {
+        const minScoreThreshold = _ultraSniperStrict ? 80 : 70;
+
+        if (callScore >= minScoreThreshold && callScore > putScore) {
             signalDirection = 'CALL';
             signalScore = Math.min(99, callScore);
             activeReasons = callReasons;
             isHybrid = pocConfluences.some(r => r.includes('CALL') || r.includes('FUNDO') || r.includes('SUBIU'));
-        } else if (putScore >= 70 && putScore > callScore) {
+        } else if (putScore >= minScoreThreshold && putScore > callScore) {
             signalDirection = 'PUT';
             signalScore = Math.min(99, putScore);
             activeReasons = putReasons;
@@ -300,32 +312,45 @@ function renderSignalHUD(ctx, canvas, data, candlesdata, odList, all_cd_info, do
             activeReasons = ['Aguardando confluência tripla...'];
         }
 
+        // Bloqueio Ultra-Sniper Strict: Se fora de Golden Hour ou não-híbrido
+        let ultraBlockedReason = null;
+        if (_ultraSniperStrict) {
+            if (!isGoldenHour) {
+                ultraBlockedReason = '🌙 FORA DA JANELA DOURADA (0,1,2,16,17,18,22h UTC)';
+            } else if (signalDirection !== 'NEUTRAL' && !isHybrid) {
+                ultraBlockedReason = '⚠️ EXIGE CONFLUÊNCIA DE POC (FLUXO ISOLADO)';
+            }
+        }
+
         // Exporta decisão para o Floating Chart e outros módulos
         window._lastSniperDecision = {
-            action: signalDirection,
-            direction: signalDirection,
+            action: ultraBlockedReason ? 'NEUTRAL' : signalDirection,
+            direction: ultraBlockedReason ? 'NEUTRAL' : signalDirection,
             score: signalScore,
             callScore: callScore,
             putScore: putScore,
-            reasons: activeReasons,
+            reasons: ultraBlockedReason ? [ultraBlockedReason, ...activeReasons] : activeReasons,
             buyPct: buyPct,
-            isEntryWindow: isEntryWindow,
+            isEntryWindow: isEntryWindow && !ultraBlockedReason,
             candleId: candleId,
             isHybrid: isHybrid,
             pocZone: pocZone,
-            isGoldenHour: isGoldenHour
+            isGoldenHour: isGoldenHour,
+            isMicroTiming: isMicroTiming,
+            isUltraStrict: _ultraSniperStrict,
+            ultraBlockedReason: ultraBlockedReason
         };
 
-        // Disparo sonoro (apenas se sinal forte e dentro da janela :51 - :56s)
-        if (currentSec >= 51 && currentSec <= 56 && signalDirection !== 'NEUTRAL' && signalScore >= 70) {
+        // Disparo sonoro (apenas se sinal forte, janela estrita :52 - :58s e liberado pelo Ultra)
+        if (isMicroTiming && signalDirection !== 'NEUTRAL' && signalScore >= minScoreThreshold && !ultraBlockedReason) {
             if (_lastSoundCandleId !== candleId) {
                 _lastSoundCandleId = candleId;
                 playSignalChime(signalDirection);
             }
         }
 
-        // Disparo e Simulação Contínua para o Servidor Local (Janela de Entrada Opção 1: :52s a :56s)
-        if (currentSec >= 52 && currentSec <= 56 && signalDirection !== 'NEUTRAL' && signalScore >= 70) {
+        // Disparo e Simulação Contínua para o Servidor Local (Janela de Entrada Cirúrgica: :52s a :58s)
+        if (isMicroTiming && signalDirection !== 'NEUTRAL' && signalScore >= minScoreThreshold && !ultraBlockedReason) {
             if (_lastDispatchedCandleId !== candleId) {
                 _lastDispatchedCandleId = candleId;
                 fetch('/api/signal', {
@@ -345,10 +370,12 @@ function renderSignalHUD(ctx, canvas, data, candlesdata, odList, all_cd_info, do
                         poc_confluences: pocConfluences,
                         utc_hour: utcHour,
                         is_golden_hour: isGoldenHour,
+                        is_ultra_strict: _ultraSniperStrict,
+                        timing_sec: currentSec,
                         auto_execute: _isAutoSniperOn
                     })
                 }).then(r => r.json()).then(res => {
-                    const tag = isHybrid ? '[⚡ SUPER SNIPER HÍBRIDO]' : (_isAutoSniperOn ? '[SNIPER DISPARO]' : '[SIMULADOR LIVE]');
+                    const tag = isHybrid ? '[⚡ ULTRA-SNIPER HÍBRIDO 55s]' : (_isAutoSniperOn ? '[SNIPER DISPARO]' : '[SIMULADOR LIVE]');
                     console.log(`${tag} Sinal despachado para o servidor:`, res);
                 }).catch(err => {
                     console.warn('[SNIPER/SIMULADOR] Falha ao despachar sinal:', err);
@@ -359,12 +386,12 @@ function renderSignalHUD(ctx, canvas, data, candlesdata, odList, all_cd_info, do
         // =========================================================================
         // RENDERIZAÇÃO VISUAL DO HUD NO CANVAS
         // =========================================================================
-        const HUD_W = 286;
-        const HUD_H = 138;
+        const HUD_W = 314;
+        const HUD_H = 142;
         const defaultDomX = canvas.width - 354 - 14;
         const refDomX = (typeof domPanelX === 'number' && domPanelX > 0) ? domPanelX : defaultDomX;
         const hudX = Math.max(10, refDomX - HUD_W - 12);
-        const hudY = 46;
+        const hudY = 44;
 
         ctx.save();
 
@@ -383,56 +410,67 @@ function renderSignalHUD(ctx, canvas, data, candlesdata, odList, all_cd_info, do
 
         // 2. Borda Neon Reativa à Direção
         let strokeColor = 'rgba(56,189,248,0.50)';
-        if (signalDirection === 'CALL') strokeColor = isEntryWindow ? '#3afd60' : 'rgba(58,253,96,0.60)';
-        if (signalDirection === 'PUT')  strokeColor = isEntryWindow ? '#f54343' : 'rgba(245,67,67,0.60)';
+        if (signalDirection === 'CALL') strokeColor = isMicroTiming ? '#3afd60' : 'rgba(58,253,96,0.60)';
+        if (signalDirection === 'PUT')  strokeColor = isMicroTiming ? '#f54343' : 'rgba(245,67,67,0.60)';
+        if (ultraBlockedReason) strokeColor = 'rgba(234,179,8,0.50)';
 
         ctx.strokeStyle = strokeColor;
-        ctx.lineWidth = isEntryWindow && signalDirection !== 'NEUTRAL' ? 2 : 1.2;
+        ctx.lineWidth = isMicroTiming && signalDirection !== 'NEUTRAL' && !ultraBlockedReason ? 2 : 1.2;
         ctx.beginPath();
         ctx.roundRect(hudX, hudY, HUD_W, HUD_H, 8);
         ctx.stroke();
 
-        // 3. Barra Superior: Título & Badges Interativos (Auto & Modo)
-        ctx.font = 'bold 9px "Segoe UI", Arial';
+        // 3. Barra Superior: Título & Badges Interativos (Auto, Modo, Ultra, UTC)
+        ctx.font = 'bold 8.5px "Segoe UI", Arial';
         ctx.fillStyle = isHybrid ? '#3ad4fd' : '#94a3b8';
         ctx.textAlign = 'left';
         ctx.fillText(isHybrid ? '⚡ SUPER OF+POC' : 'SNIPER OF', hudX + 8, hudY + 16);
 
         // Badge Auto (A)
-        const autoText = _isAutoSniperOn ? 'AUTO: ON (A)' : 'AUTO: OFF (A)';
+        const autoText = _isAutoSniperOn ? 'AUTO: ON' : 'AUTO: OFF';
         const autoColor = _isAutoSniperOn ? '#3afd60' : '#64748b';
         ctx.fillStyle = _isAutoSniperOn ? 'rgba(58,253,96,0.18)' : 'rgba(255,255,255,0.06)';
         ctx.beginPath();
-        ctx.roundRect(hudX + 82, hudY + 6, 64, 14, 3);
+        ctx.roundRect(hudX + 80, hudY + 6, 52, 14, 3);
         ctx.fill();
         ctx.fillStyle = autoColor;
         ctx.textAlign = 'center';
-        ctx.fillText(autoText, hudX + 114, hudY + 16);
+        ctx.fillText(autoText, hudX + 106, hudY + 16);
 
         // Badge Modo (M)
         const modeText = _sniperMode === 'REAL' ? 'REAL' : 'DEMO';
         const modeColor = _sniperMode === 'REAL' ? '#f59e0b' : '#38bdf8';
         ctx.fillStyle = _sniperMode === 'REAL' ? 'rgba(245,158,11,0.18)' : 'rgba(56,189,248,0.12)';
         ctx.beginPath();
-        ctx.roundRect(hudX + 150, hudY + 6, 38, 14, 3);
+        ctx.roundRect(hudX + 136, hudY + 6, 36, 14, 3);
         ctx.fill();
         ctx.fillStyle = modeColor;
-        ctx.fillText(modeText, hudX + 169, hudY + 16);
+        ctx.fillText(modeText, hudX + 154, hudY + 16);
+
+        // Badge Ultra Strict (U)
+        const ultraText = _ultraSniperStrict ? 'ULTRA: ON' : 'ULTRA: OFF';
+        const ultraColor = _ultraSniperStrict ? '#38bdf8' : '#64748b';
+        ctx.fillStyle = _ultraSniperStrict ? 'rgba(56,189,248,0.18)' : 'rgba(255,255,255,0.06)';
+        ctx.beginPath();
+        ctx.roundRect(hudX + 176, hudY + 6, 56, 14, 3);
+        ctx.fill();
+        ctx.fillStyle = ultraColor;
+        ctx.fillText(ultraText, hudX + 204, hudY + 16);
 
         // Badge Janela UTC (Filtro Signal Logger)
         const utcBadgeText = isGoldenHour ? '⭐UTC' : '⚠️UTC';
         const utcBadgeColor = isGoldenHour ? '#3afd60' : '#eab308';
         ctx.fillStyle = isGoldenHour ? 'rgba(58,253,96,0.15)' : 'rgba(234,179,8,0.15)';
         ctx.beginPath();
-        ctx.roundRect(hudX + 192, hudY + 6, 36, 14, 3);
+        ctx.roundRect(hudX + 236, hudY + 6, 34, 14, 3);
         ctx.fill();
         ctx.fillStyle = utcBadgeColor;
-        ctx.fillText(utcBadgeText, hudX + 210, hudY + 16);
+        ctx.fillText(utcBadgeText, hudX + 253, hudY + 16);
 
-        // Timer badge
+        // Timer badge no canto
         const timerText = `${String(currentSec).padStart(2, '0')}s`;
         ctx.textAlign = 'right';
-        ctx.fillStyle = isEntryWindow ? '#38bdf8' : '#94a3b8';
+        ctx.fillStyle = isMicroTiming ? '#3afd60' : (currentSec > 58 ? '#ef4444' : '#38bdf8');
         ctx.fillText(timerText, hudX + HUD_W - 8, hudY + 16);
         ctx.textAlign = 'left';
 
@@ -443,23 +481,35 @@ function renderSignalHUD(ctx, canvas, data, candlesdata, odList, all_cd_info, do
         ctx.lineTo(hudX + HUD_W - 6, hudY + 24);
         ctx.stroke();
 
-        // 4. Bloco Central: Direção Grande com Destaque
+        // 4. Bloco Central: Direção Grande com Destaque e Micro-Timing
         let badgeBg = 'rgba(255,255,255,0.04)';
         let badgeTextColor = '#94a3b8';
         let badgeText = '⚪ NEUTRO (OBSERVE)';
 
-        if (signalDirection === 'CALL') {
-            badgeBg = isEntryWindow ? 'rgba(58,253,96,0.22)' : 'rgba(58,253,96,0.12)';
+        if (ultraBlockedReason) {
+            badgeBg = 'rgba(234,179,8,0.12)';
+            badgeTextColor = '#eab308';
+            badgeText = isGoldenHour ? '⚠️ EXIGE POC (FLUXO SÓ)' : '🌙 PAUSA: FORA DO DOURADO';
+        } else if (signalDirection === 'CALL') {
+            badgeBg = isMicroTiming ? 'rgba(58,253,96,0.25)' : 'rgba(58,253,96,0.12)';
             badgeTextColor = isHybrid ? '#38bdf8' : '#3afd60';
-            badgeText = isHybrid
-                ? (isEntryWindow ? '⚡ SUPER CALL ▲' : '⚡ SINAL HÍBRIDO ▲')
-                : (isEntryWindow ? '🟢 ENTRAR: CALL ▲' : '🟢 SINAL: CALL ▲');
+            if (isMicroTiming) {
+                badgeText = isHybrid ? '⚡ DISPARO: CALL ▲' : '🟢 ENTRAR: CALL ▲';
+            } else if (currentSec < 52) {
+                badgeText = isHybrid ? `⏳ ARMA CALL (em ${52 - currentSec}s)` : `⏳ AGUARDE :52s`;
+            } else {
+                badgeText = '⛔ VELA EXPIRADA';
+            }
         } else if (signalDirection === 'PUT') {
-            badgeBg = isEntryWindow ? 'rgba(245,67,67,0.22)' : 'rgba(245,67,67,0.12)';
+            badgeBg = isMicroTiming ? 'rgba(245,67,67,0.25)' : 'rgba(245,67,67,0.12)';
             badgeTextColor = isHybrid ? '#f472b6' : '#f54343';
-            badgeText = isHybrid
-                ? (isEntryWindow ? '⚡ SUPER PUT ▼' : '⚡ SINAL HÍBRIDO ▼')
-                : (isEntryWindow ? '🔴 ENTRAR: PUT ▼' : '🔴 SINAL: PUT ▼');
+            if (isMicroTiming) {
+                badgeText = isHybrid ? '⚡ DISPARO: PUT ▼' : '🔴 ENTRAR: PUT ▼';
+            } else if (currentSec < 52) {
+                badgeText = isHybrid ? `⏳ ARMA PUT (em ${52 - currentSec}s)` : `⏳ AGUARDE :52s`;
+            } else {
+                badgeText = '⛔ VELA EXPIRADA';
+            }
         }
 
         ctx.fillStyle = badgeBg;
@@ -467,15 +517,15 @@ function renderSignalHUD(ctx, canvas, data, candlesdata, odList, all_cd_info, do
         ctx.roundRect(hudX + 8, hudY + 30, HUD_W - 16, 32, 5);
         ctx.fill();
 
-        ctx.font = 'bolder 15px monospace';
+        ctx.font = 'bolder 14px monospace';
         ctx.fillStyle = badgeTextColor;
-        ctx.fillText(badgeText, hudX + 16, hudY + 52);
+        ctx.fillText(badgeText, hudX + 14, hudY + 52);
 
         // Score % no canto do badge
         ctx.font = 'bold 11px monospace';
         ctx.textAlign = 'right';
         ctx.fillStyle = badgeTextColor;
-        ctx.fillText(`${signalScore}%`, hudX + HUD_W - 16, hudY + 51);
+        ctx.fillText(`${signalScore}%`, hudX + HUD_W - 14, hudY + 51);
         ctx.textAlign = 'left';
 
         // 5. Barra de Confluência Proporcional

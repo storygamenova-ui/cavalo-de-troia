@@ -88,7 +88,7 @@ class LiveSimulationManager:
         except Exception as e:
             print(f"[SIMULATOR] Erro ao salvar histórico: {e}")
 
-    def add_simulation(self, sig_id, direction, score, mode, candle_time, entry_price, reasons=None, is_hybrid=False, poc_confluences=None):
+    def add_simulation(self, sig_id, direction, score, mode, candle_time, entry_price, reasons=None, is_hybrid=False, poc_confluences=None, is_ultra_strict=False, timing_sec=None):
         global LAST_MARKET_RATE
         price = entry_price if (entry_price and float(entry_price) > 0) else (LAST_MARKET_RATE or 0.0)
         now_ts = time.time()
@@ -103,6 +103,8 @@ class LiveSimulationManager:
             "reasons": reasons or [],
             "is_hybrid": bool(is_hybrid),
             "poc_confluences": poc_confluences or [],
+            "is_ultra_strict": bool(is_ultra_strict),
+            "timing_sec": timing_sec,
             "expiry_timestamp": now_ts + 60,
             "status": "OPEN",
             "exit_price": None,
@@ -111,8 +113,9 @@ class LiveSimulationManager:
             "closed_at": None
         }
         self.active_simulations.append(sim)
-        tag_hyb = " [⚡ SUPER SNIPER HÍBRIDO (OF+POC)]" if is_hybrid else ""
-        print(f"[SIMULATOR] 🚀 Nova Entrada Simulada: {direction} (Score: {score}%){tag_hyb} a {price:.5f} | Expira em 60s")
+        tag_hyb = " [⚡ ULTRA-SNIPER HÍBRIDO]" if (is_hybrid and is_ultra_strict) else (" [⚡ HÍBRIDO]" if is_hybrid else "")
+        timing_str = f" aos {timing_sec}s" if timing_sec is not None else ""
+        print(f"[SIMULATOR] 🚀 Nova Entrada Simulada: {direction} (Score: {score}%){tag_hyb}{timing_str} a {price:.5f} | Expira em 60s")
         return sim
 
     def check_expirations(self, current_rate):
@@ -177,6 +180,11 @@ class LiveSimulationManager:
         flow_total = sum(1 for s in flow_only if s.get("result") in ("WIN", "LOSS"))
         flow_wr = round((flow_w / flow_total * 100), 1) if flow_total > 0 else 0.0
 
+        ultras = [s for s in self.history if s.get("is_ultra_strict")]
+        ultra_w = sum(1 for s in ultras if s.get("result") == "WIN")
+        ultra_total = sum(1 for s in ultras if s.get("result") in ("WIN", "LOSS"))
+        ultra_wr = round((ultra_w / ultra_total * 100), 1) if ultra_total > 0 else 0.0
+
         return {
             "total": total,
             "wins": wins,
@@ -193,7 +201,11 @@ class LiveSimulationManager:
             "hybrid_win_rate": hyb_wr,
             "flow_only_total": flow_total,
             "flow_only_wins": flow_w,
-            "flow_only_win_rate": flow_wr
+            "flow_only_win_rate": flow_wr,
+            "ultra_total": ultra_total,
+            "ultra_wins": ultra_w,
+            "ultra_losses": ultra_total - ultra_w,
+            "ultra_win_rate": ultra_wr
         }
 
     def get_state(self):
@@ -971,6 +983,8 @@ async def process_http(reader, writer):
                 # 1. Registra no Motor de Simulação em Tempo Real (Forward Testing)
                 is_hybrid = bool(payload.get("is_hybrid", False))
                 poc_confluences = payload.get("poc_confluences") or []
+                is_ultra_strict = bool(payload.get("is_ultra_strict", False))
+                timing_sec = payload.get("timing_sec")
 
                 SIMULATOR.add_simulation(
                     sig_id=sig_id,
@@ -981,7 +995,9 @@ async def process_http(reader, writer):
                     entry_price=entry_price,
                     reasons=reasons,
                     is_hybrid=is_hybrid,
-                    poc_confluences=poc_confluences
+                    poc_confluences=poc_confluences,
+                    is_ultra_strict=is_ultra_strict,
+                    timing_sec=timing_sec
                 )
 
                 # 2. Se a auto-execução física estiver ligada, despacha para a ponte stealth

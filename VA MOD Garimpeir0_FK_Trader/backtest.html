@@ -195,6 +195,11 @@
       <div class="card-wr" id="live-hybrid-wr" style="color:#38bdf8">—</div>
       <div class="card-sub" id="live-hybrid-sub">0 confluências</div>
     </div>
+    <div class="card" style="border-color:#a855f7;box-shadow:0 0 10px rgba(168,85,247,.15)">
+      <div class="card-label" style="color:#c084fc">🎯 WR Ultra-Sniper (55s)</div>
+      <div class="card-wr" id="live-ultra-wr" style="color:#c084fc">—</div>
+      <div class="card-sub" id="live-ultra-sub">0 filtrados</div>
+    </div>
     <div class="card green">
       <div class="card-label">Assertividade CALL</div>
       <div class="card-wr" id="live-call-wr">—</div>
@@ -550,6 +555,18 @@ async function loadLiveSimulations() {
       hybSubEl.textContent = `${sum.hybrid_wins || 0}W / ${sum.hybrid_losses || 0}L · ${hybTotal} entradas`;
     }
 
+    const ultraWr = sum.ultra_win_rate || 0;
+    const ultraTotal = sum.ultra_total || 0;
+    const ultraEl = document.getElementById('live-ultra-wr');
+    if (ultraEl) {
+      ultraEl.innerHTML = (ultraTotal > 0 ? ultraWr.toFixed(1) : '—') + '<span style="font-size:.7rem">%</span>';
+      ultraEl.style.color = ultraTotal > 0 ? wrFg(ultraWr) : '#c084fc';
+    }
+    const ultraSubEl = document.getElementById('live-ultra-sub');
+    if (ultraSubEl) {
+      ultraSubEl.textContent = `${sum.ultra_wins || 0}W / ${sum.ultra_losses || 0}L · ${ultraTotal} entradas`;
+    }
+
     document.getElementById('live-call-wr').innerHTML =
       (sum.call_signals > 0 ? sum.call_win_rate.toFixed(1) : '—') + '<span style="font-size:.7rem">%</span>';
     document.getElementById('live-call-sub').textContent = `${sum.call_signals || 0} sinais CALL`;
@@ -566,6 +583,8 @@ async function loadLiveSimulations() {
       const dirCls = a.direction === 'CALL' ? 'dir-call' : 'dir-put';
       const reasonsStr = (a.reasons || []).map(r => `<span class="setup-badge">${r}</span>`).join(' ');
       const hybBadge = a.is_hybrid ? `<span class="poc-badge" style="background:#072433;border-color:#38bdf8;color:#38bdf8">⚡ HÍBRIDO</span> ` : '';
+      const ultraBadge = a.is_ultra_strict ? `<span class="poc-badge" style="background:#200733;border-color:#c084fc;color:#c084fc">🎯 ULTRA</span> ` : '';
+      const timingBadge = a.timing_sec != null ? `<span class="poc-badge" style="background:#0b1d12;border-color:#3afd60;color:#3afd60">⏱️ ${a.timing_sec}s</span> ` : '';
       rowsHtml += `<tr class="tr-open">
         <td>${dtStr}</td>
         <td class="${dirCls}">${a.direction}</td>
@@ -575,7 +594,7 @@ async function loadLiveSimulations() {
         <td><span class="badge-timer">⏳ Restam ${a.remaining_seconds}s</span></td>
         <td style="color:var(--y1);font-weight:bold">EM ABERTO</td>
         <td style="color:var(--dim)">...</td>
-        <td style="font-size:.6rem">${hybBadge}${reasonsStr}</td>
+        <td style="font-size:.6rem">${ultraBadge}${hybBadge}${timingBadge}${reasonsStr}</td>
       </tr>`;
     }
 
@@ -588,6 +607,8 @@ async function loadLiveSimulations() {
 
       const reasonsStr = (h.reasons || []).map(r => `<span class="setup-badge">${r}</span>`).join(' ');
       const hybBadge = h.is_hybrid ? `<span class="poc-badge" style="background:#072433;border-color:#38bdf8;color:#38bdf8">⚡ HÍBRIDO</span> ` : '';
+      const ultraBadge = h.is_ultra_strict ? `<span class="poc-badge" style="background:#200733;border-color:#c084fc;color:#c084fc">🎯 ULTRA</span> ` : '';
+      const timingBadge = h.timing_sec != null ? `<span class="poc-badge" style="background:#0b1d12;border-color:#3afd60;color:#3afd60">⏱️ ${h.timing_sec}s</span> ` : '';
       const pipsStr = (h.pips_diff != null) ? `${h.pips_diff > 0 ? '+' : ''}${h.pips_diff.toFixed(1)} pips` : '—';
       const pipsCol = (h.pips_diff > 0) ? 'var(--g1)' : ((h.pips_diff < 0) ? 'var(--r1)' : 'var(--y1)');
 
@@ -600,7 +621,7 @@ async function loadLiveSimulations() {
         <td style="color:var(--dim);font-size:.6rem">Concluída</td>
         <td class="${resCls}">${h.result}</td>
         <td style="color:${pipsCol};font-weight:bold">${pipsStr}</td>
-        <td style="font-size:.6rem">${hybBadge}${reasonsStr}</td>
+        <td style="font-size:.6rem">${ultraBadge}${hybBadge}${timingBadge}${reasonsStr}</td>
       </tr>`;
     }
 

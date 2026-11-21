@@ -1,13 +1,46 @@
 # TODO VAMOD
 
-Atualizado em: 2026-11-20 (Sessão #25 -- CONCLUÍDA)
+Atualizado em: 2026-11-20 (Sessão #26 -- CONCLUÍDA)
 
 ## Status atual
 
-v0.0.6.9 (Hybrid Confluence Engine: Order Flow + POC) — Fusão analítica e operacional em tempo real dos dois cérebros quantitativos do VAMOD:
-1. **Motor de Confluência Híbrida (`signal_hud.js`)**: O Cyber Sniper HUD agora calcula em tempo real o posicionamento relativo do Point of Control (POC) dentro do candle (`FUNDO` $\le 0.35$, `TOPO` $\ge 0.65$), sequências de velas consecutivas da Regra R2, e alinhamento com janelas estatísticas douradas UTC (0, 1, 2, 16, 17, 18, 22h). Sinais que unem micro-fluxo do DOM e confluência de POC disparam como `⚡ SUPER SNIPER (HÍBRIDO)` (+35pts de bônus).
-2. **Supervisor Autônomo Contínuo (`signal_logger_supervisor` em `vamod_server.py`)**: O backend agora supervisiona e mantém o `signal_logger.py` em execução ininterrupta em segundo plano, monitorando o feed de ticks e registrando sinais hipotéticos sem interrupção.
-3. **Placar de Forward-Testing Híbrido (`backtest.html`)**: Dashboard atualizado com métricas segregadas de Win Rate Híbrido (Order Flow + POC) vs Flow-Only, além de badges visuais `⚡ HÍBRIDO` no histórico live.
+v0.0.7.0 (Ultra-Sniper Engine: Micro-Timing 52s-58s + Purga de Horários Dourados) — Blindagem estatística de alta precisão contra falsos rompimentos e horários de baixo edge:
+1. **Micro-Timing Cirúrgico de Fechamento de Vela (52s–58s)**: O Cyber Sniper HUD agora trava o disparo de ordens e alertas sonoros nos segundos finais do candle M1. O sistema previne entradas prematuras aos 15s-30s onde o POC e Delta ainda são voláteis, disparando no ponto de confirmação máxima de absorção.
+2. **Modo Ultra-Sniper Strict (`U`)**: Trava comutável (tecla `U` ou badge no HUD) que bloqueia sumariamente operações fora das janelas de alto edge estatístico (0, 1, 2, 16, 17, 18 e 22h UTC) e exige obrigatoriamente confluência híbrida (Order Flow + POC) com score $\ge 80\%$.
+3. **Métricas de Assertividade Ultra no Backtester**: Novo card `🎯 WR Ultra-Sniper (55s)` em roxo elétrico e badges `🎯 ULTRA` e `⏱️ 55s` rastreando a eficácia das entradas com micro-timing.
+
+---
+
+## Sessão #26 (2026-11-20) -- Modo Ultra-Sniper Strict & Micro-Timing 52s-58s (v0.0.7.0)
+
+- [x] **Investigação e Mineração Quantitativa Cruzada (8.790 Sinais Históricos)**:
+  - Análise estatística de todas as regras cruzadas com regimes de horário UTC:
+    - R7 (POC no Fundo) em Horário Dourado: **68.5% Win Rate** (n=346, +90.08 un PnL).
+    - R9 (Spike de Ticks) em Horário Dourado: **64.8% Win Rate** (n=179, +34.44 un PnL).
+    - R2 (5 Candles Seguidos) em Horário Dourado: **62.7% Win Rate** (n=255, +39.40 un PnL).
+    - R3/R6 fora de Horário Dourado: **47.1% Win Rate** (-130.40 un PnL) $\rightarrow$ identificadas como causadoras de perdas severas fora das janelas de liquidez.
+- [x] **Motor de Micro-Timing e Modo Ultra-Sniper (`js/modules/signal_hud.js`)**:
+  - Implementada variável de estado `_ultraSniperStrict` (salva em `localStorage.getItem('vamod_ultra_sniper')`, default `true`).
+  - Novo atalho de teclado: tecla `U` para alternar Ultra-Sniper Strict ON/OFF instantaneamente.
+  - Bloqueio de Micro-Timing:
+    - Disparos autorizados exclusivamente entre os segundos **52s e 58s** (`isMicroTiming`).
+    - Antes dos 52s: aviso dinâmico `⏳ ARMA CALL (em Xs)` / `⏳ AGUARDE :52s`.
+    - Após os 58s: trava contra atraso `⛔ VELA EXPIRADA`.
+  - Trava de Horário Dourado: se fora das janelas douradas (0, 1, 2, 16, 17, 18, 22h UTC), o HUD desarma e exibe `🌙 PAUSA: FORA DO DOURADO`.
+  - Confluência Híbrida obrigatória no modo Ultra: exige score $\ge 80\%$ e confirmação de POC.
+  - Atualização do painel no Canvas:
+    - Largura expandida para 314px.
+    - Nova badge superior: `ULTRA: ON` / `ULTRA: OFF` com acento ciano.
+    - Cronômetro no canto superior direito colorido em verde neon durante a janela de disparo.
+- [x] **Telemetria de Micro-Timing no Backend (`vamod_server.py`)**:
+  - `add_simulation` atualizado para receber `is_ultra_strict` e `timing_sec`.
+  - Resumo de telemetria `/api/simulations` agora calcula dinamicamente: `ultra_total`, `ultra_wins`, `ultra_losses` e `ultra_win_rate`.
+- [x] **Dashboard de Forward-Testing Atualizado (`backtest.html`)**:
+  - Adicionado card de destaque roxo elétrico: `🎯 WR Ultra-Sniper (55s)` exibindo assertividade das entradas filtradas.
+  - Coluna de estratégia e motivos enriquecida com badges `🎯 ULTRA` e `⏱️ Xs` para cada ordem.
+- [x] **Controle de Versão e Cache-Busting (`Vamod_Garimpeiro_FK_trader.html` & `javas_MOD_vanilla.js`)**:
+  - Versão oficial atualizada para `Ver 0.0.7.0 (Ultra-Sniper 55s)`.
+  - Scripts com cache-busting `v=20261120_ultra_v2`.
 
 ---
 
