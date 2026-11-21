@@ -199,6 +199,7 @@
   <input id="period" value="1" min="0" placeholder="Período" class="select" />
   <button id="open_menu_btn" title="Configurações">⚙</button>
   <button id="vamod_rec_btn" title="Iniciar gravação de dados para backteste" onclick="vamodToggleRec()" class="rec-btn">⏺</button>
+  <button id="vamod_chart_toggle_btn" title="Abrir Gráfico de Candles Flutuante (Atalho: C)" onclick="if(window.VamodFloatingChart) window.VamodFloatingChart.toggle()" class="rec-btn" style="color:#38bdf8;font-size:14px;margin-left:4px;">🕯️</button>
   <div class="hiden" id="url1"></div>
 
   <!-- Modal Overlay -->
@@ -578,8 +579,9 @@
 <script src="js/modules/central_indicators.js?v=20261119_mod_v1"></script>
 <script src="js/modules/orderflow_analytics.js?v=20261119_mod_v1"></script>
 <script src="js/modules/dom_panel.js?v=20261119_dom_v5"></script>
-<script src="js/modules/signal_hud.js?v=20261120_sim_v1"></script>
-<script src="js/javas_MOD_vanilla.js?v=20261119_refactor_v4" ></script>
+<script src="js/modules/signal_hud.js?v=20261120_hybrid_v1"></script>
+<script src="js/modules/floating_chart.js?v=20261120_overlays_full_v5"></script>
+<script src="js/javas_MOD_vanilla.js?v=20261120_hybrid_v1" ></script>
 <script>
 // ===== VAMOD PIN LOGIN =====
 // Fluxo:
@@ -687,6 +689,24 @@ function vamodToggleRec() {
   onmouseover="this.style.boxShadow='0 0 16px rgba(58,253,96,0.6)'"
   onmouseout="this.style.boxShadow='0 0 8px rgba(58,253,96,0.3)'"
 >📊 BACKTESTER</button>
+
+<!-- ── Botão Floating Candles HUD ── -->
+<button
+  id="vamod_chart_bottom_btn"
+  onclick="if(window.VamodFloatingChart) window.VamodFloatingChart.toggle()"
+  title="Abrir/Fechar Gráfico de Candles Flutuante (Atalho: C)"
+  style="
+    position:fixed;bottom:12px;left:160px;z-index:99999;
+    background:#0b1926;color:#38bdf8;
+    border:1.5px solid rgba(56,189,248,0.4);border-radius:6px;
+    padding:6px 14px;font-family:monospace;font-size:12px;
+    font-weight:bold;cursor:pointer;letter-spacing:1px;
+    box-shadow:0 0 8px rgba(56,189,248,0.2);
+    transition:all .2s;
+  "
+  onmouseover="this.style.boxShadow='0 0 16px rgba(56,189,248,0.6)'"
+  onmouseout="this.style.boxShadow='0 0 8px rgba(56,189,248,0.2)'"
+>🕯️ CANDLES HUD</button>
 
 </body>
 </html>

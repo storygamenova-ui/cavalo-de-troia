@@ -2071,6 +2071,11 @@ const Sign = function () {
             renderSignalHUD(ctx, canvas, data, candlesdata, odList, all_cd_info, window._vamod_dom_panel_x);
         }
 
+        // [GRÁFICO DE CANDLES FLUTUANTE COM OVERLAYS DO VAMOD]
+        if (window.VamodFloatingChart && typeof window.VamodFloatingChart.updateData === 'function') {
+            window.VamodFloatingChart.updateData(data, candlesdata, all_cd_info);
+        }
+
         if (isVisible($preload)) {
             console.log('Carregamento concluído');
             hideElement($preload, 'fade');
@@ -2827,7 +2832,7 @@ const Sign = function () {
     // Adicionar versão
     let versionLink = document.createElement('a');
     let versionLabel = document.createElement('LABEL');
-    versionLabel.textContent = ' Ver 0.0.6.3 (Sniper HUD) ';
+    versionLabel.textContent = ' Ver 0.0.6.9 (Hybrid OF+POC) ';
     versionLabel.style.right = '15px';
     versionLabel.style.bottom = '5px';
     versionLabel.style.position = 'absolute';

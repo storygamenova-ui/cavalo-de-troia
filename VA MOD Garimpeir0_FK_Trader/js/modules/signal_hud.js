@@ -152,13 +152,59 @@ function renderSignalHUD(ctx, canvas, data, candlesdata, odList, all_cd_info, do
             candleDelta = buyVolTotal - sellVolTotal;
         }
 
-        // 5. CÁLCULO DE SCORE DE CONFLUÊNCIA
+        // =========================================================================
+        // 4.5. ANÁLISE DE POINT OF CONTROL (POC) & ESTRUTURA QUANTITATIVA
+        // =========================================================================
+        function extractCandlePOC(cIdx) {
+            if (!candlesdata || !candlesdata[cIdx]) return null;
+            const lvls = candlesdata[cIdx];
+            let maxV = 0, bestP = null;
+            for (let l = 0; l < lvls.length; l++) {
+                const v = Number(lvls[l][1]) || 0;
+                if (v > maxV) { maxV = v; bestP = Number(lvls[l][0]); }
+            }
+            return bestP;
+        }
+
+        const pocCurr = extractCandlePOC(0);
+        const pocPrev = extractCandlePOC(1);
+
+        const cHigh = Number(data[0].high || data[0].max || currentClose);
+        const cLow  = Number(data[0].low  || data[0].min  || currentClose);
+        const cRng  = cHigh - cLow;
+        let pocZone = 'MEIO';
+        if (cRng > 0 && pocCurr !== null) {
+            const relPos = (pocCurr - cLow) / cRng;
+            if (relPos <= 0.35) pocZone = 'FUNDO';
+            else if (relPos >= 0.65) pocZone = 'TOPO';
+        }
+
+        // Sequência de velas consecutivas da mesma direção (Regra R2)
+        let consecCalls = 0;
+        let consecPuts = 0;
+        for (let c = 1; c <= 5; c++) {
+            if (!data[c]) break;
+            const op = Number(data[c].open || 0);
+            const cl = Number(data[c].close || (data[c].tick && data[c].tick[0] ? data[c].tick[0].close : op));
+            if (cl > op) {
+                if (consecPuts === 0) consecCalls++; else break;
+            } else if (cl < op) {
+                if (consecCalls === 0) consecPuts++; else break;
+            } else break;
+        }
+
+        // Filtro de horário lucrativo UTC do Signal Logger (0, 1, 2, 16, 17, 18, 22h UTC)
+        const utcHour = now.getUTCHours();
+        const isGoldenHour = [0, 1, 2, 16, 17, 18, 22].includes(utcHour);
+
+        // 5. CÁLCULO DE SCORE DE CONFLUÊNCIA HÍBRIDA (OF + POC)
         let callScore = 0;
         let putScore = 0;
         let callReasons = [];
         let putReasons = [];
+        let pocConfluences = [];
 
-        // Confluência A: Tug-of-War Imbalance
+        // Confluência A: Tug-of-War Imbalance (DOM)
         if (buyPct >= 65) {
             const pts = buyPct >= 75 ? 35 : 25;
             callScore += pts;
@@ -187,7 +233,7 @@ function renderSignalHUD(ctx, canvas, data, candlesdata, odList, all_cd_info, do
             putReasons.push(`Delta (${candleDelta})`);
         }
 
-        // Confluência D: Absorção com Iceberg / Stacking
+        // Confluência D: Absorção com Iceberg / Stacking (DOM)
         if (hasIcebergBuy || hasStackBuy) {
             callScore += 25;
             callReasons.push(hasIcebergBuy ? '⚡ Absorção Iceberg' : '▲ Stacking Comprador');
@@ -197,23 +243,78 @@ function renderSignalHUD(ctx, canvas, data, candlesdata, odList, all_cd_info, do
             putReasons.push(hasIcebergSell ? '⚡ Absorção Iceberg' : '▼ Stacking Vendedor');
         }
 
+        // ── Confluências de POC & Estrutura Estatística ──
+        // Confluência E: Regra R7 (POC no Fundo / Topo - 68% WR)
+        if (pocZone === 'FUNDO') {
+            callScore += 20;
+            callReasons.push('🎯 POC no Fundo (R7: 68% WR)');
+            pocConfluences.push('R7_POC_FUNDO');
+        } else if (pocZone === 'TOPO') {
+            putScore += 20;
+            putReasons.push('🎯 POC no Topo (Absorção)');
+            pocConfluences.push('R7_POC_TOPO');
+        }
+
+        // Confluência F: Regra R2 (Tendência Consecutiva de 4-5 velas - 62% WR)
+        if (consecCalls >= 4) {
+            callScore += 15;
+            callReasons.push(`📈 Tendência ${consecCalls}x CALL (R2: 62% WR)`);
+            pocConfluences.push('R2_CONSEC_CALL');
+        } else if (consecPuts >= 4) {
+            putScore += 15;
+            putReasons.push(`📉 Tendência ${consecPuts}x PUT`);
+            pocConfluences.push('R2_CONSEC_PUT');
+        }
+
+        // Confluência G: Regra R3 (Deslocamento de POC entre velas)
+        if (pocCurr !== null && pocPrev !== null) {
+            if (pocCurr > pocPrev) {
+                callScore += 10;
+                callReasons.push('▲ POC Subiu (R3)');
+                pocConfluences.push('R3_SUBIU');
+            } else if (pocCurr < pocPrev) {
+                putScore += 10;
+                putReasons.push('▼ POC Caiu');
+                pocConfluences.push('R3_CAIU');
+            }
+        }
+
         // Determinação do Sinal
         let signalDirection = 'NEUTRAL';
         let signalScore = 0;
         let activeReasons = [];
+        let isHybrid = false;
 
         if (callScore >= 70 && callScore > putScore) {
             signalDirection = 'CALL';
             signalScore = Math.min(99, callScore);
             activeReasons = callReasons;
+            isHybrid = pocConfluences.some(r => r.includes('CALL') || r.includes('FUNDO') || r.includes('SUBIU'));
         } else if (putScore >= 70 && putScore > callScore) {
             signalDirection = 'PUT';
             signalScore = Math.min(99, putScore);
             activeReasons = putReasons;
+            isHybrid = pocConfluences.some(r => r.includes('PUT') || r.includes('TOPO') || r.includes('CAIU'));
         } else {
             signalScore = Math.max(callScore, putScore);
             activeReasons = ['Aguardando confluência tripla...'];
         }
+
+        // Exporta decisão para o Floating Chart e outros módulos
+        window._lastSniperDecision = {
+            action: signalDirection,
+            direction: signalDirection,
+            score: signalScore,
+            callScore: callScore,
+            putScore: putScore,
+            reasons: activeReasons,
+            buyPct: buyPct,
+            isEntryWindow: isEntryWindow,
+            candleId: candleId,
+            isHybrid: isHybrid,
+            pocZone: pocZone,
+            isGoldenHour: isGoldenHour
+        };
 
         // Disparo sonoro (apenas se sinal forte e dentro da janela :51 - :56s)
         if (currentSec >= 51 && currentSec <= 56 && signalDirection !== 'NEUTRAL' && signalScore >= 70) {
@@ -240,10 +341,14 @@ function renderSignalHUD(ctx, canvas, data, candlesdata, odList, all_cd_info, do
                         buyPct: buyPct,
                         delta: candleDelta,
                         microVWAP: microVWAP,
+                        is_hybrid: isHybrid,
+                        poc_confluences: pocConfluences,
+                        utc_hour: utcHour,
+                        is_golden_hour: isGoldenHour,
                         auto_execute: _isAutoSniperOn
                     })
                 }).then(r => r.json()).then(res => {
-                    const tag = _isAutoSniperOn ? '[SNIPER DISPARO]' : '[SIMULADOR LIVE]';
+                    const tag = isHybrid ? '[⚡ SUPER SNIPER HÍBRIDO]' : (_isAutoSniperOn ? '[SNIPER DISPARO]' : '[SIMULADOR LIVE]');
                     console.log(`${tag} Sinal despachado para o servidor:`, res);
                 }).catch(err => {
                     console.warn('[SNIPER/SIMULADOR] Falha ao despachar sinal:', err);
@@ -289,33 +394,43 @@ function renderSignalHUD(ctx, canvas, data, candlesdata, odList, all_cd_info, do
 
         // 3. Barra Superior: Título & Badges Interativos (Auto & Modo)
         ctx.font = 'bold 9px "Segoe UI", Arial';
-        ctx.fillStyle = '#94a3b8';
+        ctx.fillStyle = isHybrid ? '#3ad4fd' : '#94a3b8';
         ctx.textAlign = 'left';
-        ctx.fillText('SNIPER OF', hudX + 8, hudY + 16);
+        ctx.fillText(isHybrid ? '⚡ SUPER OF+POC' : 'SNIPER OF', hudX + 8, hudY + 16);
 
         // Badge Auto (A)
         const autoText = _isAutoSniperOn ? 'AUTO: ON (A)' : 'AUTO: OFF (A)';
         const autoColor = _isAutoSniperOn ? '#3afd60' : '#64748b';
         ctx.fillStyle = _isAutoSniperOn ? 'rgba(58,253,96,0.18)' : 'rgba(255,255,255,0.06)';
         ctx.beginPath();
-        ctx.roundRect(hudX + 66, hudY + 6, 68, 14, 3);
+        ctx.roundRect(hudX + 82, hudY + 6, 64, 14, 3);
         ctx.fill();
         ctx.fillStyle = autoColor;
         ctx.textAlign = 'center';
-        ctx.fillText(autoText, hudX + 100, hudY + 16);
+        ctx.fillText(autoText, hudX + 114, hudY + 16);
 
         // Badge Modo (M)
-        const modeText = _sniperMode === 'REAL' ? 'REAL (M)' : 'DEMO (M)';
+        const modeText = _sniperMode === 'REAL' ? 'REAL' : 'DEMO';
         const modeColor = _sniperMode === 'REAL' ? '#f59e0b' : '#38bdf8';
         ctx.fillStyle = _sniperMode === 'REAL' ? 'rgba(245,158,11,0.18)' : 'rgba(56,189,248,0.12)';
         ctx.beginPath();
-        ctx.roundRect(hudX + 138, hudY + 6, 52, 14, 3);
+        ctx.roundRect(hudX + 150, hudY + 6, 38, 14, 3);
         ctx.fill();
         ctx.fillStyle = modeColor;
-        ctx.fillText(modeText, hudX + 164, hudY + 16);
+        ctx.fillText(modeText, hudX + 169, hudY + 16);
+
+        // Badge Janela UTC (Filtro Signal Logger)
+        const utcBadgeText = isGoldenHour ? '⭐UTC' : '⚠️UTC';
+        const utcBadgeColor = isGoldenHour ? '#3afd60' : '#eab308';
+        ctx.fillStyle = isGoldenHour ? 'rgba(58,253,96,0.15)' : 'rgba(234,179,8,0.15)';
+        ctx.beginPath();
+        ctx.roundRect(hudX + 192, hudY + 6, 36, 14, 3);
+        ctx.fill();
+        ctx.fillStyle = utcBadgeColor;
+        ctx.fillText(utcBadgeText, hudX + 210, hudY + 16);
 
         // Timer badge
-        const timerText = `${String(currentSec).padStart(2, '0')}s / 60s`;
+        const timerText = `${String(currentSec).padStart(2, '0')}s`;
         ctx.textAlign = 'right';
         ctx.fillStyle = isEntryWindow ? '#38bdf8' : '#94a3b8';
         ctx.fillText(timerText, hudX + HUD_W - 8, hudY + 16);
@@ -335,12 +450,16 @@ function renderSignalHUD(ctx, canvas, data, candlesdata, odList, all_cd_info, do
 
         if (signalDirection === 'CALL') {
             badgeBg = isEntryWindow ? 'rgba(58,253,96,0.22)' : 'rgba(58,253,96,0.12)';
-            badgeTextColor = '#3afd60';
-            badgeText = isEntryWindow ? '🟢 ENTRAR: CALL ▲' : '🟢 SINAL: CALL ▲';
+            badgeTextColor = isHybrid ? '#38bdf8' : '#3afd60';
+            badgeText = isHybrid
+                ? (isEntryWindow ? '⚡ SUPER CALL ▲' : '⚡ SINAL HÍBRIDO ▲')
+                : (isEntryWindow ? '🟢 ENTRAR: CALL ▲' : '🟢 SINAL: CALL ▲');
         } else if (signalDirection === 'PUT') {
             badgeBg = isEntryWindow ? 'rgba(245,67,67,0.22)' : 'rgba(245,67,67,0.12)';
-            badgeTextColor = '#f54343';
-            badgeText = isEntryWindow ? '🔴 ENTRAR: PUT ▼' : '🔴 SINAL: PUT ▼';
+            badgeTextColor = isHybrid ? '#f472b6' : '#f54343';
+            badgeText = isHybrid
+                ? (isEntryWindow ? '⚡ SUPER PUT ▼' : '⚡ SINAL HÍBRIDO ▼')
+                : (isEntryWindow ? '🔴 ENTRAR: PUT ▼' : '🔴 SINAL: PUT ▼');
         }
 
         ctx.fillStyle = badgeBg;

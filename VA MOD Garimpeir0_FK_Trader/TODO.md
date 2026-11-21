@@ -1,19 +1,39 @@
 # TODO VAMOD
 
-Atualizado em: 2026-11-20 (Sessão #25 -- EM ANDAMENTO)
+Atualizado em: 2026-11-20 (Sessão #25 -- CONCLUÍDA)
 
 ## Status atual
 
-v0.0.6.8 (Dual-Engine Analytics Dashboard) — Laboratório analítico completo integrando os dois motores de inteligência estatística do VAMOD na mesma interface, com segregação visual e conceitual total:
-1. **Módulo Order Flow & DOM** (Verde Neon): Monitoramento micro-estrutural de book de ofertas, velocidade tick-a-tick, absorção iceberg e micro-VWAP (Setups A, B, C, D e Triple+) com simulação de Forward-Testing em tempo real.
-2. **Módulo de Estratégias de POC & Preço** (Ciano Elétrico): Modelagem quantitativa do `signal_logger.py` baseada em Point of Control (POC), sequências direcionais (R2), absorções no fundo (R6, R7) e picos de volume de ticks (R9) em 30s, M1 e M2.
-Acesso comutável por abas no topo (`[⚡ ORDER FLOW]`, `[🎯 POC & PREÇO]` e `[👁️ VISÃO COMPLETA]`) servido via `vamod_server.py`.
+v0.0.6.9 (Hybrid Confluence Engine: Order Flow + POC) — Fusão analítica e operacional em tempo real dos dois cérebros quantitativos do VAMOD:
+1. **Motor de Confluência Híbrida (`signal_hud.js`)**: O Cyber Sniper HUD agora calcula em tempo real o posicionamento relativo do Point of Control (POC) dentro do candle (`FUNDO` $\le 0.35$, `TOPO` $\ge 0.65$), sequências de velas consecutivas da Regra R2, e alinhamento com janelas estatísticas douradas UTC (0, 1, 2, 16, 17, 18, 22h). Sinais que unem micro-fluxo do DOM e confluência de POC disparam como `⚡ SUPER SNIPER (HÍBRIDO)` (+35pts de bônus).
+2. **Supervisor Autônomo Contínuo (`signal_logger_supervisor` em `vamod_server.py`)**: O backend agora supervisiona e mantém o `signal_logger.py` em execução ininterrupta em segundo plano, monitorando o feed de ticks e registrando sinais hipotéticos sem interrupção.
+3. **Placar de Forward-Testing Híbrido (`backtest.html`)**: Dashboard atualizado com métricas segregadas de Win Rate Híbrido (Order Flow + POC) vs Flow-Only, além de badges visuais `⚡ HÍBRIDO` no histórico live.
 
 ---
 
-## Sessão #25 (2026-11-20) -- [Definindo Escopo da Sessão] (v0.0.6.9)
+## Sessão #25 (2026-11-20) -- Confluência Híbrida (Order Flow + POC) & Supervisor Contínuo (v0.0.6.9)
 
-- [ ] Definir o objetivo e escopo da Sessão #25 com o trader.
+- [x] **Supervisor de Segundo Plano do Signal Logger (`vamod_server.py`)**:
+  - Implementado `signal_logger_supervisor()` com loop assíncrono que detecta, inicializa e ressuscita automaticamente o processo `signal_logger.py` como processo filho do servidor daemon.
+  - Limpeza automática de locks de processo (`data/logger.lock`) em inicializações a frio.
+- [x] **Confluência Híbrida em Tempo Real no Cyber Sniper HUD (`js/modules/signal_hud.js`)**:
+  - Extração matemática do Point of Control (POC) diretamente dos clusters de volume de tick no array `candlesdata` (`extractCandlePOC`).
+  - Classificação de zona de POC: `FUNDO` (absorção passiva de fundo $\le 35\%$), `TOPO` (absorção de topo $\ge 65\%$) ou `MEIO`.
+  - Detecção da regra quantitativa R7 (+20 score se POC no FUNDO para CALL ou TOPO para PUT).
+  - Detecção da regra quantitativa R2 (+15 score se $\ge 4$ candles consecutivos na mesma direção).
+  - Detecção da regra R3 (+10 score por deslocamento favorável de POC entre candles).
+  - Filtro estatístico de horário UTC dourado (+5 score e badge `⭐UTC` se dentro das janelas de alto edge estatístico: 0, 1, 2, 16, 17, 18, 22h UTC).
+  - Classificação e despacho de payload com flag `is_hybrid: true` e lista de `poc_confluences`.
+  - Badges visuais neon dinâmicos na interface do Canvas: `⚡ SUPER OF+POC` no cabeçalho e `⚡ SUPER CALL ▲` / `⚡ SUPER PUT ▼` no botão principal.
+- [x] **Métricas de Forward-Testing Híbrido no Backend (`LiveSimulationManager`)**:
+  - Adicionados campos `is_hybrid` e `poc_confluences` no rastreador de simulações ativas e concluídas.
+  - Cálculo dinâmico de `hybrid_total`, `hybrid_wins`, `hybrid_losses`, `hybrid_win_rate` e `flow_only_win_rate` no resumo de telemetria `/api/simulations`.
+- [x] **Visualização de Assertividade Híbrida no Dashboard (`backtest.html`)**:
+  - Novo card de destaque com contorno ciano: `⚡ WR Híbrido (OF + POC)` exibindo a taxa de vitória exclusiva de operações com confluência dupla.
+  - Tag visual `⚡ HÍBRIDO` adicionada nas linhas da tabela de forward-testing para operações que uniram fluxo e POC.
+- [x] **Controle de Versão e Cache-Busting (`Vamod_Garimpeiro_FK_trader.html` & `javas_MOD_vanilla.js`)**:
+  - Atualização dos scripts de injeção (`v=20261120_hybrid_v1`).
+  - Versão oficial do sistema atualizada para `Ver 0.0.6.9 (Hybrid OF+POC)`.
 
 ---
 

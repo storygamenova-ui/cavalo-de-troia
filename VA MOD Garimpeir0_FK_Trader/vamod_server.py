@@ -88,7 +88,7 @@ class LiveSimulationManager:
         except Exception as e:
             print(f"[SIMULATOR] Erro ao salvar histórico: {e}")
 
-    def add_simulation(self, sig_id, direction, score, mode, candle_time, entry_price, reasons=None):
+    def add_simulation(self, sig_id, direction, score, mode, candle_time, entry_price, reasons=None, is_hybrid=False, poc_confluences=None):
         global LAST_MARKET_RATE
         price = entry_price if (entry_price and float(entry_price) > 0) else (LAST_MARKET_RATE or 0.0)
         now_ts = time.time()
@@ -101,6 +101,8 @@ class LiveSimulationManager:
             "entry_price": float(price),
             "timestamp": now_ts,
             "reasons": reasons or [],
+            "is_hybrid": bool(is_hybrid),
+            "poc_confluences": poc_confluences or [],
             "expiry_timestamp": now_ts + 60,
             "status": "OPEN",
             "exit_price": None,
@@ -109,7 +111,8 @@ class LiveSimulationManager:
             "closed_at": None
         }
         self.active_simulations.append(sim)
-        print(f"[SIMULATOR] 🚀 Nova Entrada Simulada: {direction} (Score: {score}%) a {price:.5f} | Expira em 60s")
+        tag_hyb = " [⚡ SUPER SNIPER HÍBRIDO (OF+POC)]" if is_hybrid else ""
+        print(f"[SIMULATOR] 🚀 Nova Entrada Simulada: {direction} (Score: {score}%){tag_hyb} a {price:.5f} | Expira em 60s")
         return sim
 
     def check_expirations(self, current_rate):
@@ -138,7 +141,8 @@ class LiveSimulationManager:
                 changed = True
                 summary = self.get_summary()
                 res_symbol = "✅ WIN" if sim["result"] == "WIN" else ("❌ LOSS" if sim["result"] == "LOSS" else "⚖️ EMPATE")
-                print(f"[SIMULATOR] {res_symbol} | {sim['direction']} | Entrada: {entry:.5f} -> Saída: {exit_p:.5f} ({pips:+.1f} pips) | Placar Live: {summary['wins']}W / {summary['losses']}L ({summary['win_rate']}%)")
+                hyb_label = " [HÍBRIDO]" if sim.get("is_hybrid") else ""
+                print(f"[SIMULATOR] {res_symbol}{hyb_label} | {sim['direction']} | Entrada: {entry:.5f} -> Saída: {exit_p:.5f} ({pips:+.1f} pips) | Placar Live: {summary['wins']}W / {summary['losses']}L ({summary['win_rate']}%)")
             else:
                 still_active.append(sim)
 
@@ -163,6 +167,16 @@ class LiveSimulationManager:
         put_total = sum(1 for s in puts if s.get("result") in ("WIN", "LOSS"))
         put_wr = round((put_w / put_total * 100), 1) if put_total > 0 else 0.0
 
+        hybrids = [s for s in self.history if s.get("is_hybrid")]
+        hyb_w = sum(1 for s in hybrids if s.get("result") == "WIN")
+        hyb_total = sum(1 for s in hybrids if s.get("result") in ("WIN", "LOSS"))
+        hyb_wr = round((hyb_w / hyb_total * 100), 1) if hyb_total > 0 else 0.0
+
+        flow_only = [s for s in self.history if not s.get("is_hybrid")]
+        flow_w = sum(1 for s in flow_only if s.get("result") == "WIN")
+        flow_total = sum(1 for s in flow_only if s.get("result") in ("WIN", "LOSS"))
+        flow_wr = round((flow_w / flow_total * 100), 1) if flow_total > 0 else 0.0
+
         return {
             "total": total,
             "wins": wins,
@@ -172,7 +186,14 @@ class LiveSimulationManager:
             "call_signals": call_total,
             "call_win_rate": call_wr,
             "put_signals": put_total,
-            "put_win_rate": put_wr
+            "put_win_rate": put_wr,
+            "hybrid_total": hyb_total,
+            "hybrid_wins": hyb_w,
+            "hybrid_losses": hyb_total - hyb_w,
+            "hybrid_win_rate": hyb_wr,
+            "flow_only_total": flow_total,
+            "flow_only_wins": flow_w,
+            "flow_only_win_rate": flow_wr
         }
 
     def get_state(self):
@@ -311,6 +332,37 @@ async def simulation_ticker_loop():
                 SIMULATOR.check_expirations(LAST_MARKET_RATE)
         except Exception:
             pass
+
+
+LOGGER_PROCESS = None
+
+
+async def signal_logger_supervisor():
+    """Mantém o signal_logger.py rodando continuamente em background (POC Engine)."""
+    global LOGGER_PROCESS
+    import sys
+    script_path = os.path.join(BASE_DIR, "signal_logger.py")
+    await asyncio.sleep(2)
+    while True:
+        try:
+            info_file = Path(os.path.join(BASE_DIR, "data", "logger.info.json"))
+            if LOGGER_PROCESS is None or LOGGER_PROCESS.returncode is not None:
+                if info_file.exists():
+                    try:
+                        info_file.unlink()
+                    except Exception:
+                        pass
+                print("[SUPERVISOR] 🔄 Iniciando signal_logger.py em tempo real (POC Engine)...")
+                LOGGER_PROCESS = await asyncio.create_subprocess_exec(
+                    sys.executable, script_path,
+                    stdout=asyncio.subprocess.PIPE,
+                    stderr=asyncio.subprocess.PIPE,
+                    cwd=BASE_DIR
+                )
+            await asyncio.sleep(10)
+        except Exception as e:
+            print(f"[SUPERVISOR] Erro no supervisor de POC: {e}")
+            await asyncio.sleep(15)
 
 
 def log_market_message(message):
@@ -917,6 +969,9 @@ async def process_http(reader, writer):
                 sig_id = f"sig_{int(now_ts)}_{uuid.uuid4().hex[:6]}"
                 
                 # 1. Registra no Motor de Simulação em Tempo Real (Forward Testing)
+                is_hybrid = bool(payload.get("is_hybrid", False))
+                poc_confluences = payload.get("poc_confluences") or []
+
                 SIMULATOR.add_simulation(
                     sig_id=sig_id,
                     direction=direction,
@@ -924,7 +979,9 @@ async def process_http(reader, writer):
                     mode=mode,
                     candle_time=candle_time,
                     entry_price=entry_price,
-                    reasons=reasons
+                    reasons=reasons,
+                    is_hybrid=is_hybrid,
+                    poc_confluences=poc_confluences
                 )
 
                 # 2. Se a auto-execução física estiver ligada, despacha para a ponte stealth
@@ -1167,6 +1224,10 @@ async def main():
     # Inicia motor de monitoramento de simulações em segundo plano
     asyncio.create_task(simulation_ticker_loop())
     print("[SIMULATOR] Motor de Forward Testing Live ativado (intervalo: 1s)")
+
+    # Inicia supervisor de background do signal_logger.py (POC em tempo real)
+    asyncio.create_task(signal_logger_supervisor())
+    print("[SUPERVISOR] Motor de POC em tempo real ativado (signal_logger.py)")
 
     async with http_server:
         await http_server.serve_forever()
