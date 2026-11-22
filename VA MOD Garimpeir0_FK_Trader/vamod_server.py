@@ -88,7 +88,7 @@ class LiveSimulationManager:
         except Exception as e:
             print(f"[SIMULATOR] Erro ao salvar histórico: {e}")
 
-    def add_simulation(self, sig_id, direction, score, mode, candle_time, entry_price, reasons=None, is_hybrid=False, poc_confluences=None, is_ultra_strict=False, timing_sec=None):
+    def add_simulation(self, sig_id, direction, score, mode, candle_time, entry_price, reasons=None, is_hybrid=False, poc_confluences=None, is_ultra_strict=False, timing_sec=None, is_iceberg_absorbed=False):
         global LAST_MARKET_RATE
         price = entry_price if (entry_price and float(entry_price) > 0) else (LAST_MARKET_RATE or 0.0)
         now_ts = time.time()
@@ -104,6 +104,7 @@ class LiveSimulationManager:
             "is_hybrid": bool(is_hybrid),
             "poc_confluences": poc_confluences or [],
             "is_ultra_strict": bool(is_ultra_strict),
+            "is_iceberg_absorbed": bool(is_iceberg_absorbed),
             "timing_sec": timing_sec,
             "expiry_timestamp": now_ts + 60,
             "status": "OPEN",
@@ -113,7 +114,7 @@ class LiveSimulationManager:
             "closed_at": None
         }
         self.active_simulations.append(sim)
-        tag_hyb = " [⚡ ULTRA-SNIPER HÍBRIDO]" if (is_hybrid and is_ultra_strict) else (" [⚡ HÍBRIDO]" if is_hybrid else "")
+        tag_hyb = " [🧊 ICEBERG ABSORVIDO]" if is_iceberg_absorbed else (" [⚡ ULTRA-SNIPER HÍBRIDO]" if (is_hybrid and is_ultra_strict) else (" [⚡ HÍBRIDO]" if is_hybrid else ""))
         timing_str = f" aos {timing_sec}s" if timing_sec is not None else ""
         print(f"[SIMULATOR] 🚀 Nova Entrada Simulada: {direction} (Score: {score}%){tag_hyb}{timing_str} a {price:.5f} | Expira em 60s")
         return sim
@@ -185,6 +186,11 @@ class LiveSimulationManager:
         ultra_total = sum(1 for s in ultras if s.get("result") in ("WIN", "LOSS"))
         ultra_wr = round((ultra_w / ultra_total * 100), 1) if ultra_total > 0 else 0.0
 
+        icebergs = [s for s in self.history if s.get("is_iceberg_absorbed")]
+        iceberg_w = sum(1 for s in icebergs if s.get("result") == "WIN")
+        iceberg_total = sum(1 for s in icebergs if s.get("result") in ("WIN", "LOSS"))
+        iceberg_wr = round((iceberg_w / iceberg_total * 100), 1) if iceberg_total > 0 else 0.0
+
         return {
             "total": total,
             "wins": wins,
@@ -205,7 +211,11 @@ class LiveSimulationManager:
             "ultra_total": ultra_total,
             "ultra_wins": ultra_w,
             "ultra_losses": ultra_total - ultra_w,
-            "ultra_win_rate": ultra_wr
+            "ultra_win_rate": ultra_wr,
+            "iceberg_total": iceberg_total,
+            "iceberg_wins": iceberg_w,
+            "iceberg_losses": iceberg_total - iceberg_w,
+            "iceberg_win_rate": iceberg_wr
         }
 
     def get_state(self):
@@ -984,6 +994,7 @@ async def process_http(reader, writer):
                 is_hybrid = bool(payload.get("is_hybrid", False))
                 poc_confluences = payload.get("poc_confluences") or []
                 is_ultra_strict = bool(payload.get("is_ultra_strict", False))
+                is_iceberg_absorbed = bool(payload.get("is_iceberg_absorbed", False))
                 timing_sec = payload.get("timing_sec")
 
                 SIMULATOR.add_simulation(
@@ -997,7 +1008,8 @@ async def process_http(reader, writer):
                     is_hybrid=is_hybrid,
                     poc_confluences=poc_confluences,
                     is_ultra_strict=is_ultra_strict,
-                    timing_sec=timing_sec
+                    timing_sec=timing_sec,
+                    is_iceberg_absorbed=is_iceberg_absorbed
                 )
 
                 # 2. Se a auto-execução física estiver ligada, despacha para a ponte stealth

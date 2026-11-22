@@ -200,6 +200,11 @@
       <div class="card-wr" id="live-ultra-wr" style="color:#c084fc">—</div>
       <div class="card-sub" id="live-ultra-sub">0 filtrados</div>
     </div>
+    <div class="card" style="border-color:#38bdf8;box-shadow:0 0 10px rgba(56,189,248,.15)">
+      <div class="card-label" style="color:#38bdf8">🧊 WR Iceberg Absorvido</div>
+      <div class="card-wr" id="live-iceberg-wr" style="color:#38bdf8">—</div>
+      <div class="card-sub" id="live-iceberg-sub">0 absorções</div>
+    </div>
     <div class="card green">
       <div class="card-label">Assertividade CALL</div>
       <div class="card-wr" id="live-call-wr">—</div>
@@ -567,6 +572,18 @@ async function loadLiveSimulations() {
       ultraSubEl.textContent = `${sum.ultra_wins || 0}W / ${sum.ultra_losses || 0}L · ${ultraTotal} entradas`;
     }
 
+    const iceWr = sum.iceberg_win_rate || 0;
+    const iceTotal = sum.iceberg_total || 0;
+    const iceEl = document.getElementById('live-iceberg-wr');
+    if (iceEl) {
+      iceEl.innerHTML = (iceTotal > 0 ? iceWr.toFixed(1) : '—') + '<span style="font-size:.7rem">%</span>';
+      iceEl.style.color = iceTotal > 0 ? wrFg(iceWr) : '#38bdf8';
+    }
+    const iceSubEl = document.getElementById('live-iceberg-sub');
+    if (iceSubEl) {
+      iceSubEl.textContent = `${sum.iceberg_wins || 0}W / ${sum.iceberg_losses || 0}L · ${iceTotal} absorções`;
+    }
+
     document.getElementById('live-call-wr').innerHTML =
       (sum.call_signals > 0 ? sum.call_win_rate.toFixed(1) : '—') + '<span style="font-size:.7rem">%</span>';
     document.getElementById('live-call-sub').textContent = `${sum.call_signals || 0} sinais CALL`;
@@ -584,6 +601,7 @@ async function loadLiveSimulations() {
       const reasonsStr = (a.reasons || []).map(r => `<span class="setup-badge">${r}</span>`).join(' ');
       const hybBadge = a.is_hybrid ? `<span class="poc-badge" style="background:#072433;border-color:#38bdf8;color:#38bdf8">⚡ HÍBRIDO</span> ` : '';
       const ultraBadge = a.is_ultra_strict ? `<span class="poc-badge" style="background:#200733;border-color:#c084fc;color:#c084fc">🎯 ULTRA</span> ` : '';
+      const iceBadge = a.is_iceberg_absorbed ? `<span class="poc-badge" style="background:#0c2836;border-color:#38bdf8;color:#38bdf8">🧊 ICEBERG</span> ` : '';
       const timingBadge = a.timing_sec != null ? `<span class="poc-badge" style="background:#0b1d12;border-color:#3afd60;color:#3afd60">⏱️ ${a.timing_sec}s</span> ` : '';
       rowsHtml += `<tr class="tr-open">
         <td>${dtStr}</td>
@@ -594,7 +612,7 @@ async function loadLiveSimulations() {
         <td><span class="badge-timer">⏳ Restam ${a.remaining_seconds}s</span></td>
         <td style="color:var(--y1);font-weight:bold">EM ABERTO</td>
         <td style="color:var(--dim)">...</td>
-        <td style="font-size:.6rem">${ultraBadge}${hybBadge}${timingBadge}${reasonsStr}</td>
+        <td style="font-size:.6rem">${ultraBadge}${hybBadge}${iceBadge}${timingBadge}${reasonsStr}</td>
       </tr>`;
     }
 
@@ -608,6 +626,7 @@ async function loadLiveSimulations() {
       const reasonsStr = (h.reasons || []).map(r => `<span class="setup-badge">${r}</span>`).join(' ');
       const hybBadge = h.is_hybrid ? `<span class="poc-badge" style="background:#072433;border-color:#38bdf8;color:#38bdf8">⚡ HÍBRIDO</span> ` : '';
       const ultraBadge = h.is_ultra_strict ? `<span class="poc-badge" style="background:#200733;border-color:#c084fc;color:#c084fc">🎯 ULTRA</span> ` : '';
+      const iceBadge = h.is_iceberg_absorbed ? `<span class="poc-badge" style="background:#0c2836;border-color:#38bdf8;color:#38bdf8">🧊 ICEBERG</span> ` : '';
       const timingBadge = h.timing_sec != null ? `<span class="poc-badge" style="background:#0b1d12;border-color:#3afd60;color:#3afd60">⏱️ ${h.timing_sec}s</span> ` : '';
       const pipsStr = (h.pips_diff != null) ? `${h.pips_diff > 0 ? '+' : ''}${h.pips_diff.toFixed(1)} pips` : '—';
       const pipsCol = (h.pips_diff > 0) ? 'var(--g1)' : ((h.pips_diff < 0) ? 'var(--r1)' : 'var(--y1)');
@@ -621,7 +640,7 @@ async function loadLiveSimulations() {
         <td style="color:var(--dim);font-size:.6rem">Concluída</td>
         <td class="${resCls}">${h.result}</td>
         <td style="color:${pipsCol};font-weight:bold">${pipsStr}</td>
-        <td style="font-size:.6rem">${ultraBadge}${hybBadge}${timingBadge}${reasonsStr}</td>
+        <td style="font-size:.6rem">${ultraBadge}${hybBadge}${iceBadge}${timingBadge}${reasonsStr}</td>
       </tr>`;
     }
 

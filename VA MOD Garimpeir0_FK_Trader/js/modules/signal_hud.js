@@ -250,6 +250,30 @@ function renderSignalHUD(ctx, canvas, data, candlesdata, odList, all_cd_info, do
             putReasons.push(hasIcebergSell ? '⚡ Absorção Iceberg' : '▼ Stacking Vendedor');
         }
 
+        // ── Confluência Institucional Avançada: Absorção Iceberg por Delta Divergente ──
+        const isCandleBearish = currentClose < currentOpen;
+        const isCandleBullish = currentClose > currentOpen;
+        let isIcebergAbsorbCall = false;
+        let isIcebergAbsorbPut = false;
+
+        // Absorção no Fundo (CALL Reversal):
+        // Preço testa fundo com POC $\le 35\%$ e presença de iceberg de compra OU delta divergente positivo em candle de queda
+        if (pocZone === 'FUNDO' && (hasIcebergBuy || hasStackBuy || (isCandleBearish && candleDelta > 8))) {
+            isIcebergAbsorbCall = true;
+            callScore += 30;
+            callReasons.unshift('🧊 Absorção Iceberg no Fundo');
+            pocConfluences.push('ICE_ABSORB_CALL');
+        }
+
+        // Absorção no Topo (PUT Reversal):
+        // Preço testa topo com POC $\ge 65\%$ e presença de iceberg de venda OU delta divergente negativo em candle de alta
+        if (pocZone === 'TOPO' && (hasIcebergSell || hasStackSell || (isCandleBullish && candleDelta < -8))) {
+            isIcebergAbsorbPut = true;
+            putScore += 30;
+            putReasons.unshift('🧊 Absorção Iceberg no Topo');
+            pocConfluences.push('ICE_ABSORB_PUT');
+        }
+
         // ── Confluências de POC & Estrutura Estatística ──
         // Confluência E: Regra R7 (POC no Fundo / Topo - 68% WR)
         if (pocZone === 'FUNDO') {
@@ -322,6 +346,8 @@ function renderSignalHUD(ctx, canvas, data, candlesdata, odList, all_cd_info, do
             }
         }
 
+        const isIcebergAbsorbed = (isIcebergAbsorbCall && signalDirection === 'CALL') || (isIcebergAbsorbPut && signalDirection === 'PUT');
+
         // Exporta decisão para o Floating Chart e outros módulos
         window._lastSniperDecision = {
             action: ultraBlockedReason ? 'NEUTRAL' : signalDirection,
@@ -338,7 +364,8 @@ function renderSignalHUD(ctx, canvas, data, candlesdata, odList, all_cd_info, do
             isGoldenHour: isGoldenHour,
             isMicroTiming: isMicroTiming,
             isUltraStrict: _ultraSniperStrict,
-            ultraBlockedReason: ultraBlockedReason
+            ultraBlockedReason: ultraBlockedReason,
+            isIcebergAbsorbed: isIcebergAbsorbed
         };
 
         // Disparo sonoro (apenas se sinal forte, janela estrita :52 - :58s e liberado pelo Ultra)
@@ -371,11 +398,12 @@ function renderSignalHUD(ctx, canvas, data, candlesdata, odList, all_cd_info, do
                         utc_hour: utcHour,
                         is_golden_hour: isGoldenHour,
                         is_ultra_strict: _ultraSniperStrict,
+                        is_iceberg_absorbed: isIcebergAbsorbed,
                         timing_sec: currentSec,
                         auto_execute: _isAutoSniperOn
                     })
                 }).then(r => r.json()).then(res => {
-                    const tag = isHybrid ? '[⚡ ULTRA-SNIPER HÍBRIDO 55s]' : (_isAutoSniperOn ? '[SNIPER DISPARO]' : '[SIMULADOR LIVE]');
+                    const tag = isIcebergAbsorbed ? '[🧊 ICEBERG ABSORVIDO]' : (isHybrid ? '[⚡ ULTRA-SNIPER HÍBRIDO 55s]' : (_isAutoSniperOn ? '[SNIPER DISPARO]' : '[SIMULADOR LIVE]'));
                     console.log(`${tag} Sinal despachado para o servidor:`, res);
                 }).catch(err => {
                     console.warn('[SNIPER/SIMULADOR] Falha ao despachar sinal:', err);
@@ -491,22 +519,22 @@ function renderSignalHUD(ctx, canvas, data, candlesdata, odList, all_cd_info, do
             badgeTextColor = '#eab308';
             badgeText = isGoldenHour ? '⚠️ EXIGE POC (FLUXO SÓ)' : '🌙 PAUSA: FORA DO DOURADO';
         } else if (signalDirection === 'CALL') {
-            badgeBg = isMicroTiming ? 'rgba(58,253,96,0.25)' : 'rgba(58,253,96,0.12)';
-            badgeTextColor = isHybrid ? '#38bdf8' : '#3afd60';
+            badgeBg = isMicroTiming ? (isIcebergAbsorbed ? 'rgba(56,189,248,0.30)' : 'rgba(58,253,96,0.25)') : 'rgba(58,253,96,0.12)';
+            badgeTextColor = isIcebergAbsorbed ? '#38bdf8' : (isHybrid ? '#38bdf8' : '#3afd60');
             if (isMicroTiming) {
-                badgeText = isHybrid ? '⚡ DISPARO: CALL ▲' : '🟢 ENTRAR: CALL ▲';
+                badgeText = isIcebergAbsorbed ? '🧊 ICEBERG: CALL ▲' : (isHybrid ? '⚡ DISPARO: CALL ▲' : '🟢 ENTRAR: CALL ▲');
             } else if (currentSec < 52) {
-                badgeText = isHybrid ? `⏳ ARMA CALL (em ${52 - currentSec}s)` : `⏳ AGUARDE :52s`;
+                badgeText = isIcebergAbsorbed ? `🧊 ARMA ICEBERG (em ${52 - currentSec}s)` : (isHybrid ? `⏳ ARMA CALL (em ${52 - currentSec}s)` : `⏳ AGUARDE :52s`);
             } else {
                 badgeText = '⛔ VELA EXPIRADA';
             }
         } else if (signalDirection === 'PUT') {
-            badgeBg = isMicroTiming ? 'rgba(245,67,67,0.25)' : 'rgba(245,67,67,0.12)';
-            badgeTextColor = isHybrid ? '#f472b6' : '#f54343';
+            badgeBg = isMicroTiming ? (isIcebergAbsorbed ? 'rgba(244,114,182,0.30)' : 'rgba(245,67,67,0.25)') : 'rgba(245,67,67,0.12)';
+            badgeTextColor = isIcebergAbsorbed ? '#f472b6' : (isHybrid ? '#f472b6' : '#f54343');
             if (isMicroTiming) {
-                badgeText = isHybrid ? '⚡ DISPARO: PUT ▼' : '🔴 ENTRAR: PUT ▼';
+                badgeText = isIcebergAbsorbed ? '🧊 ICEBERG: PUT ▼' : (isHybrid ? '⚡ DISPARO: PUT ▼' : '🔴 ENTRAR: PUT ▼');
             } else if (currentSec < 52) {
-                badgeText = isHybrid ? `⏳ ARMA PUT (em ${52 - currentSec}s)` : `⏳ AGUARDE :52s`;
+                badgeText = isIcebergAbsorbed ? `🧊 ARMA ICEBERG (em ${52 - currentSec}s)` : (isHybrid ? `⏳ ARMA PUT (em ${52 - currentSec}s)` : `⏳ AGUARDE :52s`);
             } else {
                 badgeText = '⛔ VELA EXPIRADA';
             }

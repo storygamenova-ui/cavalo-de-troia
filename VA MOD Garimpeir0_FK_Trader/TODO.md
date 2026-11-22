@@ -1,13 +1,41 @@
 # TODO VAMOD
 
-Atualizado em: 2026-11-20 (Sessão #26 -- CONCLUÍDA)
+Atualizado em: 2026-11-22 (Sessão #27 -- CONCLUÍDA)
 
 ## Status atual
 
-v0.0.7.0 (Ultra-Sniper Engine: Micro-Timing 52s-58s + Purga de Horários Dourados) — Blindagem estatística de alta precisão contra falsos rompimentos e horários de baixo edge:
-1. **Micro-Timing Cirúrgico de Fechamento de Vela (52s–58s)**: O Cyber Sniper HUD agora trava o disparo de ordens e alertas sonoros nos segundos finais do candle M1. O sistema previne entradas prematuras aos 15s-30s onde o POC e Delta ainda são voláteis, disparando no ponto de confirmação máxima de absorção.
-2. **Modo Ultra-Sniper Strict (`U`)**: Trava comutável (tecla `U` ou badge no HUD) que bloqueia sumariamente operações fora das janelas de alto edge estatístico (0, 1, 2, 16, 17, 18 e 22h UTC) e exige obrigatoriamente confluência híbrida (Order Flow + POC) com score $\ge 80\%$.
-3. **Métricas de Assertividade Ultra no Backtester**: Novo card `🎯 WR Ultra-Sniper (55s)` em roxo elétrico e badges `🎯 ULTRA` e `⏱️ 55s` rastreando a eficácia das entradas com micro-timing.
+v0.0.7.1 (Iceberg Delta Absorption Engine) — Algoritmo institucional de absorção de ordens com detecção cruzada de Delta Divergente e Point of Control (POC):
+1. **Detecção Institucional de Absorção Iceberg (`signal_hud.js`)**: Algoritmo que identifica quando o preço tenta romper mínimas/máximas, mas é absorvido por ordens passivas gigantes no livro de ofertas (DOM) ou por reversão de Delta divergente (ex: candle em queda com delta comprador agressivo $+8$, ou candle em alta com delta vendedor agressivo $-8$).
+2. **Reversão de Alta Probabilidade (Score +30 & Badge Neon `🧊 ICEBERG`)**: Sinais de absorção ganham bônus de pontuação, exibem o badge temático `🧊 ICEBERG: CALL ▲` / `🧊 ICEBERG: PUT ▼` e disparam confirmação de exaustão institucional.
+3. **Métricas de Assertividade Iceberg no Dashboard (`backtest.html`)**: Card dedicado `🧊 WR Iceberg Absorvido` e badges visuais nas tabelas live de simulação.
+
+---
+
+## Sessão #27 (2026-11-22) -- Algoritmo de Absorção Iceberg por Delta Divergente (v0.0.7.1)
+
+- [x] **Modelagem da Absorção Iceberg por Delta Divergente (`js/modules/signal_hud.js`)**:
+  - Cruzamento de 3 fatores para CALL Reversal:
+    1. POC posicionado no FUNDO ($\le 35\%$, Regra R7).
+    2. Presença de Iceberg no book inferior (`hasIcebergBuy` / `hasStackBuy`) OU Divergência de Delta (candle de baixa com `candleDelta > 8`).
+    3. Confirmação de esgotamento vendedor contra barreira compradora passiva (+30 score, tag `ICE_ABSORB_CALL`).
+  - Cruzamento de 3 fatores para PUT Reversal:
+    1. POC posicionado no TOPO ($\ge 65\%$, Regra R7 Inversa).
+    2. Presença de Iceberg no book superior (`hasIcebergSell` / `hasStackSell`) OU Divergência de Delta (candle de alta com `candleDelta < -8`).
+    3. Confirmação de esgotamento comprador contra barreira vendedora passiva (+30 score, tag `ICE_ABSORB_PUT`).
+- [x] **Renderização Temática no Cyber Sniper HUD (`js/modules/signal_hud.js`)**:
+  - Botão central do HUD com cor de destaque ciano/rosa e texto `🧊 ICEBERG: CALL ▲` / `🧊 ICEBERG: PUT ▼`.
+  - Motivo de entrada prioritário: `🧊 Absorção Iceberg no Fundo` / `🧊 Absorção Iceberg no Topo`.
+  - Flag `is_iceberg_absorbed` despachada no payload do `/api/signal`.
+- [x] **Métricas de Forward-Testing no Backend (`vamod_server.py`)**:
+  - `add_simulation` atualizado com o campo booleano `is_iceberg_absorbed`.
+  - `get_summary()` computa dinamicamente: `iceberg_total`, `iceberg_wins`, `iceberg_losses` e `iceberg_win_rate`.
+  - Tag de console dedicada: `[SIMULATOR] 🚀 Nova Entrada Simulada: CALL (Score: 95%) [🧊 ICEBERG ABSORVIDO] a 641.86720`.
+- [x] **Visualização no Dashboard de Backtesting (`backtest.html`)**:
+  - Novo card de telemetria: `🧊 WR Iceberg Absorvido` com contorno ciano.
+  - Badge visual `🧊 ICEBERG` inserida nas linhas da tabela de forward-testing.
+- [x] **Controle de Versão e Cache-Busting (`Vamod_Garimpeiro_FK_trader.html` & `javas_MOD_vanilla.js`)**:
+  - Versão oficial do sistema atualizada para `Ver 0.0.7.1 (Iceberg Absorption)`.
+  - Scripts atualizados com tag de cache `v=20261122_iceberg_v1`.
 
 ---
 
