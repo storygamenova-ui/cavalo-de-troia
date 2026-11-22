@@ -1,13 +1,39 @@
 # TODO VAMOD
 
-Atualizado em: 2026-11-22 (Sessão #27 -- CONCLUÍDA)
+Atualizado em: 2026-11-22 (Sessão #28 -- CONCLUÍDA)
 
 ## Status atual
 
-v0.0.7.1 (Iceberg Delta Absorption Engine) — Algoritmo institucional de absorção de ordens com detecção cruzada de Delta Divergente e Point of Control (POC):
-1. **Detecção Institucional de Absorção Iceberg (`signal_hud.js`)**: Algoritmo que identifica quando o preço tenta romper mínimas/máximas, mas é absorvido por ordens passivas gigantes no livro de ofertas (DOM) ou por reversão de Delta divergente (ex: candle em queda com delta comprador agressivo $+8$, ou candle em alta com delta vendedor agressivo $-8$).
-2. **Reversão de Alta Probabilidade (Score +30 & Badge Neon `🧊 ICEBERG`)**: Sinais de absorção ganham bônus de pontuação, exibem o badge temático `🧊 ICEBERG: CALL ▲` / `🧊 ICEBERG: PUT ▼` e disparam confirmação de exaustão institucional.
-3. **Métricas de Assertividade Iceberg no Dashboard (`backtest.html`)**: Card dedicado `🧊 WR Iceberg Absorvido` e badges visuais nas tabelas live de simulação.
+v0.0.7.2 (5-Pillar Sniper Evolution) — Consolidação dos 5 pilares de refinamento baseados na telemetria real de tela:
+1. **Modo Educativo Inteligente Fora do Horário Dourado (`signal_hud.js`)**: O HUD não fica mais cego fora das janelas de ouro UTC. No modo `DEMO`, ele continua calculando e exibindo os sinais e confluências com advertência visual `🟡 DEMO (OFF-UTC)`, permitindo treino e simulação ininterruptos. No modo `REAL`, a blindagem total de capital permanece intacta (`🌙 REAL BLOQUEADO`).
+2. **Thin Book Shield contra Vácuo de Liquidez (`dom_panel.js` & `signal_hud.js`)**: O DOM Ladder e o HUD agora monitoram o volume total de contratos no book. Se o book tiver $< 15$ contratos, o sistema sinaliza `💧 Vácuo no Book` e aplica penalidade preventiva de score contra manipulações de spread.
+3. **Gatilho de Reversão à Micro-VWAP Esticada (`signal_hud.js`)**: Detecção de Mean Reversion quando o preço estica mais de $2.2$ pips longe da Micro-VWAP ancorada e cravando POC no extremo com absorção.
+4. **Setas Neon de Entrada no Gráfico Flutuante (`floating_chart.js`)**: Desenho de setas direcionais estilizadas (▲ verde neon / ▼ vermelha neon) com efeito pulsante durante a janela de disparo (:52-:58s) e tag `🧊ICE` na vela de entrada.
+5. **Persistência e Posição Padrão Inteligente da Janela Flutuante (`floating_chart.js`)**: A janela flutuante agora abre por padrão perfeitamente posicionada ao lado do DOM sem sobrepor o Volume Profile e memoriza sua posição X/Y no `localStorage`.
+
+---
+
+## Sessão #28 (2026-11-22) -- 5 Pilares de Evolução Cirúrgica da Interface & Motor (v0.0.7.2)
+
+- [x] **Pilar 1: Modo Educativo Fora da Janela Dourada (`js/modules/signal_hud.js`)**:
+  - Segregação de proteção: Conta REAL mantém bloqueio restrito de capital; Conta DEMO exibe sinais normalmente com badge âmbar `🟡 DEMO: CALL ▲ (OFF-UTC)`.
+  - Disparo de telemetria para o simulador live mantido para enriquecer o banco estatístico.
+- [x] **Pilar 2: Thin Book Shield de Liquidez (`js/modules/dom_panel.js` & `signal_hud.js`)**:
+  - Contagem do volume total visível de ordens limitadas (`totalDomVol`).
+  - Indicador visual `💧 X ctrs` em amarelo no cabeçalho do DOM Ladder quando $<15$ contratos.
+  - Penalidade de -12 pontos no score do HUD e motivo explícito de alerta contra vácuo de liquidez.
+- [x] **Pilar 3: Gatilho de Reversão à Micro-VWAP Esticada (`js/modules/signal_hud.js`)**:
+  - Cálculo de estiramento em pips: `vwapDiffPips = (currentClose - microVWAP) * 100000`.
+  - Confluência de reversão quando $|vwapDiffPips| > 2.2$ pips alinhado com absorção de POC (+25 score, tag `VWAP_STRETCH`).
+- [x] **Pilar 4: Setas Neon Direto nos Candles Flutuantes (`js/modules/floating_chart.js`)**:
+  - Renderização de setas elegantes (▲ / ▼) com glow neon ativo na base/topo da vela atual.
+  - Tag visual `🧊ICE` exibida diretamente na vela quando confirmada absorção iceberg.
+- [x] **Pilar 5: Posicionamento Inteligente e Persistência da Janela Flutuante (`js/modules/floating_chart.js`)**:
+  - Nova posição padrão calculada dinamicamente à esquerda do DOM (`window.innerWidth - 354 - 630`).
+  - Salvamento e recuperação persistente de coordenadas X, Y no `localStorage`.
+- [x] **Controle de Versão e Cache-Busting (`Vamod_Garimpeiro_FK_trader.html` & `javas_MOD_vanilla.js`)**:
+  - Versão oficial atualizada para `Ver 0.0.7.2 (5-Pillar Sniper Evolution)`.
+  - Scripts sincronizados com `v=20261122_evol_v2`.
 
 ---
 

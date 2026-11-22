@@ -184,10 +184,17 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
             window._vamod_dom_hist[e.price] = { vol: e.totalVol, time: Date.now() };
         }
 
-        // 5. Iceberg / Extreme Absorption Detection
+        // 5. Iceberg / Extreme Absorption Detection & Thin Book Shield (Item 2)
         let totalDomVol = 0;
         for (let e of odList) totalDomVol += e.totalVol;
         let avgLvlVol = odList.length > 0 ? (totalDomVol / odList.length) : 0;
+        const isThinBook = totalDomVol < 15;
+        window._vamod_dom_liquidity = {
+            totalVol: totalDomVol,
+            isThin: isThinBook,
+            status: isThinBook ? 'THIN' : 'HEALTHY'
+        };
+
         for (let e of odList) {
             e.isIceberg = (e.totalVol >= 12 && e.totalVol >= avgLvlVol * 2.0);
         }
@@ -330,6 +337,13 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
             ctx.fillStyle = trendColor;
             ctx.textAlign = 'right';
             ctx.fillText(trendStr, panelX + PANEL_W - PAD_X - 4, hdrY + 11);
+
+            // Indicador Thin Book Shield (💧 Vácuo / 🌊 Líquido)
+            if (isThinBook) {
+                ctx.font = 'bold 8.5px "Segoe UI", Arial';
+                ctx.fillStyle = '#f59e0b';
+                ctx.fillText(`💧 ${totalDomVol} ctrs`, panelX + PANEL_W - PAD_X - 42, hdrY + 11);
+            }
             ctx.textAlign = 'left';
 
             const tugBarW = PANEL_W - PAD_X * 2;

@@ -140,7 +140,7 @@ function renderSignalHUD(ctx, canvas, data, candlesdata, odList, all_cd_info, do
         const buyPct = totalVol > 0 ? Math.round((buyVolTotal / totalVol) * 100) : 50;
         const sellPct = 100 - buyPct;
 
-        // 3. Micro-VWAP da vela atual
+        // 3. Micro-VWAP da vela atual e Estiramento Institucional (Item 3)
         let vwapSumP = 0;
         let vwapSumV = 0;
         const ticks0 = data[0].tick;
@@ -150,6 +150,9 @@ function renderSignalHUD(ctx, canvas, data, candlesdata, odList, all_cd_info, do
             vwapSumV += 1;
         }
         const microVWAP = vwapSumV > 0 ? (vwapSumP / vwapSumV) : currentClose;
+        const vwapDiffPips = (currentClose - microVWAP) * 100000;
+        const isVwapOverstretchedBuy  = vwapDiffPips < -2.2; // Preço muito esticado abaixo da VWAP
+        const isVwapOverstretchedSell = vwapDiffPips > 2.2;  // Preço muito esticado acima da VWAP
 
         // 4. Delta da barra atual (CD)
         let candleDelta = 0;
@@ -158,6 +161,9 @@ function renderSignalHUD(ctx, canvas, data, candlesdata, odList, all_cd_info, do
         } else {
             candleDelta = buyVolTotal - sellVolTotal;
         }
+
+        // Filtro Thin Book Shield (Item 2)
+        const isThinBook = totalVol < 15;
 
         // =========================================================================
         // 4.5. ANÁLISE DE POINT OF CONTROL (POC) & ESTRUTURA QUANTITATIVA
@@ -229,6 +235,21 @@ function renderSignalHUD(ctx, canvas, data, candlesdata, odList, all_cd_info, do
         } else if (currentClose < microVWAP) {
             putScore += 20;
             putReasons.push('Preço < Micro-VWAP');
+        }
+
+        // Confluência B.2: Gatilho de Reversão à Micro-VWAP Esticada (Item 3)
+        let isVwapReversalCall = false;
+        let isVwapReversalPut = false;
+        if (isVwapOverstretchedBuy && (pocZone === 'FUNDO' || candleDelta > 0 || hasIcebergBuy)) {
+            isVwapReversalCall = true;
+            callScore += 25;
+            callReasons.unshift(`🎯 Reversão VWAP (${Math.abs(vwapDiffPips).toFixed(1)}p esticado)`);
+            pocConfluences.push('VWAP_STRETCH_CALL');
+        } else if (isVwapOverstretchedSell && (pocZone === 'TOPO' || candleDelta < 0 || hasIcebergSell)) {
+            isVwapReversalPut = true;
+            putScore += 25;
+            putReasons.unshift(`🎯 Reversão VWAP (+${vwapDiffPips.toFixed(1)}p esticado)`);
+            pocConfluences.push('VWAP_STRETCH_PUT');
         }
 
         // Confluência C: Delta da Vela
@@ -313,6 +334,12 @@ function renderSignalHUD(ctx, canvas, data, candlesdata, odList, all_cd_info, do
             }
         }
 
+        // Penalidade Thin Book Shield: se o livro tiver < 15 contratos totais, reduz pontuação por risco de slippage
+        if (isThinBook) {
+            callScore = Math.max(0, callScore - 12);
+            putScore = Math.max(0, putScore - 12);
+        }
+
         // Determinação do Sinal
         let signalDirection = 'NEUTRAL';
         let signalScore = 0;
@@ -324,29 +351,44 @@ function renderSignalHUD(ctx, canvas, data, candlesdata, odList, all_cd_info, do
         if (callScore >= minScoreThreshold && callScore > putScore) {
             signalDirection = 'CALL';
             signalScore = Math.min(99, callScore);
-            activeReasons = callReasons;
-            isHybrid = pocConfluences.some(r => r.includes('CALL') || r.includes('FUNDO') || r.includes('SUBIU'));
+            activeReasons = isThinBook ? ['💧 Alerta: Book Vazio (<15 contratos)', ...callReasons] : callReasons;
+            isHybrid = pocConfluences.some(r => r.includes('CALL') || r.includes('FUNDO') || r.includes('SUBIU') || r.includes('VWAP'));
         } else if (putScore >= minScoreThreshold && putScore > callScore) {
             signalDirection = 'PUT';
             signalScore = Math.min(99, putScore);
-            activeReasons = putReasons;
-            isHybrid = pocConfluences.some(r => r.includes('PUT') || r.includes('TOPO') || r.includes('CAIU'));
+            activeReasons = isThinBook ? ['💧 Alerta: Book Vazio (<15 contratos)', ...putReasons] : putReasons;
+            isHybrid = pocConfluences.some(r => r.includes('PUT') || r.includes('TOPO') || r.includes('CAIU') || r.includes('VWAP'));
         } else {
             signalScore = Math.max(callScore, putScore);
-            activeReasons = ['Aguardando confluência tripla...'];
+            activeReasons = isThinBook ? ['💧 Book Vazio: Aguardando liquidez...'] : ['Aguardando confluência tripla...'];
         }
 
-        // Bloqueio Ultra-Sniper Strict: Se fora de Golden Hour ou não-híbrido
+        // ── Ajuste Inteligente Ultra-Sniper Strict (Item 1) ──
+        // No modo REAL: bloqueio estrito total fora de horário para blindagem de banca.
+        // No modo DEMO: não cega o trader; exibe confluência com tag de risco educativo e registra no forward-testing!
         let ultraBlockedReason = null;
+        let isOffGoldenWarning = false;
+
         if (_ultraSniperStrict) {
             if (!isGoldenHour) {
-                ultraBlockedReason = '🌙 FORA DA JANELA DOURADA (0,1,2,16,17,18,22h UTC)';
+                if (_sniperMode === 'REAL') {
+                    ultraBlockedReason = '🌙 FORA DO DOURADO (REAL BLOQUEADO)';
+                } else {
+                    isOffGoldenWarning = true;
+                }
             } else if (signalDirection !== 'NEUTRAL' && !isHybrid) {
-                ultraBlockedReason = '⚠️ EXIGE CONFLUÊNCIA DE POC (FLUXO ISOLADO)';
+                if (_sniperMode === 'REAL') {
+                    ultraBlockedReason = '⚠️ EXIGE CONFLUÊNCIA DE POC (FLUXO ISOLADO)';
+                } else {
+                    isOffGoldenWarning = true;
+                }
             }
         }
 
         const isIcebergAbsorbed = (isIcebergAbsorbCall && signalDirection === 'CALL') || (isIcebergAbsorbPut && signalDirection === 'PUT');
+        const effectiveReasons = isOffGoldenWarning 
+            ? ['⚠️ Fora da Janela Dourada (Modo Treino)', ...activeReasons]
+            : (ultraBlockedReason ? [ultraBlockedReason, ...activeReasons] : activeReasons);
 
         // Exporta decisão para o Floating Chart e outros módulos
         window._lastSniperDecision = {
@@ -355,7 +397,7 @@ function renderSignalHUD(ctx, canvas, data, candlesdata, odList, all_cd_info, do
             score: signalScore,
             callScore: callScore,
             putScore: putScore,
-            reasons: ultraBlockedReason ? [ultraBlockedReason, ...activeReasons] : activeReasons,
+            reasons: effectiveReasons,
             buyPct: buyPct,
             isEntryWindow: isEntryWindow && !ultraBlockedReason,
             candleId: candleId,
@@ -365,10 +407,11 @@ function renderSignalHUD(ctx, canvas, data, candlesdata, odList, all_cd_info, do
             isMicroTiming: isMicroTiming,
             isUltraStrict: _ultraSniperStrict,
             ultraBlockedReason: ultraBlockedReason,
+            isOffGoldenWarning: isOffGoldenWarning,
             isIcebergAbsorbed: isIcebergAbsorbed
         };
 
-        // Disparo sonoro (apenas se sinal forte, janela estrita :52 - :58s e liberado pelo Ultra)
+        // Disparo sonoro (apenas se sinal forte, janela estrita :52 - :58s e liberado)
         if (isMicroTiming && signalDirection !== 'NEUTRAL' && signalScore >= minScoreThreshold && !ultraBlockedReason) {
             if (_lastSoundCandleId !== candleId) {
                 _lastSoundCandleId = candleId;
@@ -389,7 +432,7 @@ function renderSignalHUD(ctx, canvas, data, candlesdata, odList, all_cd_info, do
                         mode: _sniperMode,
                         candleTime: candleId,
                         entryPrice: currentClose,
-                        reasons: activeReasons,
+                        reasons: effectiveReasons,
                         buyPct: buyPct,
                         delta: candleDelta,
                         microVWAP: microVWAP,
@@ -398,9 +441,10 @@ function renderSignalHUD(ctx, canvas, data, candlesdata, odList, all_cd_info, do
                         utc_hour: utcHour,
                         is_golden_hour: isGoldenHour,
                         is_ultra_strict: _ultraSniperStrict,
+                        is_off_golden_warning: isOffGoldenWarning,
                         is_iceberg_absorbed: isIcebergAbsorbed,
                         timing_sec: currentSec,
-                        auto_execute: _isAutoSniperOn
+                        auto_execute: _isAutoSniperOn && !ultraBlockedReason
                     })
                 }).then(r => r.json()).then(res => {
                     const tag = isIcebergAbsorbed ? '[🧊 ICEBERG ABSORVIDO]' : (isHybrid ? '[⚡ ULTRA-SNIPER HÍBRIDO 55s]' : (_isAutoSniperOn ? '[SNIPER DISPARO]' : '[SIMULADOR LIVE]'));
@@ -517,26 +561,38 @@ function renderSignalHUD(ctx, canvas, data, candlesdata, odList, all_cd_info, do
         if (ultraBlockedReason) {
             badgeBg = 'rgba(234,179,8,0.12)';
             badgeTextColor = '#eab308';
-            badgeText = isGoldenHour ? '⚠️ EXIGE POC (FLUXO SÓ)' : '🌙 PAUSA: FORA DO DOURADO';
+            badgeText = isGoldenHour ? '⚠️ EXIGE POC (FLUXO SÓ)' : '🌙 PAUSA: REAL PROTEGIDO';
         } else if (signalDirection === 'CALL') {
-            badgeBg = isMicroTiming ? (isIcebergAbsorbed ? 'rgba(56,189,248,0.30)' : 'rgba(58,253,96,0.25)') : 'rgba(58,253,96,0.12)';
-            badgeTextColor = isIcebergAbsorbed ? '#38bdf8' : (isHybrid ? '#38bdf8' : '#3afd60');
-            if (isMicroTiming) {
-                badgeText = isIcebergAbsorbed ? '🧊 ICEBERG: CALL ▲' : (isHybrid ? '⚡ DISPARO: CALL ▲' : '🟢 ENTRAR: CALL ▲');
-            } else if (currentSec < 52) {
-                badgeText = isIcebergAbsorbed ? `🧊 ARMA ICEBERG (em ${52 - currentSec}s)` : (isHybrid ? `⏳ ARMA CALL (em ${52 - currentSec}s)` : `⏳ AGUARDE :52s`);
+            if (isOffGoldenWarning) {
+                badgeBg = 'rgba(245,158,11,0.18)';
+                badgeTextColor = '#fbbf24';
+                badgeText = isMicroTiming ? '🟡 DEMO: CALL ▲ (OFF-UTC)' : `⏳ DEMO ARMA CALL (${52 - currentSec}s)`;
             } else {
-                badgeText = '⛔ VELA EXPIRADA';
+                badgeBg = isMicroTiming ? (isIcebergAbsorbed ? 'rgba(56,189,248,0.30)' : 'rgba(58,253,96,0.25)') : 'rgba(58,253,96,0.12)';
+                badgeTextColor = isIcebergAbsorbed ? '#38bdf8' : (isHybrid ? '#38bdf8' : '#3afd60');
+                if (isMicroTiming) {
+                    badgeText = isIcebergAbsorbed ? '🧊 ICEBERG: CALL ▲' : (isHybrid ? '⚡ DISPARO: CALL ▲' : '🟢 ENTRAR: CALL ▲');
+                } else if (currentSec < 52) {
+                    badgeText = isIcebergAbsorbed ? `🧊 ARMA ICEBERG (em ${52 - currentSec}s)` : (isHybrid ? `⏳ ARMA CALL (em ${52 - currentSec}s)` : `⏳ AGUARDE :52s`);
+                } else {
+                    badgeText = '⛔ VELA EXPIRADA';
+                }
             }
         } else if (signalDirection === 'PUT') {
-            badgeBg = isMicroTiming ? (isIcebergAbsorbed ? 'rgba(244,114,182,0.30)' : 'rgba(245,67,67,0.25)') : 'rgba(245,67,67,0.12)';
-            badgeTextColor = isIcebergAbsorbed ? '#f472b6' : (isHybrid ? '#f472b6' : '#f54343');
-            if (isMicroTiming) {
-                badgeText = isIcebergAbsorbed ? '🧊 ICEBERG: PUT ▼' : (isHybrid ? '⚡ DISPARO: PUT ▼' : '🔴 ENTRAR: PUT ▼');
-            } else if (currentSec < 52) {
-                badgeText = isIcebergAbsorbed ? `🧊 ARMA ICEBERG (em ${52 - currentSec}s)` : (isHybrid ? `⏳ ARMA PUT (em ${52 - currentSec}s)` : `⏳ AGUARDE :52s`);
+            if (isOffGoldenWarning) {
+                badgeBg = 'rgba(245,158,11,0.18)';
+                badgeTextColor = '#fbbf24';
+                badgeText = isMicroTiming ? '🟡 DEMO: PUT ▼ (OFF-UTC)' : `⏳ DEMO ARMA PUT (${52 - currentSec}s)`;
             } else {
-                badgeText = '⛔ VELA EXPIRADA';
+                badgeBg = isMicroTiming ? (isIcebergAbsorbed ? 'rgba(244,114,182,0.30)' : 'rgba(245,67,67,0.25)') : 'rgba(245,67,67,0.12)';
+                badgeTextColor = isIcebergAbsorbed ? '#f472b6' : (isHybrid ? '#f472b6' : '#f54343');
+                if (isMicroTiming) {
+                    badgeText = isIcebergAbsorbed ? '🧊 ICEBERG: PUT ▼' : (isHybrid ? '⚡ DISPARO: PUT ▼' : '🔴 ENTRAR: PUT ▼');
+                } else if (currentSec < 52) {
+                    badgeText = isIcebergAbsorbed ? `🧊 ARMA ICEBERG (em ${52 - currentSec}s)` : (isHybrid ? `⏳ ARMA PUT (em ${52 - currentSec}s)` : `⏳ AGUARDE :52s`);
+                } else {
+                    badgeText = '⛔ VELA EXPIRADA';
+                }
             }
         }
 
