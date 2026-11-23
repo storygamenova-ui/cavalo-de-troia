@@ -188,19 +188,28 @@ function renderSignalHUD(ctx, canvas, data, candlesdata, odList, all_cd_info, do
 
         // // VAMOD VWAP V2: Aplicação do Delta Bias Institucional via all_cd_info
         let institutionalVWAP = microVWAP;
+        
+        // Detecção de escala decimal dinâmica para ativos com alta precisão (Forex 5 decimais vs Cripto/Sintéticos 10 decimais)
+        const closeStr = String(currentClose);
+        const decPart = closeStr.split('.')[1] || '';
+        const numDecimals = decPart.length;
+        let pipMultiplier = 100000;
+        if (numDecimals >= 9) pipMultiplier = 10000000;
+        else if (numDecimals >= 7) pipMultiplier = 1000000;
+
         if (all_cd_info && all_cd_info.length > 0 && all_cd_info[0] && all_cd_info[0].totalVol > 0) {
             const cdTotalVol = all_cd_info[0].totalVol;
             const cdDelta = all_cd_info[0].delta || 0;
             const deltaBias = cdDelta / cdTotalVol; // Variação normalizada [-1, +1]
 
-            // Bias leve institucional (deslocamento sutil em pipettes, sem alterar escala)
-            const pipScale = 0.00001;
+            // Bias leve institucional (deslocamento sutil em pipettes, adaptado à precisão do ativo)
+            const pipScale = 1 / pipMultiplier;
             const biasOffset = deltaBias * (0.35 * pipScale);
             institutionalVWAP = microVWAP + biasOffset;
             microVWAP = institutionalVWAP;
         }
 
-        const vwapDiffPips = (currentClose - microVWAP) * 100000;
+        const vwapDiffPips = (currentClose - microVWAP) * pipMultiplier;
         const isVwapOverstretchedBuy  = vwapDiffPips < -2.2; // Preço muito esticado abaixo da VWAP
         const isVwapOverstretchedSell = vwapDiffPips > 2.2;  // Preço muito esticado acima da VWAP
 

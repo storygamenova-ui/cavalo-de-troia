@@ -1160,11 +1160,11 @@
             }
 
             // ==============================================================
-            // OVERLAY: LINHA CONTÍNUA DE MICRO-VWAP ANCORADA (#e040fb)
+            // OVERLAY: LINHA CONTÍNUA DE MICRO-VWAP DINÂMICA (ROLLING 6 VELAS #e040fb)
             // ==============================================================
             if (config.overlays.vwap) {
-                let cumVol = 0, cumPV = 0;
                 let vwapPoints = [];
+                const ROLLING_WINDOW = 6; // Janela móvel de micro-ciclo institucional
 
                 // Percorremos cronologicamente (da vela mais antiga idx = total - 1 até a mais recente idx = 0)
                 for (let idx = total - 1; idx >= 0; idx--) {
@@ -1172,41 +1172,40 @@
                     const col = (total - 1) - idx;
                     const cx = col * slotWidth + slotWidth / 2;
 
-                    let addedVol = 0, addedPV = 0;
+                    let winVol = 0, winPV = 0;
+                    const startIdx = Math.min(total - 1, idx + ROLLING_WINDOW - 1);
 
-                    // Busca volumes por nível no cachedAllCdInfo ou cachedCandlesData
-                    if (cachedAllCdInfo && cachedAllCdInfo[c.origIndex] && cachedAllCdInfo[c.origIndex].levels) {
-                        const lvs = cachedAllCdInfo[c.origIndex].levels;
-                        for (let l = 0; l < lvs.length; l++) {
-                            const lv = lvs[l];
-                            if (lv.vol > 0) {
-                                addedVol += lv.vol;
-                                addedPV += lv.price * lv.vol;
+                    for (let w = startIdx; w >= idx; w--) {
+                        const cw = validCandles[w];
+                        if (cachedAllCdInfo && cachedAllCdInfo[cw.origIndex] && cachedAllCdInfo[cw.origIndex].levels) {
+                            const lvs = cachedAllCdInfo[cw.origIndex].levels;
+                            for (let l = 0; l < lvs.length; l++) {
+                                const lv = lvs[l];
+                                if (lv.vol > 0) {
+                                    winVol += lv.vol;
+                                    winPV += lv.price * lv.vol;
+                                }
                             }
-                        }
-                    } else if (cachedCandlesData && cachedCandlesData[c.origIndex]) {
-                        const cLevels = cachedCandlesData[c.origIndex];
-                        for (let l = 0; l < cLevels.length; l++) {
-                            const p = Number(cLevels[l][0]);
-                            const v = Number(cLevels[l][1]) || 0;
-                            if (v > 0) {
-                                addedVol += v;
-                                addedPV += p * v;
+                        } else if (cachedCandlesData && cachedCandlesData[cw.origIndex]) {
+                            const cLevels = cachedCandlesData[cw.origIndex];
+                            for (let l = 0; l < cLevels.length; l++) {
+                                const p = Number(cLevels[l][0]);
+                                const v = Number(cLevels[l][1]) || 0;
+                                if (v > 0) {
+                                    winVol += v;
+                                    winPV += p * v;
+                                }
                             }
+                        } else {
+                            const typPrice = (cw.high + cw.low + cw.close) / 3;
+                            const v = cw.tickCount || 1;
+                            winVol += v;
+                            winPV += typPrice * v;
                         }
-                    } else {
-                        // Fallback usando preço típico da vela ponderado por tickCount
-                        const typPrice = (c.high + c.low + c.close) / 3;
-                        const v = c.tickCount || 1;
-                        addedVol += v;
-                        addedPV += typPrice * v;
                     }
 
-                    cumVol += addedVol;
-                    cumPV += addedPV;
-
-                    if (cumVol > 0) {
-                        const vwapPrice = cumPV / cumVol;
+                    if (winVol > 0) {
+                        const vwapPrice = winPV / winVol;
                         const vy = priceToY(vwapPrice);
                         vwapPoints.push({ x: cx, y: vy, price: vwapPrice });
                     }

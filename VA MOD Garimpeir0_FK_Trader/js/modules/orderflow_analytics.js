@@ -161,22 +161,29 @@ function renderOrderFlowAnalytics(ctx, canvas, all_cd_info, details, vwap_on) {
     }
     ctx.setLineDash([]);
 
-    // Micro-VWAP Ancorada
+    // Micro-VWAP Dinâmica (Rolling 6 Velas)
     if (vwap_on === 1) {
-        let cumVol = 0, cumPV = 0;
         let vwapPath = [];
+        const ROLLING_WINDOW = 6;
+
         for (let k = all_cd_info.length - 1; k >= 0; k--) {
-            const c = all_cd_info[k];
-            if (!c.levels || c.levels.length === 0) continue;
-            for (const lv of c.levels) {
-                if (lv.vol > 0) {
-                    cumVol += lv.vol;
-                    cumPV  += lv.price * lv.vol;
+            let winVol = 0, winPV = 0;
+            const startIdx = Math.min(all_cd_info.length - 1, k + ROLLING_WINDOW - 1);
+
+            for (let w = startIdx; w >= k; w--) {
+                const c = all_cd_info[w];
+                if (!c.levels) continue;
+                for (const lv of c.levels) {
+                    if (lv.vol > 0) {
+                        winVol += lv.vol;
+                        winPV  += lv.price * lv.vol;
+                    }
                 }
             }
-            if (cumVol > 0) {
-                const vwapPrice = cumPV / cumVol;
-                vwapPath.push({ x: c.candleX, y: priceToY(vwapPrice, c, canvas.height) });
+
+            if (winVol > 0) {
+                const vwapPrice = winPV / winVol;
+                vwapPath.push({ x: all_cd_info[k].candleX, y: priceToY(vwapPrice, all_cd_info[k], canvas.height) });
             }
         }
         if (vwapPath.length > 1) {
