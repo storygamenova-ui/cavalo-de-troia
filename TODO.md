@@ -1,21 +1,27 @@
 # TODO VAMOD
 
-Atualizado em: 2026-11-23 (Sessão #21 -- Footprint Institucional Dual-Tile Pro, Trapped Traders & Header Cleanup -- CONCLUÍDA)
+Atualizado em: 2026-11-23 (Sessão #21 -- Footprint Hybrid Side Clusters & Trapped Traders -- CONCLUÍDA)
 
 ## Status atual
 
-v0.0.7.8 (Trapped Traders & Header Cleanup) — Footprint Institucional Completo:
-1. Decomposição Real de Bid x Ask (Lee-Ready Tick Rule) com Imbalances Diagonais e Stacked Imbalances (3S).
-2. Auto-Cluster Mínimo Inteligente (~10-14 níveis por vela no Footprint) eliminando sobreposição em criptos.
-3. Seletor de Estilo Footprint nas Configurações: `Dual-Tile Pro (Bid x Ask)` vs `Cluster Clássico (Barras)`.
-4. Header Cleanup: Eliminação total de colisões de texto no topo da vela (`pricemax`, `pocmax`, setas de %).
-5. Trapped Traders: Identificação de Compradores Presos no Topo e Vendedores Presos no Fundo com bordas neon `#e040fb` e badge `🪤TRAP`, confluindo +25 score no Cyber Sniper HUD.
+v0.0.7.9 (Footprint Hybrid Side Clusters) — Footprint Institucional Completo:
+1. Mini Perfil de Volume Lateral (Clusters Horizontais) acoplado diretamente à direita de cada coluna do footprint.
+2. Toggle "Clusters Laterais (Profile)" no modal de configurações, persistido via localStorage.
+3. Barra de cluster com cor institucional baseada no Delta (Verde Comprador, Vermelho Vendedor, Ciano/Laranja Stacked Imbalance) e Ouro Vibrante (`#ffd700`) com moldura no POC.
+4. Decomposição Real de Bid x Ask (Lee-Ready Tick Rule) com Imbalances Diagonais e Stacked Imbalances (3S).
+5. Auto-Cluster Mínimo Inteligente (~10-14 níveis por vela no Footprint) eliminando sobreposição em criptos.
+6. Header Cleanup: Eliminação total de colisões de texto no topo da vela (`pricemax`, `pocmax`, setas de %).
+7. Trapped Traders: Identificação de Compradores Presos no Topo e Vendedores Presos no Fundo com bordas neon `#e040fb` e badge `🪤TRAP`, confluindo +25 score no Cyber Sniper HUD.
 Sintaxe validada com `node -c`.
 
 ---
 
-## Sessão #21 (2026-11-23) -- Footprint Pro, Auto-Cluster, Trapped Traders (v0.0.7.8)
+## Sessão #21 (2026-11-23) -- Footprint Pro, Auto-Cluster, Trapped Traders & Side Clusters (v0.0.7.9)
 
+- [x] **Clusters Laterais Acoplados (Mini Volume Profile) (v0.0.7.9)**:
+  - Adicionado toggle no Modal de Configurações (`#footprint_side_profile`).
+  - Cada coluna do Footprint renderiza o tijolo Dual-Tile à esquerda e a barra de histograma de volume horizontal à direita.
+  - O POC da vela recebe barra dourada destacada e moldura contínua.
 - [x] **Decomposição Real Bid x Ask & Imbalances Diagonais (v0.0.7.4)**:
   - Processamento cronológico de ticks via Lee-Ready Tick Rule (`[price, totalVol, buyVol, sellVol]`).
   - Imbalances Diagonais ($\ge 300\%$ com $\ge 3$ contratos) e Stacked Imbalances ($\ge 3S$).

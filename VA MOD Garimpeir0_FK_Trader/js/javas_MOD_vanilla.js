@@ -139,6 +139,8 @@ let candleHeightPct = parseFloat(localStorage.getItem('vamod_candle_height_pct')
 
 // Estilo visual do Footprint ('dual_tile' = Bid x Ask Pro, 'classic' = Cluster de Volume clássico)
 let footprintStyle = localStorage.getItem('vamod_footprint_style') || 'dual_tile';
+// Exibição de Clusters Laterais (Mini Volume Profile acoplado à direita de cada coluna do footprint)
+let footprintSideProfile = localStorage.getItem('vamod_footprint_side_profile') !== null ? (localStorage.getItem('vamod_footprint_side_profile') === '1') : true;
 
 /**
  * Retorna o número alvo de níveis para as barras horizontais:
@@ -665,6 +667,17 @@ function Menu() {
             localStorage.setItem('vamod_footprint_style', footprintStyle);
             requestAnimationFrame(main.indi);
         }, 'footprint_style');
+    }
+
+    // Toggle de Clusters Laterais (Mini Profile Acoplado)
+    const footprintSideProfileToggle = document.getElementById('footprint_side_profile');
+    if (footprintSideProfileToggle) {
+        footprintSideProfileToggle.checked = footprintSideProfile;
+        bindOnce(footprintSideProfileToggle, 'change', function () {
+            footprintSideProfile = this.checked;
+            localStorage.setItem('vamod_footprint_side_profile', footprintSideProfile ? '1' : '0');
+            requestAnimationFrame(main.indi);
+        }, 'footprint_side_profile');
     }
 
     pair2 = $pair.getAttribute('data-val');
@@ -1574,8 +1587,14 @@ const Sign = function () {
                 const colW = Math.max(26, candleWidth - 3);
                 const cellY = canvas.height - (candleRowHeight * (qnticks - length));
                 const cellH = Math.max(12, candleRowHeight - 1);
-                const halfW = Math.floor(colW / 2);
+
+                // Largura do Tijolo Bid x Ask e do Mini Perfil Lateral acoplado à direita
+                const hasSideProfile = (footprintSideProfile && details === 1 && footprintStyle === 'dual_tile' && colW >= 38);
+                const profileW = hasSideProfile ? Math.max(12, Math.min(26, Math.floor(colW * 0.22))) : 0;
+                const brickW = colW - profileW - (hasSideProfile ? 2 : 0);
+                const halfW = Math.floor(brickW / 2);
                 const centerX = colX + halfW;
+                const profX = colX + brickW + 2;
 
                 const isSellStacked = sellStackCount[length] >= imbalance_stack_min;
                 const isBuyStacked  = buyStackCount[length] >= imbalance_stack_min;
@@ -1592,7 +1611,7 @@ const Sign = function () {
                     ctx.fillStyle = 'rgba(215, 45, 45, 0.12)';
                     ctx.fillRect(colX, cellY, halfW, cellH);
                     ctx.fillStyle = 'rgba(40, 195, 80, 0.12)';
-                    ctx.fillRect(centerX, cellY, colW - halfW, cellH);
+                    ctx.fillRect(centerX, cellY, brickW - halfW, cellH);
 
                     // 2. Histograma proporcional de volume interno partindo da linha central
                     const maxV = pocmaxx || 1;
@@ -1604,7 +1623,7 @@ const Sign = function () {
                     }
                     if (lvlBuy > 0) {
                         const bRatio = Math.min(1, lvlBuy / maxV);
-                        const bW = Math.max(2, Math.round((colW - halfW - 2) * bRatio));
+                        const bW = Math.max(2, Math.round((brickW - halfW - 2) * bRatio));
                         ctx.fillStyle = isBuyStacked ? 'rgba(0, 230, 255, 0.55)' : (hasBuyImb ? 'rgba(255, 230, 0, 0.45)' : 'rgba(40, 200, 80, 0.32)');
                         ctx.fillRect(centerX, cellY + 1, bW, cellH - 2);
                     }
@@ -1619,7 +1638,7 @@ const Sign = function () {
                     ctx.strokeStyle = 'rgba(255, 255, 255, 0.06)';
                     ctx.beginPath();
                     ctx.moveTo(colX, cellY + cellH);
-                    ctx.lineTo(colX + colW, cellY + cellH);
+                    ctx.lineTo(colX + brickW, cellY + cellH);
                     ctx.stroke();
 
                     // 4. Tipografia tabular centralizada com contraste profissional
@@ -1650,7 +1669,7 @@ const Sign = function () {
                     } else {
                         ctx.fillStyle = 'rgba(255, 255, 255, 0.95)';
                     }
-                    ctx.fillText(String(lvlBuy), centerX + Math.floor((colW - halfW) / 2), midY);
+                    ctx.fillText(String(lvlBuy), centerX + Math.floor((brickW - halfW) / 2), midY);
 
                     // Reset alinhamento padrão
                     ctx.textAlign = 'left';
@@ -1660,7 +1679,7 @@ const Sign = function () {
                     if (isPOCLevel) {
                         ctx.strokeStyle = '#ffd700';
                         ctx.lineWidth = 2;
-                        ctx.strokeRect(colX, cellY, colW, cellH);
+                        ctx.strokeRect(colX, cellY, brickW, cellH);
                         ctx.lineWidth = 1;
                     }
 
@@ -1669,10 +1688,10 @@ const Sign = function () {
                         if (isBuyStacked || isSellStacked) {
                             ctx.strokeStyle = isBuyStacked ? '#00e5ff' : '#ff3d00';
                             ctx.lineWidth = 2.5;
-                            ctx.strokeRect(colX, cellY, colW, cellH);
+                            ctx.strokeRect(colX, cellY, brickW, cellH);
                             ctx.lineWidth = 1;
 
-                            if (colW >= 24) {
+                            if (brickW >= 24) {
                                 ctx.font = 'bold 7px Verdana';
                                 ctx.fillStyle = isBuyStacked ? '#00e5ff' : '#ff3d00';
                                 const badge = (isBuyStacked ? buyStackCount[length] : sellStackCount[length]) + 'S';
@@ -1681,7 +1700,7 @@ const Sign = function () {
                         } else if (hasBuyImb || hasSellImb) {
                             ctx.strokeStyle = hasBuyImb ? 'rgba(0, 229, 255, 0.70)' : 'rgba(255, 140, 0, 0.70)';
                             ctx.lineWidth = 1.2;
-                            ctx.strokeRect(colX, cellY, colW, cellH);
+                            ctx.strokeRect(colX, cellY, brickW, cellH);
                             ctx.lineWidth = 1;
                         }
                     }
@@ -1690,9 +1709,9 @@ const Sign = function () {
                     if (length === 0 && hasTrappedBuyers) {
                         ctx.strokeStyle = '#e040fb';
                         ctx.lineWidth = 2;
-                        ctx.strokeRect(colX, cellY, colW, cellH);
+                        ctx.strokeRect(colX, cellY, brickW, cellH);
                         ctx.lineWidth = 1;
-                        if (colW >= 26) {
+                        if (brickW >= 24) {
                             ctx.font = 'bold 7px Verdana';
                             ctx.fillStyle = '#e040fb';
                             ctx.fillText('🪤TRAP', colX + 2, cellY + 7);
@@ -1700,12 +1719,54 @@ const Sign = function () {
                     } else if (length === qnticks - 1 && hasTrappedSellers) {
                         ctx.strokeStyle = '#e040fb';
                         ctx.lineWidth = 2;
-                        ctx.strokeRect(colX, cellY, colW, cellH);
+                        ctx.strokeRect(colX, cellY, brickW, cellH);
                         ctx.lineWidth = 1;
-                        if (colW >= 26) {
+                        if (brickW >= 24) {
                             ctx.font = 'bold 7px Verdana';
                             ctx.fillStyle = '#e040fb';
                             ctx.fillText('🪤TRAP', colX + 2, cellY + cellH - 2);
+                        }
+                    }
+
+                    // 8. Mini Perfil Lateral Acoplado (Clusters de Volume à Direita)
+                    if (profileW > 0) {
+                        // Container do nível
+                        ctx.fillStyle = 'rgba(15, 20, 32, 0.70)';
+                        ctx.fillRect(profX, cellY, profileW, cellH);
+
+                        // Barra horizontal de volume proporcional ao POC da vela
+                        const lvlTotal = (lvlBuy || 0) + (lvlSell || 0);
+                        const bRatio = Math.min(1, lvlTotal / maxV);
+                        const barW = Math.max(1, Math.round((profileW - 2) * bRatio));
+
+                        if (isPOCLevel) {
+                            ctx.fillStyle = '#ffd700'; // Dourado POC
+                        } else if (isBuyStacked) {
+                            ctx.fillStyle = '#00e5ff'; // Ciano
+                        } else if (isSellStacked) {
+                            ctx.fillStyle = '#ff3d00'; // Laranja avermelhado
+                        } else if (lvlBuy > lvlSell) {
+                            ctx.fillStyle = 'rgba(0, 230, 118, 0.72)'; // Verde Comprador
+                        } else if (lvlSell > lvlBuy) {
+                            ctx.fillStyle = 'rgba(255, 61, 0, 0.72)';  // Vermelho Vendedor
+                        } else {
+                            ctx.fillStyle = 'rgba(160, 175, 195, 0.50)'; // Neutro
+                        }
+                        ctx.fillRect(profX + 1, cellY + 1, barW, cellH - 2);
+
+                        // Divisória horizontal sutil
+                        ctx.strokeStyle = 'rgba(255, 255, 255, 0.06)';
+                        ctx.beginPath();
+                        ctx.moveTo(profX, cellY + cellH);
+                        ctx.lineTo(profX + profileW, cellY + cellH);
+                        ctx.stroke();
+
+                        // Se for POC, moldura dourada destacando também o cluster
+                        if (isPOCLevel) {
+                            ctx.strokeStyle = '#ffd700';
+                            ctx.lineWidth = 1.5;
+                            ctx.strokeRect(profX, cellY, profileW, cellH);
+                            ctx.lineWidth = 1;
                         }
                     }
 
@@ -3161,7 +3222,7 @@ const Sign = function () {
     // Adicionar versão
     let versionLink = document.createElement('a');
     let versionLabel = document.createElement('LABEL');
-    versionLabel.textContent = ' Ver 0.0.7.8 (Trapped Traders & Header Cleanup) ';
+    versionLabel.textContent = ' Ver 0.0.7.9 (Footprint Hybrid Side Clusters) ';
     versionLabel.style.right = '15px';
     versionLabel.style.bottom = '5px';
     versionLabel.style.position = 'absolute';
