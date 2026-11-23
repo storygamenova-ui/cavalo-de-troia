@@ -1,7 +1,7 @@
 {
-  "generated_at": "2026-11-20T12:09:28.714811+00:00",
-  "total_candles": 3099,
-  "total_signals": 2358,
+  "generated_at": "2026-11-20T12:37:05.145451+00:00",
+  "total_candles": 3127,
+  "total_signals": 2379,
   "thresholds": {
     "score_min": 40,
     "setup_a_weak": 55,
@@ -10,22 +10,22 @@
     "setup_d_repeat": 1
   },
   "overall": {
-    "wins": 1143,
-    "losses": 1215,
-    "win_rate": 48.5
+    "wins": 1150,
+    "losses": 1229,
+    "win_rate": 48.3
   },
   "by_setup": {
     "A": {
-      "signals": 701,
-      "wins": 351,
-      "losses": 350,
-      "win_rate": 50.1
+      "signals": 705,
+      "wins": 352,
+      "losses": 353,
+      "win_rate": 49.9
     },
     "B": {
-      "signals": 2328,
-      "wins": 1130,
-      "losses": 1198,
-      "win_rate": 48.5
+      "signals": 2349,
+      "wins": 1137,
+      "losses": 1212,
+      "win_rate": 48.4
     },
     "C": {
       "signals": 22,
@@ -34,16 +34,16 @@
       "win_rate": 45.5
     },
     "D": {
-      "signals": 2322,
-      "wins": 1124,
-      "losses": 1198,
-      "win_rate": 48.4
+      "signals": 2343,
+      "wins": 1131,
+      "losses": 1212,
+      "win_rate": 48.3
     },
     "triple": {
-      "signals": 652,
-      "wins": 328,
-      "losses": 324,
-      "win_rate": 50.3
+      "signals": 656,
+      "wins": 329,
+      "losses": 327,
+      "win_rate": 50.2
     }
   },
   "by_hour": {
@@ -120,10 +120,10 @@
       "win_rate": 59.1
     },
     "12": {
-      "signals": 47,
-      "wins": 26,
-      "losses": 21,
-      "win_rate": 55.3
+      "signals": 68,
+      "wins": 33,
+      "losses": 35,
+      "win_rate": 48.5
     },
     "13": {
       "signals": 106,
@@ -218,10 +218,10 @@
       "win_rate": 49.5
     },
     "4": {
-      "signals": 219,
-      "wins": 107,
-      "losses": 112,
-      "win_rate": 48.9
+      "signals": 240,
+      "wins": 114,
+      "losses": 126,
+      "win_rate": 47.5
     },
     "5": {
       "signals": 74,
@@ -237,347 +237,6 @@
     }
   },
   "signals_log": [
-    {
-      "candle_time": "2026-11-18 14:06",
-      "direction": "CALL",
-      "score": 40,
-      "setups": [
-        "B",
-        "D"
-      ],
-      "result": "LOSS",
-      "entry_price": 641.86722683,
-      "exit_price": 641.86722636,
-      "move_pips": 0.03,
-      "buy_pct": 51.8,
-      "hour": 14,
-      "dow": 2
-    },
-    {
-      "candle_time": "2026-11-18 14:07",
-      "direction": "PUT",
-      "score": 60,
-      "setups": [
-        "A",
-        "B",
-        "D"
-      ],
-      "result": "WIN",
-      "entry_price": 641.86722636,
-      "exit_price": 641.86722621,
-      "move_pips": -0.05,
-      "buy_pct": 43.2,
-      "hour": 14,
-      "dow": 2
-    },
-    {
-      "candle_time": "2026-11-18 14:08",
-      "direction": "PUT",
-      "score": 40,
-      "setups": [
-        "B",
-        "D"
-      ],
-      "result": "LOSS",
-      "entry_price": 641.86722621,
-      "exit_price": 641.86722629,
-      "move_pips": -0.02,
-      "buy_pct": 49.6,
-      "hour": 14,
-      "dow": 2
-    },
-    {
-      "candle_time": "2026-11-18 14:10",
-      "direction": "PUT",
-      "score": 40,
-      "setups": [
-        "B",
-        "D"
-      ],
-      "result": "WIN",
-      "entry_price": 641.86722597,
-      "exit_price": 641.86722566,
-      "move_pips": -0.03,
-      "buy_pct": 48.2,
-      "hour": 14,
-      "dow": 2
-    },
-    {
-      "candle_time": "2026-11-18 14:11",
-      "direction": "PUT",
-      "score": 40,
-      "setups": [
-        "B",
-        "D"
-      ],
-      "result": "LOSS",
-      "entry_price": 641.86722566,
-      "exit_price": 641.86722594,
-      "move_pips": -0.03,
-      "buy_pct": 49.6,
-      "hour": 14,
-      "dow": 2
-    },
-    {
-      "candle_time": "2026-11-18 14:12",
-      "direction": "CALL",
-      "score": 40,
-      "setups": [
-        "B",
-        "D"
-      ],
-      "result": "LOSS",
-      "entry_price": 641.86722594,
-      "exit_price": 641.86722518,
-      "move_pips": 0.03,
-      "buy_pct": 50.0,
-      "hour": 14,
-      "dow": 2
-    },
-    {
-      "candle_time": "2026-11-18 14:13",
-      "direction": "PUT",
-      "score": 60,
-      "setups": [
-        "A",
-        "B",
-        "D"
-      ],
-      "result": "WIN",
-      "entry_price": 641.86722518,
-      "exit_price": 641.86722516,
-      "move_pips": -0.08,
-      "buy_pct": 43.7,
-      "hour": 14,
-      "dow": 2
-    },
-    {
-      "candle_time": "2026-11-18 14:14",
-      "direction": "PUT",
-      "score": 40,
-      "setups": [
-        "B",
-        "D"
-      ],
-      "result": "LOSS",
-      "entry_price": 641.86722516,
-      "exit_price": 641.86722519,
-      "move_pips": 0.0,
-      "buy_pct": 48.3,
-      "hour": 14,
-      "dow": 2
-    },
-    {
-      "candle_time": "2026-11-18 14:15",
-      "direction": "PUT",
-      "score": 40,
-      "setups": [
-        "B",
-        "D"
-      ],
-      "result": "LOSS",
-      "entry_price": 641.86722519,
-      "exit_price": 641.86722576,
-      "move_pips": -0.0,
-      "buy_pct": 49.0,
-      "hour": 14,
-      "dow": 2
-    },
-    {
-      "candle_time": "2026-11-18 14:16",
-      "direction": "CALL",
-      "score": 60,
-      "setups": [
-        "A",
-        "B",
-        "D"
-      ],
-      "result": "LOSS",
-      "entry_price": 641.86722576,
-      "exit_price": 641.86722551,
-      "move_pips": 0.06,
-      "buy_pct": 55.3,
-      "hour": 14,
-      "dow": 2
-    },
-    {
-      "candle_time": "2026-11-18 14:17",
-      "direction": "PUT",
-      "score": 40,
-      "setups": [
-        "B",
-        "D"
-      ],
-      "result": "LOSS",
-      "entry_price": 641.86722551,
-      "exit_price": 641.86722571,
-      "move_pips": -0.02,
-      "buy_pct": 47.2,
-      "hour": 14,
-      "dow": 2
-    },
-    {
-      "candle_time": "2026-11-18 14:18",
-      "direction": "CALL",
-      "score": 40,
-      "setups": [
-        "A",
-        "D"
-      ],
-      "result": "WIN",
-      "entry_price": 641.86722571,
-      "exit_price": 641.86722677,
-      "move_pips": 0.02,
-      "buy_pct": 57.2,
-      "hour": 14,
-      "dow": 2
-    },
-    {
-      "candle_time": "2026-11-18 14:19",
-      "direction": "CALL",
-      "score": 70,
-      "setups": [
-        "A",
-        "B",
-        "D"
-      ],
-      "result": "WIN",
-      "entry_price": 641.86722677,
-      "exit_price": 641.86722701,
-      "move_pips": 0.11,
-      "buy_pct": 61.8,
-      "hour": 14,
-      "dow": 2
-    },
-    {
-      "candle_time": "2026-11-18 14:21",
-      "direction": "CALL",
-      "score": 40,
-      "setups": [
-        "B",
-        "D"
-      ],
-      "result": "WIN",
-      "entry_price": 641.86722704,
-      "exit_price": 641.86722739,
-      "move_pips": 0.0,
-      "buy_pct": 51.1,
-      "hour": 14,
-      "dow": 2
-    },
-    {
-      "candle_time": "2026-11-18 14:23",
-      "direction": "CALL",
-      "score": 40,
-      "setups": [
-        "B",
-        "D"
-      ],
-      "result": "LOSS",
-      "entry_price": 641.86722747,
-      "exit_price": 641.86722732,
-      "move_pips": 0.0,
-      "buy_pct": 53.1,
-      "hour": 14,
-      "dow": 2
-    },
-    {
-      "candle_time": "2026-11-18 14:24",
-      "direction": "PUT",
-      "score": 40,
-      "setups": [
-        "B",
-        "D"
-      ],
-      "result": "LOSS",
-      "entry_price": 641.86722732,
-      "exit_price": 641.86722791,
-      "move_pips": -0.01,
-      "buy_pct": 47.5,
-      "hour": 14,
-      "dow": 2
-    },
-    {
-      "candle_time": "2026-11-18 14:25",
-      "direction": "CALL",
-      "score": 40,
-      "setups": [
-        "B",
-        "D"
-      ],
-      "result": "LOSS",
-      "entry_price": 641.86722791,
-      "exit_price": 641.86722782,
-      "move_pips": 0.06,
-      "buy_pct": 54.6,
-      "hour": 14,
-      "dow": 2
-    },
-    {
-      "candle_time": "2026-11-18 14:26",
-      "direction": "PUT",
-      "score": 40,
-      "setups": [
-        "B",
-        "D"
-      ],
-      "result": "LOSS",
-      "entry_price": 641.86722782,
-      "exit_price": 641.867228,
-      "move_pips": -0.01,
-      "buy_pct": 48.1,
-      "hour": 14,
-      "dow": 2
-    },
-    {
-      "candle_time": "2026-11-18 14:27",
-      "direction": "CALL",
-      "score": 40,
-      "setups": [
-        "B",
-        "D"
-      ],
-      "result": "LOSS",
-      "entry_price": 641.867228,
-      "exit_price": 641.86722706,
-      "move_pips": 0.01,
-      "buy_pct": 50.4,
-      "hour": 14,
-      "dow": 2
-    },
-    {
-      "candle_time": "2026-11-18 14:28",
-      "direction": "PUT",
-      "score": 60,
-      "setups": [
-        "A",
-        "B",
-        "D"
-      ],
-      "result": "LOSS",
-      "entry_price": 641.86722706,
-      "exit_price": 641.86722748,
-      "move_pips": -0.09,
-      "buy_pct": 43.1,
-      "hour": 14,
-      "dow": 2
-    },
-    {
-      "candle_time": "2026-11-18 14:29",
-      "direction": "CALL",
-      "score": 40,
-      "setups": [
-        "B",
-        "D"
-      ],
-      "result": "WIN",
-      "entry_price": 641.86722748,
-      "exit_price": 641.86722752,
-      "move_pips": 0.04,
-      "buy_pct": 54.8,
-      "hour": 14,
-      "dow": 2
-    },
     {
       "candle_time": "2026-11-18 14:30",
       "direction": "CALL",
@@ -8368,9 +8027,349 @@
       ],
       "result": "WIN",
       "entry_price": 641.86721904,
-      "exit_price": 641.86721879,
+      "exit_price": 641.86721847,
       "move_pips": -0.02,
       "buy_pct": 40.0,
+      "hour": 12,
+      "dow": 4
+    },
+    {
+      "candle_time": "2026-11-20 12:09",
+      "direction": "PUT",
+      "score": 70,
+      "setups": [
+        "A",
+        "B",
+        "D"
+      ],
+      "result": "LOSS",
+      "entry_price": 641.86721847,
+      "exit_price": 641.86721899,
+      "move_pips": -0.06,
+      "buy_pct": 39.6,
+      "hour": 12,
+      "dow": 4
+    },
+    {
+      "candle_time": "2026-11-20 12:10",
+      "direction": "CALL",
+      "score": 60,
+      "setups": [
+        "A",
+        "B",
+        "D"
+      ],
+      "result": "LOSS",
+      "entry_price": 641.86721899,
+      "exit_price": 641.86721784,
+      "move_pips": 0.06,
+      "buy_pct": 56.0,
+      "hour": 12,
+      "dow": 4
+    },
+    {
+      "candle_time": "2026-11-20 12:11",
+      "direction": "PUT",
+      "score": 60,
+      "setups": [
+        "A",
+        "B",
+        "D"
+      ],
+      "result": "LOSS",
+      "entry_price": 641.86721784,
+      "exit_price": 641.86721791,
+      "move_pips": -0.11,
+      "buy_pct": 40.4,
+      "hour": 12,
+      "dow": 4
+    },
+    {
+      "candle_time": "2026-11-20 12:13",
+      "direction": "PUT",
+      "score": 40,
+      "setups": [
+        "B",
+        "D"
+      ],
+      "result": "LOSS",
+      "entry_price": 641.8672178,
+      "exit_price": 641.86721825,
+      "move_pips": -0.01,
+      "buy_pct": 48.6,
+      "hour": 12,
+      "dow": 4
+    },
+    {
+      "candle_time": "2026-11-20 12:14",
+      "direction": "CALL",
+      "score": 40,
+      "setups": [
+        "B",
+        "D"
+      ],
+      "result": "WIN",
+      "entry_price": 641.86721825,
+      "exit_price": 641.86721866,
+      "move_pips": 0.04,
+      "buy_pct": 51.4,
+      "hour": 12,
+      "dow": 4
+    },
+    {
+      "candle_time": "2026-11-20 12:15",
+      "direction": "CALL",
+      "score": 40,
+      "setups": [
+        "B",
+        "D"
+      ],
+      "result": "LOSS",
+      "entry_price": 641.86721866,
+      "exit_price": 641.86721865,
+      "move_pips": 0.04,
+      "buy_pct": 53.5,
+      "hour": 12,
+      "dow": 4
+    },
+    {
+      "candle_time": "2026-11-20 12:17",
+      "direction": "PUT",
+      "score": 40,
+      "setups": [
+        "B",
+        "D"
+      ],
+      "result": "LOSS",
+      "entry_price": 641.86721807,
+      "exit_price": 641.86721889,
+      "move_pips": -0.06,
+      "buy_pct": 48.2,
+      "hour": 12,
+      "dow": 4
+    },
+    {
+      "candle_time": "2026-11-20 12:18",
+      "direction": "CALL",
+      "score": 40,
+      "setups": [
+        "B",
+        "D"
+      ],
+      "result": "WIN",
+      "entry_price": 641.86721889,
+      "exit_price": 641.86721971,
+      "move_pips": 0.08,
+      "buy_pct": 53.6,
+      "hour": 12,
+      "dow": 4
+    },
+    {
+      "candle_time": "2026-11-20 12:19",
+      "direction": "CALL",
+      "score": 40,
+      "setups": [
+        "B",
+        "D"
+      ],
+      "result": "LOSS",
+      "entry_price": 641.86721971,
+      "exit_price": 641.86721951,
+      "move_pips": 0.08,
+      "buy_pct": 52.8,
+      "hour": 12,
+      "dow": 4
+    },
+    {
+      "candle_time": "2026-11-20 12:21",
+      "direction": "CALL",
+      "score": 40,
+      "setups": [
+        "B",
+        "D"
+      ],
+      "result": "LOSS",
+      "entry_price": 641.8672195,
+      "exit_price": 641.86721922,
+      "move_pips": -0.0,
+      "buy_pct": 50.4,
+      "hour": 12,
+      "dow": 4
+    },
+    {
+      "candle_time": "2026-11-20 12:23",
+      "direction": "CALL",
+      "score": 40,
+      "setups": [
+        "B",
+        "D"
+      ],
+      "result": "WIN",
+      "entry_price": 641.8672199,
+      "exit_price": 641.86722031,
+      "move_pips": 0.07,
+      "buy_pct": 54.2,
+      "hour": 12,
+      "dow": 4
+    },
+    {
+      "candle_time": "2026-11-20 12:24",
+      "direction": "CALL",
+      "score": 40,
+      "setups": [
+        "B",
+        "D"
+      ],
+      "result": "LOSS",
+      "entry_price": 641.86722031,
+      "exit_price": 641.86722021,
+      "move_pips": 0.04,
+      "buy_pct": 54.0,
+      "hour": 12,
+      "dow": 4
+    },
+    {
+      "candle_time": "2026-11-20 12:26",
+      "direction": "CALL",
+      "score": 40,
+      "setups": [
+        "B",
+        "D"
+      ],
+      "result": "LOSS",
+      "entry_price": 641.86722033,
+      "exit_price": 641.86722028,
+      "move_pips": 0.01,
+      "buy_pct": 50.0,
+      "hour": 12,
+      "dow": 4
+    },
+    {
+      "candle_time": "2026-11-20 12:27",
+      "direction": "CALL",
+      "score": 40,
+      "setups": [
+        "B",
+        "D"
+      ],
+      "result": "LOSS",
+      "entry_price": 641.86722028,
+      "exit_price": 641.86721979,
+      "move_pips": -0.0,
+      "buy_pct": 50.4,
+      "hour": 12,
+      "dow": 4
+    },
+    {
+      "candle_time": "2026-11-20 12:28",
+      "direction": "PUT",
+      "score": 40,
+      "setups": [
+        "B",
+        "D"
+      ],
+      "result": "LOSS",
+      "entry_price": 641.86721979,
+      "exit_price": 641.86721994,
+      "move_pips": -0.05,
+      "buy_pct": 47.5,
+      "hour": 12,
+      "dow": 4
+    },
+    {
+      "candle_time": "2026-11-20 12:29",
+      "direction": "CALL",
+      "score": 40,
+      "setups": [
+        "B",
+        "D"
+      ],
+      "result": "LOSS",
+      "entry_price": 641.86721994,
+      "exit_price": 641.86721991,
+      "move_pips": 0.01,
+      "buy_pct": 50.7,
+      "hour": 12,
+      "dow": 4
+    },
+    {
+      "candle_time": "2026-11-20 12:30",
+      "direction": "PUT",
+      "score": 40,
+      "setups": [
+        "B",
+        "D"
+      ],
+      "result": "WIN",
+      "entry_price": 641.86721991,
+      "exit_price": 641.86721989,
+      "move_pips": -0.01,
+      "buy_pct": 47.2,
+      "hour": 12,
+      "dow": 4
+    },
+    {
+      "candle_time": "2026-11-20 12:32",
+      "direction": "CALL",
+      "score": 60,
+      "setups": [
+        "A",
+        "B",
+        "D"
+      ],
+      "result": "WIN",
+      "entry_price": 641.86722028,
+      "exit_price": 641.86722048,
+      "move_pips": 0.04,
+      "buy_pct": 56.0,
+      "hour": 12,
+      "dow": 4
+    },
+    {
+      "candle_time": "2026-11-20 12:34",
+      "direction": "PUT",
+      "score": 40,
+      "setups": [
+        "B",
+        "D"
+      ],
+      "result": "WIN",
+      "entry_price": 641.8672203,
+      "exit_price": 641.86721992,
+      "move_pips": -0.02,
+      "buy_pct": 49.3,
+      "hour": 12,
+      "dow": 4
+    },
+    {
+      "candle_time": "2026-11-20 12:35",
+      "direction": "PUT",
+      "score": 40,
+      "setups": [
+        "B",
+        "D"
+      ],
+      "result": "WIN",
+      "entry_price": 641.86721992,
+      "exit_price": 641.86721951,
+      "move_pips": -0.04,
+      "buy_pct": 49.3,
+      "hour": 12,
+      "dow": 4
+    },
+    {
+      "candle_time": "2026-11-20 12:36",
+      "direction": "PUT",
+      "score": 40,
+      "setups": [
+        "B",
+        "D"
+      ],
+      "result": "LOSS",
+      "entry_price": 641.86721951,
+      "exit_price": 641.86721955,
+      "move_pips": -0.04,
+      "buy_pct": 46.9,
       "hour": 12,
       "dow": 4
     }
