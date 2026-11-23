@@ -1,12 +1,15 @@
 # TODO VAMOD
 
-Atualizado em: 2026-11-23 (Sessão #21 -- Transparent Background Side Clusters -- CONCLUÍDA)
+Atualizado em: 2026-11-23 (Sessão #21 -- Multi-Mode Profile Clusters ATAS/VolFix Standard -- CONCLUÍDA)
 
 ## Status atual
 
-v0.0.8.2 (Transparent Background Side Clusters) — Footprint Institucional Completo:
-1. Fundo do Cluster Lateral 100% Transparente: A vela vertical de fundo só preenche o tijolo Bid x Ask; a área dos clusters laterais é completamente limpa (`clearRect`), eliminando qualquer cor de fundo verde ou vermelha por trás das barras de volume.
-2. Barras de Volume Orgânicas e Flutuantes: Clusters exibidos puramente sobre o tema escuro do terminal, sem grades e sem caixotes.
+v0.0.8.3 (Multi-Mode Profile Clusters) — Footprint Institucional Completo:
+1. Seletor de Modo dos Clusters Laterais: Novo seletor nas Configurações com 3 modos operacionais de elite:
+   - `Volume (Delta Color)`: Volume total proporcional ao POC da vela com coloração direcional (Verde Compra / Vermelho Venda).
+   - `Delta Puro (|Ask - Bid|)`: Comprimento da barra baseado estritamente no desequilíbrio líquido da agressão.
+   - `Volume + Value Area (70%)`: Destaque brilhante (90% opacidade) nos 70% de maior volume e caudas de rejeição translúcidas (28% opacidade).
+2. Fundo do Cluster Lateral 100% Transparente: Fundo escuro nativo do gráfico sem caixotes e sem linhas de grade.
 3. Largura Configurável dos Clusters Laterais (15% a 65%, padrão 40%).
 4. Zero Amarelo nos Clusters: Identificação puramente direcional (Verde para Compra, Vermelho para Venda, Ciano/Laranja para Stacked Imbalance).
 5. Decomposição Real de Bid x Ask (Lee-Ready Tick Rule) com Imbalances Diagonais e Stacked Imbalances (3S).
@@ -17,8 +20,11 @@ Sintaxe validada com `node -c`.
 
 ---
 
-## Sessão #21 (2026-11-23) -- Footprint Pro, Auto-Cluster, Trapped Traders & Transparent Clusters (v0.0.8.2)
+## Sessão #21 (2026-11-23) -- Footprint Pro, Auto-Cluster, Trapped Traders & Multi-Mode Clusters (v0.0.8.3)
 
+- [x] **Seletor de Modo dos Clusters Laterais (v0.0.8.3)**:
+  - Adicionado select `#footprint_cluster_mode` com persistência em `localStorage`.
+  - Modos implementados: `vol_delta` (padrão), `delta_pure` (agressão líquida pura) e `vol_va` (Value Area 70% dinâmica).
 - [x] **Fundo 100% Transparente nos Clusters Laterais (v0.0.8.2)**:
   - O preenchimento vertical do candle foi restrito apenas à largura do tijolo Bid x Ask.
   - Aplicado `clearRect` na coluna do cluster lateral para que as barras horizontais flutuem limpas diretamente sobre o fundo do terminal.

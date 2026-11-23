@@ -325,6 +325,16 @@
             <label class="row-label" title="Largura do cluster lateral em relação à coluna (% de 15 a 65)">Largura Clusters (%)</label>
             <input type="number" id="footprint_side_profile_pct" value="40" min="15" max="65" step="5" class="modal-number" style="width:60px" title="Porcentagem da largura da coluna dedicada ao cluster lateral">
           </div>
+          <div class="section-row" id="row_footprint_cluster_mode">
+            <label class="row-label" title="Modo de cálculo e renderização dos clusters laterais (padrão ATAS/VolFix)">Modo dos Clusters</label>
+            <div class="row-control">
+              <select id="footprint_cluster_mode" class="modal-select" style="width:175px" title="Modo do perfil de cluster lateral">
+                <option value="vol_delta">Volume (Delta Color)</option>
+                <option value="delta_pure">Delta Puro (|Ask - Bid|)</option>
+                <option value="vol_va">Volume + Value Area (70%)</option>
+              </select>
+            </div>
+          </div>
           <div class="section-row">
             <label class="row-label" title="VOL destaque laranja acima de X × média (ex: 1.5 = 50% acima)">VOL spike (× média)</label>
             <input type="number" id="vol_spike_ratio" value="1.5" min="1.1" max="10" step="0.1" class="modal-number" style="width:60px" title="Destaque laranja quando VOL ≥ este múltiplo da média">
@@ -599,12 +609,12 @@
 <div class="preload" ></div>
 <!-- Versão Vanilla JS - sem jQuery! -->
 <!-- Módulos extraídos (devem vir ANTES do main) -->
-<script src="js/modules/central_indicators.js?v=20261123_transparent_v1"></script>
-<script src="js/modules/orderflow_analytics.js?v=20261123_transparent_v1"></script>
-<script src="js/modules/dom_panel.js?v=20261123_transparent_v1"></script>
-<script src="js/modules/signal_hud.js?v=20261123_transparent_v1"></script>
-<script src="js/modules/floating_chart.js?v=20261123_transparent_v1"></script>
-<script src="js/javas_MOD_vanilla.js?v=20261123_transparent_v1" ></script>
+<script src="js/modules/central_indicators.js?v=20261123_multimode_v1"></script>
+<script src="js/modules/orderflow_analytics.js?v=20261123_multimode_v1"></script>
+<script src="js/modules/dom_panel.js?v=20261123_multimode_v1"></script>
+<script src="js/modules/signal_hud.js?v=20261123_multimode_v1"></script>
+<script src="js/modules/floating_chart.js?v=20261123_multimode_v1"></script>
+<script src="js/javas_MOD_vanilla.js?v=20261123_multimode_v1" ></script>
 <script>
 // ===== VAMOD PIN LOGIN =====
 // Fluxo:

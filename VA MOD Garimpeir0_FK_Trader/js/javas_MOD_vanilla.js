@@ -143,6 +143,8 @@ let footprintStyle = localStorage.getItem('vamod_footprint_style') || 'dual_tile
 let footprintSideProfile = localStorage.getItem('vamod_footprint_side_profile') !== null ? (localStorage.getItem('vamod_footprint_side_profile') === '1') : true;
 let footprintSideProfilePct = parseInt(localStorage.getItem('vamod_footprint_side_profile_pct') || '40');
 if (footprintSideProfilePct < 40) footprintSideProfilePct = 40; // Default mais largo solicitado pelo usuário
+// Modo dos Clusters Laterais ('vol_delta' = Volume com Delta Color, 'delta_pure' = Delta Líquido, 'vol_va' = Volume + Value Area 70%)
+let footprintClusterMode = localStorage.getItem('vamod_footprint_cluster_mode') || 'vol_delta';
 
 /**
  * Retorna o número alvo de níveis para as barras horizontais:
@@ -696,6 +698,17 @@ function Menu() {
         };
         bindOnce(footprintSideProfilePctInput, 'change', updateProfPct, 'prof_pct_c');
         bindOnce(footprintSideProfilePctInput, 'input', updateProfPct, 'prof_pct_i');
+    }
+
+    // Seletor de Modo dos Clusters Laterais (Volume Delta / Delta Puro / Volume + VA)
+    const footprintClusterModeSelect = document.getElementById('footprint_cluster_mode');
+    if (footprintClusterModeSelect) {
+        footprintClusterModeSelect.value = footprintClusterMode;
+        bindOnce(footprintClusterModeSelect, 'change', function () {
+            footprintClusterMode = this.value;
+            localStorage.setItem('vamod_footprint_cluster_mode', footprintClusterMode);
+            requestAnimationFrame(main.indi);
+        }, 'footprint_cluster_mode');
     }
 
     pair2 = $pair.getAttribute('data-val');
@@ -1392,37 +1405,35 @@ const Sign = function () {
 
             pocmaxall[i] = [pricemaxx, lengthmax];
 
-            // [FASE 2] Value Area
+            // [CÁLCULOS MULTI-MODO DE CLUSTER - ATAS/VOLFIX STANDARD]
+            let cUpperVA = lengthmax;
+            let cLowerVA = lengthmax;
+            let totalCandleVolume = 0;
+            let maxCandleDelta = 1;
+            for (let j = 0; j < qnticks; j++) {
+                totalCandleVolume += candlesdata[i][j][1];
+                const d = Math.abs((candlesdata[i][j][2] || 0) - (candlesdata[i][j][3] || 0));
+                if (d > maxCandleDelta) maxCandleDelta = d;
+            }
+            let targetVA = totalCandleVolume * 0.70;
+            let accVAVol = candlesdata[i][lengthmax][1];
+            while (accVAVol < targetVA) {
+                let upVol = (cUpperVA > 0) ? candlesdata[i][cUpperVA - 1][1] : -1;
+                let downVol = (cLowerVA < qnticks - 1) ? candlesdata[i][cLowerVA + 1][1] : -1;
+                if (upVol === -1 && downVol === -1) break;
+                if (upVol >= downVol) {
+                    cUpperVA--;
+                    accVAVol += upVol;
+                } else {
+                    cLowerVA++;
+                    accVAVol += downVol;
+                }
+            }
+
+            // [FASE 2] Value Area (fundo azul)
             if (va_on === 1) {
-                let totalCandleVolume = 0;
-                for (let j = 0; j < qnticks; j++) {
-                    totalCandleVolume += candlesdata[i][j][1];
-                }
-                
-                let targetVolume = totalCandleVolume * (va_ratio / 100);
-                let vaVolume = candlesdata[i][lengthmax][1];
-                let upperIndex = lengthmax;
-                let lowerIndex = lengthmax;
-                
-                while (vaVolume < targetVolume) {
-                    let upVol = (upperIndex > 0) ? candlesdata[i][upperIndex - 1][1] : -1;
-                    let downVol = (lowerIndex < qnticks - 1) ? candlesdata[i][lowerIndex + 1][1] : -1;
-                    
-                    if (upVol === -1 && downVol === -1) break;
-                    
-                    if (upVol >= downVol) {
-                        upperIndex--;
-                        vaVolume += upVol;
-                    } else {
-                        lowerIndex++;
-                        vaVolume += downVol;
-                    }
-                }
-                
-                // Desenhar o fundo da Value Area (retângulo translúcido azul)
-                let yVA_top = canvas.height - (candleRowHeight * (qnticks - upperIndex));
-                let yVA_bottom = canvas.height - (candleRowHeight * (qnticks - lowerIndex)) + candleRowHeight;
-                
+                let yVA_top = canvas.height - (candleRowHeight * (qnticks - cUpperVA));
+                let yVA_bottom = canvas.height - (candleRowHeight * (qnticks - cLowerVA)) + candleRowHeight;
                 ctx.fillStyle = 'rgba(73, 189, 232, 0.12)'; // Azul institucional bem suave
                 ctx.fillRect(candleWidth * ((periodValue - 1) - i), yVA_top, candleWidth - (candleWidth / 100), yVA_bottom - yVA_top);
             }
@@ -1753,26 +1764,57 @@ const Sign = function () {
                         }
                     }
 
-                    // 8. Mini Perfil Lateral Acoplado (Clusters de Volume à Direita - Sem Fundo, Sem Grade, Orgânico)
+                    // 8. Mini Perfil Lateral Acoplado (Clusters de Volume à Direita - Multi-Modo ATAS/VolFix)
                     if (profileW > 0) {
                         // Limpa qualquer cor de fundo residual na coluna do cluster lateral
                         ctx.clearRect(profX, cellY, profileW + 2, cellH);
 
-                        // Barra horizontal de volume proporcional ao POC da vela (sem grades nem caixotes de fundo)
-                        const lvlTotal = (lvlBuy || 0) + (lvlSell || 0);
-                        const bRatio = Math.min(1, lvlTotal / maxV);
-                        const barW = Math.max(2, Math.round(profileW * bRatio));
+                        if (footprintClusterMode === 'delta_pure') {
+                            // MODO 1: DELTA PURO (|Ask - Bid|)
+                            const lvlDelta = Math.abs((lvlBuy || 0) - (lvlSell || 0));
+                            const bRatio = lvlDelta / (maxCandleDelta || 1);
+                            const barW = lvlDelta > 0 ? Math.max(2, Math.round(profileW * bRatio)) : 0;
 
-                        // ZERO AMARELO: O perfil lateral indica puramente a direção real do fluxo
-                        if (lvlBuy > lvlSell) {
-                            ctx.fillStyle = isBuyStacked ? '#00e5ff' : 'rgba(0, 230, 118, 0.88)'; // Verde institucional (ou Ciano se Stacked Imbalance)
-                        } else if (lvlSell > lvlBuy) {
-                            ctx.fillStyle = isSellStacked ? '#ff3d00' : 'rgba(255, 23, 68, 0.88)';  // Vermelho institucional (ou Laranja se Stacked Imbalance)
+                            if (lvlBuy > lvlSell) {
+                                ctx.fillStyle = isBuyStacked ? '#00e5ff' : 'rgba(0, 230, 118, 0.90)';
+                            } else if (lvlSell > lvlBuy) {
+                                ctx.fillStyle = isSellStacked ? '#ff3d00' : 'rgba(255, 23, 68, 0.90)';
+                            } else {
+                                ctx.fillStyle = 'rgba(160, 175, 195, 0.35)';
+                            }
+                            if (barW > 0) ctx.fillRect(profX, cellY + 1, barW, Math.max(2, cellH - 1));
+                        } else if (footprintClusterMode === 'vol_va') {
+                            // MODO 2: VOLUME + VALUE AREA (70% em destaque, caudas translúcidas)
+                            const lvlTotal = (lvlBuy || 0) + (lvlSell || 0);
+                            const bRatio = Math.min(1, lvlTotal / maxV);
+                            const barW = Math.max(2, Math.round(profileW * bRatio));
+                            const isInsideVA = (length >= cUpperVA && length <= cLowerVA);
+                            const alpha = isInsideVA ? 0.90 : 0.28;
+
+                            if (lvlBuy > lvlSell) {
+                                ctx.fillStyle = isBuyStacked ? '#00e5ff' : `rgba(0, 230, 118, ${alpha})`;
+                            } else if (lvlSell > lvlBuy) {
+                                ctx.fillStyle = isSellStacked ? '#ff3d00' : `rgba(255, 23, 68, ${alpha})`;
+                            } else {
+                                ctx.fillStyle = `rgba(160, 175, 195, ${alpha * 0.7})`;
+                            }
+                            ctx.fillRect(profX, cellY + 1, barW, Math.max(2, cellH - 1));
                         } else {
-                            ctx.fillStyle = 'rgba(160, 175, 195, 0.45)'; // Neutro suave em caso de empate
+                            // MODO 3 (PADRÃO): VOLUME COM DELTA COLORIDO
+                            const lvlTotal = (lvlBuy || 0) + (lvlSell || 0);
+                            const bRatio = Math.min(1, lvlTotal / maxV);
+                            const barW = Math.max(2, Math.round(profileW * bRatio));
+
+                            if (lvlBuy > lvlSell) {
+                                ctx.fillStyle = isBuyStacked ? '#00e5ff' : 'rgba(0, 230, 118, 0.88)'; // Verde institucional
+                            } else if (lvlSell > lvlBuy) {
+                                ctx.fillStyle = isSellStacked ? '#ff3d00' : 'rgba(255, 23, 68, 0.88)';  // Vermelho institucional
+                            } else {
+                                ctx.fillStyle = 'rgba(160, 175, 195, 0.45)'; // Neutro suave em caso de empate
+                            }
+                            // Barra limpa sem linhas de grade ou divisórias
+                            ctx.fillRect(profX, cellY + 1, barW, Math.max(2, cellH - 1));
                         }
-                        // Barra limpa sem linhas de grade ou divisórias
-                        ctx.fillRect(profX, cellY + 1, barW, Math.max(2, cellH - 1));
                     }
 
                     hitArea.hp = cellY;
@@ -3227,7 +3269,7 @@ const Sign = function () {
     // Adicionar versão
     let versionLink = document.createElement('a');
     let versionLabel = document.createElement('LABEL');
-    versionLabel.textContent = ' Ver 0.0.8.2 (Transparent Background Side Clusters) ';
+    versionLabel.textContent = ' Ver 0.0.8.3 (Multi-Mode Profile Clusters) ';
     versionLabel.style.right = '15px';
     versionLabel.style.bottom = '5px';
     versionLabel.style.position = 'absolute';
