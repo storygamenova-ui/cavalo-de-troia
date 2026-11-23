@@ -1264,9 +1264,11 @@ const Sign = function () {
             if (qnticks === 0) continue; // Skip candles sem níveis de preço
             let candleAbsorptionType = 'NONE';
             
-            // Distribui o espaço disponível (candleHeightPct% do canvas) igualmente entre
-            // todos os níveis reais — sem bucketing, igual ao volume profile lateral.
-            candleRowHeight = (canvas.height * (candleHeightPct / 100)) / qnticks;
+            // Altura adaptativa por nível (padrão ATAS/NinjaTrader: piso de 12px a 24px no modo Footprint)
+            const targetTotalH = details === 1 
+                ? Math.min(canvas.height * 0.65, Math.max(canvas.height * (candleHeightPct / 100), qnticks * 13))
+                : (canvas.height * (candleHeightPct / 100));
+            candleRowHeight = Math.max(details === 1 ? 12 : 2, Math.min(24, targetTotalH / qnticks));
             
             // Usar o tick mais antigo como close de referência para classificação Buy/Sell.
             // tick[0] é o mais recente (inserido por unshift), o último elemento é o mais antigo.
@@ -1526,85 +1528,143 @@ const Sign = function () {
 
                 if (candlesdata[i][length][1] == 1) ctx.fillStyle = '#ffffff';
 
-                candleWidthCalc = (candleWidth / 100) * (candlesdata[i][length][1] / (pocmaxx / 100));
-                
-                ctx.fillRect(candleWidth * ((periodValue - 1) - i), canvas.height - (candleRowHeight * (qnticks - length)), candleWidthCalc - ((candleWidthCalc / 100) * 10), candleRowHeight - (candleRowHeight / 100));
-
-                const cellX = candleWidth * ((periodValue - 1) - i);
+                const colX = candleWidth * ((periodValue - 1) - i);
+                const colW = Math.max(26, candleWidth - 3);
                 const cellY = canvas.height - (candleRowHeight * (qnticks - length));
-                const cellW = candleWidthCalc - ((candleWidthCalc / 100) * 10);
-                const cellH = candleRowHeight - (candleRowHeight / 100);
+                const cellH = Math.max(12, candleRowHeight - 1);
+                const halfW = Math.floor(colW / 2);
+                const centerX = colX + halfW;
 
                 const isSellStacked = sellStackCount[length] >= imbalance_stack_min;
                 const isBuyStacked  = buyStackCount[length] >= imbalance_stack_min;
                 const hasSellImb    = isSellImbalance[length];
                 const hasBuyImb     = isBuyImbalance[length];
+                const isPOCLevel    = (length === max_p_find);
 
-                // [OF-1] FOOTPRINT LADDER BID (Venda) x ASK (Compra) REAL
-                if (details === 1 && candleRowHeight >= 5) {
-                    ctx.font = candleRowHeight >= 8 ? 'bold 8px Verdana' : 'bold 7px Verdana';
+                if (details === 1) {
+                    // =========================================================================
+                    // [OF-PROFESSIONAL] DUAL-TILE BRICK FOOTPRINT (ATAS / NINJATRADER / VOLFIX)
+                    // =========================================================================
+                    
+                    // 1. Fundo base dual (vermelho suave à esquerda para Bid, verde suave à direita para Ask)
+                    ctx.fillStyle = 'rgba(215, 45, 45, 0.12)';
+                    ctx.fillRect(colX, cellY, halfW, cellH);
+                    ctx.fillStyle = 'rgba(40, 195, 80, 0.12)';
+                    ctx.fillRect(centerX, cellY, colW - halfW, cellH);
 
-                    // 1. BID (Venda Agressiva) à ESQUERDA da célula
+                    // 2. Histograma proporcional de volume interno partindo da linha central
+                    const maxV = pocmaxx || 1;
+                    if (lvlSell > 0) {
+                        const sRatio = Math.min(1, lvlSell / maxV);
+                        const sW = Math.max(2, Math.round((halfW - 2) * sRatio));
+                        ctx.fillStyle = isSellStacked ? 'rgba(255, 40, 40, 0.55)' : (hasSellImb ? 'rgba(255, 150, 0, 0.45)' : 'rgba(220, 50, 50, 0.32)');
+                        ctx.fillRect(centerX - sW, cellY + 1, sW, cellH - 2);
+                    }
+                    if (lvlBuy > 0) {
+                        const bRatio = Math.min(1, lvlBuy / maxV);
+                        const bW = Math.max(2, Math.round((colW - halfW - 2) * bRatio));
+                        ctx.fillStyle = isBuyStacked ? 'rgba(0, 230, 255, 0.55)' : (hasBuyImb ? 'rgba(255, 230, 0, 0.45)' : 'rgba(40, 200, 80, 0.32)');
+                        ctx.fillRect(centerX, cellY + 1, bW, cellH - 2);
+                    }
+
+                    // 3. Divisória central vertical e divisória horizontal entre níveis
+                    ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+                    ctx.beginPath();
+                    ctx.moveTo(centerX, cellY);
+                    ctx.lineTo(centerX, cellY + cellH);
+                    ctx.stroke();
+
+                    ctx.strokeStyle = 'rgba(255, 255, 255, 0.06)';
+                    ctx.beginPath();
+                    ctx.moveTo(colX, cellY + cellH);
+                    ctx.lineTo(colX + colW, cellY + cellH);
+                    ctx.stroke();
+
+                    // 4. Tipografia tabular centralizada com contraste profissional
+                    ctx.font = cellH >= 15 ? 'bold 9px "Segoe UI", Verdana, sans-serif' : 'bold 8px "Segoe UI", Verdana, sans-serif';
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    const midY = cellY + Math.floor(cellH / 2);
+
+                    // --- BID TEXT (Vendedores Agressivos - Lado Esquerdo) ---
                     if (isSellStacked) {
-                        ctx.fillStyle = '#ff2222'; // Vermelho ultra vivo para Stacked Sell
+                        ctx.fillStyle = '#ff2222';
                     } else if (hasSellImb) {
-                        ctx.fillStyle = '#ff9900'; // Laranja brilhante para Sell Imbalance diagonal
+                        ctx.fillStyle = '#ff9900';
+                    } else if (lvlSell === 0) {
+                        ctx.fillStyle = 'rgba(255, 255, 255, 0.25)';
                     } else {
-                        ctx.fillStyle = 'rgba(245,67,67,0.92)';
+                        ctx.fillStyle = 'rgba(255, 255, 255, 0.95)';
                     }
-                    const sellLabel = String(lvlSell);
-                    ctx.fillText(sellLabel, cellX + 2, cellY + candleRowHeight * 0.70);
+                    ctx.fillText(String(lvlSell), colX + Math.floor(halfW / 2), midY);
 
-                    // 2. ASK (Compra Agressiva) à DIREITA da célula
+                    // --- ASK TEXT (Compradores Agressivos - Lado Direito) ---
                     if (isBuyStacked) {
-                        ctx.fillStyle = '#00ffff'; // Ciano neon para Stacked Buy
+                        ctx.fillStyle = '#00ffff';
                     } else if (hasBuyImb) {
-                        ctx.fillStyle = '#ffff00'; // Amarelo neon para Buy Imbalance diagonal
+                        ctx.fillStyle = '#ffff00';
+                    } else if (lvlBuy === 0) {
+                        ctx.fillStyle = 'rgba(255, 255, 255, 0.25)';
                     } else {
-                        ctx.fillStyle = 'rgba(58,253,96,0.92)';
+                        ctx.fillStyle = 'rgba(255, 255, 255, 0.95)';
                     }
-                    const buyLabel = String(lvlBuy);
-                    ctx.fillText(buyLabel, cellX + cellW - (buyLabel.length * 5) - 2, cellY + candleRowHeight * 0.70);
+                    ctx.fillText(String(lvlBuy), centerX + Math.floor((colW - halfW) / 2), midY);
 
-                    // Divisor sutil no meio da célula se houver espaço
-                    if (cellW >= 24 && candleRowHeight >= 7) {
-                        ctx.strokeStyle = 'rgba(255,255,255,0.18)';
-                        ctx.beginPath();
-                        ctx.moveTo(cellX + cellW / 2, cellY + 1);
-                        ctx.lineTo(cellX + cellW / 2, cellY + cellH - 1);
-                        ctx.stroke();
+                    // Reset alinhamento padrão
+                    ctx.textAlign = 'left';
+                    ctx.textBaseline = 'alphabetic';
+
+                    // 5. Moldura Dourada do POC (Point of Control)
+                    if (isPOCLevel) {
+                        ctx.strokeStyle = '#ffd700';
+                        ctx.lineWidth = 2;
+                        ctx.strokeRect(colX, cellY, colW, cellH);
+                        ctx.lineWidth = 1;
                     }
-                }
 
-                // [OF-2] REALCE DE IMBALANCES DIAGONAIS E STACKED IMBALANCES
-                if (imbalance_on === 1) {
-                    if (isBuyStacked || isSellStacked) {
-                        // Stacked Imbalance (3+ consecutivos): Moldura neon grossa
-                        ctx.strokeStyle = isBuyStacked ? '#00e5ff' : '#ff3d00';
-                        ctx.lineWidth   = 2.5;
-                        ctx.strokeRect(cellX, cellY, cellW, cellH);
-                        ctx.lineWidth   = 1;
+                    // 6. Moldura de Stacked Imbalances e Imbalances Diagonais
+                    if (imbalance_on === 1) {
+                        if (isBuyStacked || isSellStacked) {
+                            ctx.strokeStyle = isBuyStacked ? '#00e5ff' : '#ff3d00';
+                            ctx.lineWidth = 2.5;
+                            ctx.strokeRect(colX, cellY, colW, cellH);
+                            ctx.lineWidth = 1;
 
-                        // Badge '3S' no centro da célula
-                        if (cellW >= 24 && candleRowHeight >= 7) {
-                            ctx.font = 'bold 7px Verdana';
-                            ctx.fillStyle = isBuyStacked ? '#00e5ff' : '#ff3d00';
-                            const badge = (isBuyStacked ? buyStackCount[length] : sellStackCount[length]) + 'S';
-                            ctx.fillText(badge, cellX + (cellW / 2) - 5, cellY + candleRowHeight * 0.70);
+                            if (colW >= 24) {
+                                ctx.font = 'bold 7px Verdana';
+                                ctx.fillStyle = isBuyStacked ? '#00e5ff' : '#ff3d00';
+                                const badge = (isBuyStacked ? buyStackCount[length] : sellStackCount[length]) + 'S';
+                                ctx.fillText(badge, colX + halfW - 5, cellY + cellH - 2);
+                            }
+                        } else if (hasBuyImb || hasSellImb) {
+                            ctx.strokeStyle = hasBuyImb ? 'rgba(0, 229, 255, 0.70)' : 'rgba(255, 140, 0, 0.70)';
+                            ctx.lineWidth = 1.2;
+                            ctx.strokeRect(colX, cellY, colW, cellH);
+                            ctx.lineWidth = 1;
                         }
-                    } else if (hasBuyImb || hasSellImb) {
-                        // Imbalance individual diagonal: Contorno fino informativo
-                        ctx.strokeStyle = hasBuyImb ? 'rgba(0, 229, 255, 0.75)' : 'rgba(255, 140, 0, 0.75)';
-                        ctx.lineWidth   = 1.2;
-                        ctx.strokeRect(cellX, cellY, cellW, cellH);
-                        ctx.lineWidth   = 1;
                     }
-                }
 
-                hitArea.hp = canvas.height - (candleRowHeight * (qnticks - length));
-                hitArea.hh = candleRowHeight;
-                hitArea.wp = candleWidth * ((periodValue - 1) - i);
-                hitArea.ww = candleWidthCalc - ((candleWidthCalc / 100) * 10);
+                    hitArea.hp = cellY;
+                    hitArea.hh = cellH;
+                    hitArea.wp = colX;
+                    hitArea.ww = colW;
+                } else {
+                    // Modo Clássico (apenas quando Footprint estiver desligado nas opções)
+                    candleWidthCalc = (candleWidth / 100) * (candlesdata[i][length][1] / (pocmaxx / 100));
+                    ctx.fillRect(colX, cellY, candleWidthCalc - ((candleWidthCalc / 100) * 10), cellH);
+
+                    if (imbalance_on === 1 && (isBuyStacked || isSellStacked)) {
+                        ctx.strokeStyle = isBuyStacked ? '#00e5ff' : '#ff3d00';
+                        ctx.lineWidth = 2.2;
+                        ctx.strokeRect(colX, cellY, colW, cellH);
+                        ctx.lineWidth = 1;
+                    }
+
+                    hitArea.hp = cellY;
+                    hitArea.hh = cellH;
+                    hitArea.wp = colX;
+                    hitArea.ww = candleWidthCalc - ((candleWidthCalc / 100) * 10);
+                }
                 
                 // [FASE 3] Absorção de Extremidade — versão melhorada
                 // Condições: N níveis a partir do extremo + delta confirmatório + média histórica
@@ -2042,53 +2102,63 @@ const Sign = function () {
                 }
             }
 
-            // Footprint
+            // Mini-Dashboard Profissional de Topo de Vela (Footprint Summary ATAS)
             if (details === 1) {
-                ctx.font = '14px Verdana';
-                ctx.fillStyle = '#00ffb2';
-                ctx.fillText("C:" + (buymaxall + " - " + buyticks), x, y - (vremya_size * 4.6));
-                ctx.fillStyle = '#f54343';
-                ctx.fillText("V:" + (sellmaxall + " - " + sellticks), x, y - (vremya_size * 5.6));
-                let totalVol = sellmaxall + buymaxall;
-                // Destaque laranja apenas quando VOL supera a média em ≥50%
-                // (candles com volume normal ficam sem destaque, em amarelo simples)
-                let isHighVol = avgVol > 0 && totalVol >= avgVol * vol_spike_ratio;
-                if (isHighVol) {
-                    ctx.fillStyle = 'rgba(255, 140, 0, 0.85)';
-                    ctx.fillRect(x - 2, y - (vremya_size * 6.6) - 12, 80, 16);
-                    ctx.fillStyle = '#000000';
-                    ctx.font = 'bold 14px Verdana';
-                    ctx.fillText("VOL:" + totalVol, x, y - (vremya_size * 6.6));
-                    ctx.font = '14px Verdana';
-                } else {
-                    ctx.fillStyle = '#ddff00';
-                    ctx.fillText("VOL:" + totalVol, x, y - (vremya_size * 6.6));
-                }
-                
-                // Divergência de Delta (Esforço vs Resultado)
+                const candleTopY = canvas.height - (candleRowHeight * qnticks);
+                const pillX = candleWidth * ((periodValue - 1) - i);
+                const pillW = Math.max(30, candleWidth - 3);
+                const pillH = 34;
+                const pillY = Math.max(10, candleTopY - pillH - 4);
+                const midPillX = pillX + Math.floor(pillW / 2);
+
                 let isBullish = candleClose > openPrices[i];
                 let isBearish = candleClose < openPrices[i];
                 let isDivergence = (isBullish && delta < 0) || (isBearish && delta > 0);
-                
+                let totalVol = sellmaxall + buymaxall;
+                let isHighVol = avgVol > 0 && totalVol >= avgVol * vol_spike_ratio;
+
+                // 1. Card com Fundo Escuro Semi-Translúcido
+                ctx.fillStyle = isDivergence ? 'rgba(255, 170, 0, 0.16)' : (isHighVol ? 'rgba(255, 120, 0, 0.14)' : 'rgba(15, 20, 32, 0.88)');
+                ctx.fillRect(pillX, pillY, pillW, pillH);
+                ctx.strokeStyle = isDivergence ? 'rgba(255, 180, 0, 0.55)' : (isHighVol ? 'rgba(255, 140, 0, 0.45)' : 'rgba(255, 255, 255, 0.12)');
+                ctx.lineWidth = 1;
+                ctx.strokeRect(pillX, pillY, pillW, pillH);
+
+                // 2. Linha 1: Delta da Barra
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.font = 'bold 9px "Segoe UI", Verdana, sans-serif';
+
                 if (isDivergence) {
-                    ctx.fillStyle = '#ffcc00'; // Fundo Amarelo
-                    ctx.fillRect(x - 2, y - (vremya_size * 7.6) - 12, 70, 16);
-                    ctx.fillStyle = '#000000'; // Texto Preto
-                    ctx.font = 'bold 13px Verdana';
-                    ctx.fillText("⚠️ D:" + delta, x, y - (vremya_size * 7.6));
-                    ctx.font = '14px Verdana'; // Reset font
+                    ctx.fillStyle = '#ffcc00';
+                    ctx.fillText('⚠️Δ' + (delta > 0 ? '+' : '') + delta, midPillX, pillY + 9);
                 } else {
-                    // Verde se comprador (delta > 0), Vermelho se vendedor (delta < 0), Branco se zero
-                    if (delta > 0) ctx.fillStyle = '#00ffb2';
-                    else if (delta < 0) ctx.fillStyle = '#f54343';
-                    else ctx.fillStyle = '#ffffff';
-                    ctx.fillText("D:" + delta, x, y - (vremya_size * 7.6));
+                    ctx.fillStyle = delta > 0 ? '#00ffb2' : (delta < 0 ? '#ff4d4d' : '#ffffff');
+                    ctx.fillText('Δ' + (delta > 0 ? '+' : '') + delta, midPillX, pillY + 9);
                 }
-                
-                ctx.fillStyle = '#ffffff';
-                ctx.fillText("T:" + ticks, x, y - (vremya_size * 8.6));
-                
-                // Armazena os dados do Cumulative Delta / VWAP
+
+                // 3. Linha 2: Volume Total
+                ctx.font = '8px "Segoe UI", Verdana, sans-serif';
+                ctx.fillStyle = isHighVol ? '#ffaa00' : '#8fa0b5';
+                ctx.fillText('V:' + totalVol, midPillX, pillY + 20);
+
+                // 4. Linha 3: Mini Barra Horizontal de Delta (Buy / Sell Ratio)
+                const pad = 2;
+                const barW = pillW - (pad * 2);
+                const barH = 3;
+                const barY = pillY + pillH - barH - 2;
+
+                if (totalVol > 0 && barW > 6) {
+                    const buyPct = Math.max(0, Math.min(1, buymaxall / totalVol));
+                    const buyW = Math.round(barW * buyPct);
+                    ctx.fillStyle = '#00e676';
+                    ctx.fillRect(pillX + pad, barY, buyW, barH);
+                    ctx.fillStyle = '#ff1744';
+                    ctx.fillRect(pillX + pad + buyW, barY, barW - buyW, barH);
+                }
+
+                ctx.textAlign = 'left';
+                ctx.textBaseline = 'alphabetic';
             }
 
             // all_cd_info populado sempre que details=1 OU vwap_on=1
@@ -2963,7 +3033,7 @@ const Sign = function () {
     // Adicionar versão
     let versionLink = document.createElement('a');
     let versionLabel = document.createElement('LABEL');
-    versionLabel.textContent = ' Ver 0.0.7.4 (Footprint Diagonal Imbalance) ';
+    versionLabel.textContent = ' Ver 0.0.7.5 (Dual-Tile Footprint Pro) ';
     versionLabel.style.right = '15px';
     versionLabel.style.bottom = '5px';
     versionLabel.style.position = 'absolute';
