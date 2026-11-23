@@ -14,6 +14,38 @@
 let _audioCtx = null;
 let _lastSoundCandleId = null;
 let _lastDispatchedCandleId = null;
+
+// =========================================================================
+// // VAMOD TELEMETRIA & AUDITORIA VWAP V2 (ORDEM DE SERVIÇO #001)
+// Instrumentação não-intrusiva: zero impacto operacional, visual ou em scores
+// =========================================================================
+if (!window._vwapAuditStats) {
+    window._vwapAuditStats = {
+        totalCandles: 0,
+        stretchCallCount: 0,
+        stretchPutCount: 0,
+        crossAboveCount: 0,
+        crossBelowCount: 0,
+        avgDistance: 0,
+        maxDistance: 0
+    };
+}
+if (!window._vwapSignalLog) {
+    window._vwapSignalLog = [];
+}
+let _vwapLastCandleId = null;
+let _vwapLastCloseRelation = null;
+let _vwapLastLoggedSignalCandleId = null;
+let _vwapDistanceSum = 0;
+
+window.exportVwapAudit = function() {
+    const auditData = {
+        stats: window._vwapAuditStats,
+        signals: window._vwapSignalLog
+    };
+    console.log(JSON.stringify(auditData, null, 2));
+    return auditData;
+};
 let _isAutoSniperOn = localStorage.getItem('vamod_auto_sniper') === '1';
 let _sniperMode = localStorage.getItem('vamod_sniper_mode') || 'DEMO';
 let _ultraSniperStrict = localStorage.getItem('vamod_ultra_sniper') !== '0'; // Ativo por padrão (Filtro estatístico rigoroso)
@@ -212,6 +244,39 @@ function renderSignalHUD(ctx, canvas, data, candlesdata, odList, all_cd_info, do
         const vwapDiffPips = (currentClose - microVWAP) * pipMultiplier;
         const isVwapOverstretchedBuy  = vwapDiffPips < -2.2; // Preço muito esticado abaixo da VWAP
         const isVwapOverstretchedSell = vwapDiffPips > 2.2;  // Preço muito esticado acima da VWAP
+
+        // =========================================================================
+        // // TELEMETRIA OS #001 - ETAPAS 2, 3 e 4: Coleta de Distância, Stretch e Cruzamentos
+        // =========================================================================
+        const vwapDist = Math.abs(currentClose - institutionalVWAP);
+        if (_vwapLastCandleId !== candleId) {
+            _vwapLastCandleId = candleId;
+            window._vwapAuditStats.totalCandles++;
+            _vwapDistanceSum += vwapDist;
+            window._vwapAuditStats.avgDistance = _vwapDistanceSum / window._vwapAuditStats.totalCandles;
+
+            // ETAPA 3: Incremento de Stretch
+            if (isVwapOverstretchedBuy) {
+                window._vwapAuditStats.stretchCallCount++;
+            }
+            if (isVwapOverstretchedSell) {
+                window._vwapAuditStats.stretchPutCount++;
+            }
+        }
+        if (vwapDist > window._vwapAuditStats.maxDistance) {
+            window._vwapAuditStats.maxDistance = vwapDist;
+        }
+
+        // ETAPA 4: Monitorar cruzamentos Preço x VWAP
+        const currentRelation = currentClose > institutionalVWAP ? 'above' : (currentClose < institutionalVWAP ? 'below' : _vwapLastCloseRelation);
+        if (_vwapLastCloseRelation && currentRelation) {
+            if (_vwapLastCloseRelation === 'below' && currentRelation === 'above') {
+                window._vwapAuditStats.crossAboveCount++;
+            } else if (_vwapLastCloseRelation === 'above' && currentRelation === 'below') {
+                window._vwapAuditStats.crossBelowCount++;
+            }
+        }
+        _vwapLastCloseRelation = currentRelation;
 
         // 4. Delta da barra atual (CD)
         let candleDelta = 0;
@@ -458,6 +523,29 @@ function renderSignalHUD(ctx, canvas, data, candlesdata, odList, all_cd_info, do
         const effectiveReasons = isOffGoldenWarning 
             ? ['⚠️ Fora da Janela Dourada (Modo Treino)', ...activeReasons]
             : (ultraBlockedReason ? [ultraBlockedReason, ...activeReasons] : activeReasons);
+
+        // =========================================================================
+        // // TELEMETRIA OS #001 - ETAPA 5: Log de Sinais Ativos (FIFO 500 registros)
+        // =========================================================================
+        if (signalDirection !== 'NEUTRAL' && _vwapLastLoggedSignalCandleId !== candleId) {
+            _vwapLastLoggedSignalCandleId = candleId;
+            const pairName = (typeof $pair !== 'undefined' && $pair && $pair.getAttribute('data-val')) || 'ATIVO';
+            window._vwapSignalLog.push({
+                timestamp: new Date().toISOString(),
+                ativo: pairName,
+                signalDirection: signalDirection,
+                signalScore: signalScore,
+                currentClose: currentClose,
+                institutionalVWAP: institutionalVWAP,
+                vwapDiffPips: vwapDiffPips,
+                buyPct: buyPct,
+                delta: candleDelta,
+                pocZone: pocZone
+            });
+            if (window._vwapSignalLog.length > 500) {
+                window._vwapSignalLog.shift(); // FIFO 500
+            }
+        }
 
         // Exporta decisão para o Floating Chart e outros módulos
         window._lastSniperDecision = {

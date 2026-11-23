@@ -1,27 +1,31 @@
 # TODO VAMOD
 
-Atualizado em: 2026-11-23 (Sessão #21 -- Rolling Micro-VWAP & Auto-Scale Decimal -- CONCLUÍDA)
+Atualizado em: 2026-11-23 (Sessão #21 -- Ordem de Serviço #001: Telemetria e Auditoria VWAP V2 -- CONCLUÍDA)
 
 ## Status atual
 
-v0.0.8.5 (Rolling Micro-VWAP & Auto-Scale Decimal) — Footprint & Sniper HUD Institucional Completo:
-1. Rolling Micro-VWAP Dinâmica (6 velas): Implementada em `floating_chart.js` e `orderflow_analytics.js`, substituindo a acumulação estática de 35 velas. A linha magenta `#e040fb` agora acompanha a respiração do preço em tempo real com agilidade institucional, sem ficar presa no passado.
-2. Auto-Scale Decimal no Signal HUD: Detecção automática da escala de casas decimais (Forex 5 decimais vs Criptos/Sintéticos 10 decimais), normalizando a medição de estiramento `vwapDiffPips` e os gatilhos de reversão.
-3. MicroVWAP V2 Ponderado por Deslocamento de Ticks: Refatorado em `signal_hud.js` com modelo ponderado pela intensidade dos ticks ($weight += f(|priceChange|)$) + Delta Bias Institucional via `all_cd_info`.
-4. Seletor de Modo dos Clusters Laterais: `Volume (Delta Color)`, `Delta Puro (|Ask - Bid|)` e `Volume + Value Area (70%)`.
-5. Fundo do Cluster Lateral 100% Transparente: Fundo escuro nativo do gráfico sem caixotes e sem linhas de grade.
-6. Largura Configurável dos Clusters Laterais (15% a 65%, padrão 40%).
-7. Zero Amarelo nos Clusters: Identificação puramente direcional (Verde para Compra, Vermelho para Venda, Ciano/Laranja para Stacked Imbalance).
-8. Decomposição Real de Bid x Ask (Lee-Ready Tick Rule) com Imbalances Diagonais e Stacked Imbalances (3S).
-9. Auto-Cluster Mínimo Inteligente (~10-14 níveis por vela no Footprint) eliminando sobreposição em criptos.
-10. Header Cleanup: Eliminação total de colisões de texto no topo da vela (`pricemax`, `pocmax`, setas de %).
-11. Trapped Traders: Identificação de Compradores Presos no Topo e Vendedores Presos no Fundo com bordas neon `#e040fb` e badge `🪤TRAP`, confluindo +25 score no Cyber Sniper HUD.
+v0.0.8.6 (VWAP V2 Telemetry OS #001) — Instrumentação de Auditoria Imparcial:
+1. Telemetria Não-Intrusiva da VWAP V2: Criada infraestrutura de monitoramento sem qualquer alteração operacional, visual ou em scores/regras (`window._vwapAuditStats` e `window._vwapSignalLog` com FIFO de 500 registros).
+2. Métricas Rastreadas: `totalCandles`, `stretchCallCount`, `stretchPutCount`, `crossAboveCount`, `crossBelowCount`, `avgDistance`, `maxDistance`.
+3. Exportador Global: `window.exportVwapAudit()` retornando `{ stats, signals }` e logando JSON formatado para auditoria.
+4. Rolling Micro-VWAP Dinâmica (6 velas): Implementada em `floating_chart.js` e `orderflow_analytics.js`.
+5. Auto-Scale Decimal no Signal HUD: Detecção automática da escala de casas decimais.
+6. MicroVWAP V2 Ponderado por Deslocamento de Ticks + Delta Bias Institucional via `all_cd_info`.
+7. Seletor de Modo dos Clusters Laterais: `Volume (Delta Color)`, `Delta Puro (|Ask - Bid|)` e `Volume + Value Area (70%)`.
+8. Fundo do Cluster Lateral 100% Transparente: Fundo escuro nativo do gráfico sem caixotes e sem linhas de grade.
+9. Trapped Traders: Identificação de Compradores Presos no Topo e Vendedores Presos no Fundo com bordas neon `#e040fb` e badge `🪤TRAP`.
 Sintaxe validada com `node -c`.
 
 ---
 
-## Sessão #21 (2026-11-23) -- Footprint Pro, Auto-Cluster, Trapped Traders & Rolling Micro-VWAP (v0.0.8.5)
+## Sessão #21 (2026-11-23) -- Ordem de Serviço #001: Telemetria & Auditoria VWAP V2 (v0.0.8.6)
 
+- [x] **Instrumentação OS #001 (`signal_hud.js`) (v0.0.8.6)**:
+  - Criado objeto de métricas `window._vwapAuditStats`.
+  - Rastreadas distâncias média/máxima, eventos de estiramento (`stretchCallCount`/`stretchPutCount`) e cruzamentos (`crossAboveCount`/`crossBelowCount`).
+  - Criado buffer circular `window._vwapSignalLog` (FIFO 500) armazenando sinais ativos com métricas completas de contexto.
+  - Implementada função global `window.exportVwapAudit()`.
+  - Zero alterações em scores, thresholds, payloads ou regras operacionais.
 - [x] **Rolling Micro-VWAP & Auto-Scale Decimal (v0.0.8.5)**:
   - Transformada a linha visual da VWAP no Gráfico Flutuante e no Footprint em Rolling Window de 6 velas.
   - Calibrado multiplicador de estiramento dinâmico em `signal_hud.js` para ativos de 10 decimais.
