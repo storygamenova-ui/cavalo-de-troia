@@ -157,16 +157,49 @@ function renderSignalHUD(ctx, canvas, data, candlesdata, odList, all_cd_info, do
         const buyPct = totalVol > 0 ? Math.round((buyVolTotal / totalVol) * 100) : 50;
         const sellPct = 100 - buyPct;
 
-        // 3. Micro-VWAP da vela atual e Estiramento Institucional (Item 3)
-        let vwapSumP = 0;
-        let vwapSumV = 0;
-        const ticks0 = data[0].tick;
-        for (let t = 0; t < ticks0.length; t++) {
-            const p = +ticks0[t].close;
-            vwapSumP += p;
-            vwapSumV += 1;
+        // =========================================================================
+        // // VAMOD VWAP V2: Micro-VWAP Ponderado por Deslocamento de Ticks + Bias Institucional
+        // Substitui a média simples por modelo ponderado pela intensidade do fluxo:
+        // move-se lentamente em consolidação e responde fortemente a impulsões.
+        // =========================================================================
+        let weightedPV = 0;
+        let weightedVol = 0;
+        const ticks0 = data[0].tick || [];
+        const numTicks = ticks0.length;
+
+        for (let t = numTicks - 1; t >= 0; t--) {
+            const price = +ticks0[t].close;
+            let weight = 1;
+
+            // // VAMOD VWAP V2: Deslocamento do tick em relação ao tick anterior cronológico
+            if (t < numTicks - 1) {
+                const prevPrice = +ticks0[t + 1].close;
+                const priceChange = Math.abs(price - prevPrice);
+                // Intensidade do deslocamento em escala de pips (fator de aceleração proporcional)
+                const displacementPips = priceChange * 100000;
+                weight += Math.min(10, displacementPips * 0.5);
+            }
+
+            weightedPV += price * weight;
+            weightedVol += weight;
         }
-        const microVWAP = vwapSumV > 0 ? (vwapSumP / vwapSumV) : currentClose;
+
+        let microVWAP = weightedVol > 0 ? (weightedPV / weightedVol) : currentClose;
+
+        // // VAMOD VWAP V2: Aplicação do Delta Bias Institucional via all_cd_info
+        let institutionalVWAP = microVWAP;
+        if (all_cd_info && all_cd_info.length > 0 && all_cd_info[0] && all_cd_info[0].totalVol > 0) {
+            const cdTotalVol = all_cd_info[0].totalVol;
+            const cdDelta = all_cd_info[0].delta || 0;
+            const deltaBias = cdDelta / cdTotalVol; // Variação normalizada [-1, +1]
+
+            // Bias leve institucional (deslocamento sutil em pipettes, sem alterar escala)
+            const pipScale = 0.00001;
+            const biasOffset = deltaBias * (0.35 * pipScale);
+            institutionalVWAP = microVWAP + biasOffset;
+            microVWAP = institutionalVWAP;
+        }
+
         const vwapDiffPips = (currentClose - microVWAP) * 100000;
         const isVwapOverstretchedBuy  = vwapDiffPips < -2.2; // Preço muito esticado abaixo da VWAP
         const isVwapOverstretchedSell = vwapDiffPips > 2.2;  // Preço muito esticado acima da VWAP

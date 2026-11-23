@@ -1,27 +1,32 @@
 # TODO VAMOD
 
-Atualizado em: 2026-11-23 (Sessão #21 -- Multi-Mode Profile Clusters ATAS/VolFix Standard -- CONCLUÍDA)
+Atualizado em: 2026-11-23 (Sessão #21 -- VAMOD MicroVWAP V2 Ponderado por Deslocamento -- CONCLUÍDA)
 
 ## Status atual
 
-v0.0.8.3 (Multi-Mode Profile Clusters) — Footprint Institucional Completo:
-1. Seletor de Modo dos Clusters Laterais: Novo seletor nas Configurações com 3 modos operacionais de elite:
+v0.0.8.4 (VAMOD MicroVWAP V2) — Footprint & Sniper HUD Institucional Completo:
+1. MicroVWAP V2 Ponderado por Deslocamento de Ticks: Refatorado em `signal_hud.js` substituindo a média simples por modelo ponderado pela intensidade dos ticks ($weight += f(|priceChange|)$) + Delta Bias Institucional via `all_cd_info`. Move-se mais lentamente em consolidação e responde fortemente a impulsões, 100% backward-compatible.
+2. Seletor de Modo dos Clusters Laterais: Novo seletor nas Configurações com 3 modos operacionais de elite:
    - `Volume (Delta Color)`: Volume total proporcional ao POC da vela com coloração direcional (Verde Compra / Vermelho Venda).
    - `Delta Puro (|Ask - Bid|)`: Comprimento da barra baseado estritamente no desequilíbrio líquido da agressão.
    - `Volume + Value Area (70%)`: Destaque brilhante (90% opacidade) nos 70% de maior volume e caudas de rejeição translúcidas (28% opacidade).
-2. Fundo do Cluster Lateral 100% Transparente: Fundo escuro nativo do gráfico sem caixotes e sem linhas de grade.
-3. Largura Configurável dos Clusters Laterais (15% a 65%, padrão 40%).
-4. Zero Amarelo nos Clusters: Identificação puramente direcional (Verde para Compra, Vermelho para Venda, Ciano/Laranja para Stacked Imbalance).
-5. Decomposição Real de Bid x Ask (Lee-Ready Tick Rule) com Imbalances Diagonais e Stacked Imbalances (3S).
-6. Auto-Cluster Mínimo Inteligente (~10-14 níveis por vela no Footprint) eliminando sobreposição em criptos.
-7. Header Cleanup: Eliminação total de colisões de texto no topo da vela (`pricemax`, `pocmax`, setas de %).
-8. Trapped Traders: Identificação de Compradores Presos no Topo e Vendedores Presos no Fundo com bordas neon `#e040fb` e badge `🪤TRAP`, confluindo +25 score no Cyber Sniper HUD.
+3. Fundo do Cluster Lateral 100% Transparente: Fundo escuro nativo do gráfico sem caixotes e sem linhas de grade.
+4. Largura Configurável dos Clusters Laterais (15% a 65%, padrão 40%).
+5. Zero Amarelo nos Clusters: Identificação puramente direcional (Verde para Compra, Vermelho para Venda, Ciano/Laranja para Stacked Imbalance).
+6. Decomposição Real de Bid x Ask (Lee-Ready Tick Rule) com Imbalances Diagonais e Stacked Imbalances (3S).
+7. Auto-Cluster Mínimo Inteligente (~10-14 níveis por vela no Footprint) eliminando sobreposição em criptos.
+8. Header Cleanup: Eliminação total de colisões de texto no topo da vela (`pricemax`, `pocmax`, setas de %).
+9. Trapped Traders: Identificação de Compradores Presos no Topo e Vendedores Presos no Fundo com bordas neon `#e040fb` e badge `🪤TRAP`, confluindo +25 score no Cyber Sniper HUD.
 Sintaxe validada com `node -c`.
 
 ---
 
-## Sessão #21 (2026-11-23) -- Footprint Pro, Auto-Cluster, Trapped Traders & Multi-Mode Clusters (v0.0.8.3)
+## Sessão #21 (2026-11-23) -- Footprint Pro, Auto-Cluster, Trapped Traders & MicroVWAP V2 (v0.0.8.4)
 
+- [x] **Refatoração Cirúrgica MicroVWAP V2 (`signal_hud.js`) (v0.0.8.4)**:
+  - Substituído modelo de média simples por ponderação adaptativa por deslocamento de ticks (`// VAMOD VWAP V2`).
+  - Integrado `institutionalVWAP` com delta bias leve via `all_cd_info[0].totalVol`.
+  - Mantida integridade total de `renderSignalHUD()`, `window._lastSniperDecision`, `/api/signal` e variáveis de score (`isVwapOverstretchedBuy/Sell`).
 - [x] **Seletor de Modo dos Clusters Laterais (v0.0.8.3)**:
   - Adicionado select `#footprint_cluster_mode` com persistência em `localStorage`.
   - Modos implementados: `vol_delta` (padrão), `delta_pure` (agressão líquida pura) e `vol_va` (Value Area 70% dinâmica).
