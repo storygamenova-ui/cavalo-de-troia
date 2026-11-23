@@ -1151,6 +1151,13 @@ const Sign = function () {
             if (amplitude === 0) amplitude = barHigh * 0.0001; // 0.01% do preço
             
             const targetLevels = getTargetLevels();
+            // Auto-Cluster Mínimo para Footprint:
+            // Quando Footprint está ativo (details === 1), agrupa em ~12 a 16 níveis limpos
+            // para evitar que 50-60 micro-ticks de precisão decimal alta se sobreponham em linhas de 2px.
+            const effectiveTargetLevels = (details === 1 && (targetLevels === 0 || targetLevels > 20))
+                ? 14
+                : targetLevels;
+
             convertedData = {};
             // Tick Rule (Lee-Ready): classifica ticks em agressão de Compra (Ask) ou Venda (Bid)
             // data[j].tick[0] é o mais recente, dataticks - 1 é o mais antigo.
@@ -1158,7 +1165,7 @@ const Sign = function () {
             let lastTradeDir = 'buy';
             let prevTickPrice = null;
 
-            if (targetLevels === 0) {
+            if (effectiveTargetLevels === 0) {
                 // === MODO EXATO: TICK REAL SEM ARREDONDAMENTO ARTIFICIAL ===
                 for (let i = dataticks - 1; i >= 0; i--) {
                     let rawPrice = data[j].tick[i].close;
@@ -1181,8 +1188,8 @@ const Sign = function () {
                     else convertedData[bucketKey].sell++;
                 }
             } else {
-                // === MODO BUCKETS ADAPTATIVOS ===
-                let bucketSize = amplitude / targetLevels;
+                // === MODO BUCKETS ADAPTATIVOS (AUTO-CLUSTER) ===
+                let bucketSize = amplitude / effectiveTargetLevels;
                 let magnitude = Math.pow(10, Math.floor(Math.log10(bucketSize)));
                 bucketSize = Math.ceil(bucketSize / magnitude) * magnitude;
                 const bsStr = bucketSize.toExponential();
@@ -3105,7 +3112,7 @@ const Sign = function () {
     // Adicionar versão
     let versionLink = document.createElement('a');
     let versionLabel = document.createElement('LABEL');
-    versionLabel.textContent = ' Ver 0.0.7.6 (Dual-Tile & Classic Switchable) ';
+    versionLabel.textContent = ' Ver 0.0.7.7 (Auto-Cluster Mínimo Footprint) ';
     versionLabel.style.right = '15px';
     versionLabel.style.bottom = '5px';
     versionLabel.style.position = 'absolute';
