@@ -303,6 +303,15 @@
             </label>
           </div>
           <div class="section-row">
+            <label class="row-label" title="Escolha entre o estilo Dual-Tile Pro (Bid x Ask) ou o estilo de Cluster Clássico (Barras de Volume)">Estilo Footprint</label>
+            <div class="row-control">
+              <select id="footprint_style" class="modal-select" style="width:175px" title="Modo de visualização do Footprint">
+                <option value="dual_tile">Dual-Tile Pro (Bid x Ask)</option>
+                <option value="classic">Cluster Clássico (Barras)</option>
+              </select>
+            </div>
+          </div>
+          <div class="section-row">
             <label class="row-label" title="VOL destaque laranja acima de X × média (ex: 1.5 = 50% acima)">VOL spike (× média)</label>
             <input type="number" id="vol_spike_ratio" value="1.5" min="1.1" max="10" step="0.1" class="modal-number" style="width:60px" title="Destaque laranja quando VOL ≥ este múltiplo da média">
           </div>
@@ -576,12 +585,12 @@
 <div class="preload" ></div>
 <!-- Versão Vanilla JS - sem jQuery! -->
 <!-- Módulos extraídos (devem vir ANTES do main) -->
-<script src="js/modules/central_indicators.js?v=20261123_dualtile_v1"></script>
-<script src="js/modules/orderflow_analytics.js?v=20261123_dualtile_v1"></script>
-<script src="js/modules/dom_panel.js?v=20261123_dualtile_v1"></script>
-<script src="js/modules/signal_hud.js?v=20261123_dualtile_v1"></script>
-<script src="js/modules/floating_chart.js?v=20261123_dualtile_v1"></script>
-<script src="js/javas_MOD_vanilla.js?v=20261123_dualtile_v1" ></script>
+<script src="js/modules/central_indicators.js?v=20261123_switchable_v1"></script>
+<script src="js/modules/orderflow_analytics.js?v=20261123_switchable_v1"></script>
+<script src="js/modules/dom_panel.js?v=20261123_switchable_v1"></script>
+<script src="js/modules/signal_hud.js?v=20261123_switchable_v1"></script>
+<script src="js/modules/floating_chart.js?v=20261123_switchable_v1"></script>
+<script src="js/javas_MOD_vanilla.js?v=20261123_switchable_v1" ></script>
 <script>
 // ===== VAMOD PIN LOGIN =====
 // Fluxo:

@@ -137,6 +137,9 @@ let customGranularityVal = parseInt(localStorage.getItem('vamod_custom_granulari
 // Altura das barras verticais e footprint (% do canvas, 10–95)
 let candleHeightPct = parseFloat(localStorage.getItem('vamod_candle_height_pct') || '40');
 
+// Estilo visual do Footprint ('dual_tile' = Bid x Ask Pro, 'classic' = Cluster de Volume clássico)
+let footprintStyle = localStorage.getItem('vamod_footprint_style') || 'dual_tile';
+
 /**
  * Retorna o número alvo de níveis para as barras horizontais:
  * 0        -> MODO EXATO: Cada tick real gera seu nível próprio (sem agregação em buckets)
@@ -651,6 +654,17 @@ function Menu() {
             localStorage.setItem('vamod_candle_height_pct', candleHeightPct);
             requestAnimationFrame(main.indi);
         }, 'candle_height_pct');
+    }
+
+    // Seletor de Estilo do Footprint (Dual-Tile Pro vs Cluster Clássico)
+    const footprintStyleSelect = document.getElementById('footprint_style');
+    if (footprintStyleSelect) {
+        footprintStyleSelect.value = footprintStyle;
+        bindOnce(footprintStyleSelect, 'change', function () {
+            footprintStyle = this.value;
+            localStorage.setItem('vamod_footprint_style', footprintStyle);
+            requestAnimationFrame(main.indi);
+        }, 'footprint_style');
     }
 
     pair2 = $pair.getAttribute('data-val');
@@ -1264,11 +1278,8 @@ const Sign = function () {
             if (qnticks === 0) continue; // Skip candles sem níveis de preço
             let candleAbsorptionType = 'NONE';
             
-            // Altura adaptativa por nível (padrão ATAS/NinjaTrader: piso de 12px a 24px no modo Footprint)
-            const targetTotalH = details === 1 
-                ? Math.min(canvas.height * 0.65, Math.max(canvas.height * (candleHeightPct / 100), qnticks * 13))
-                : (canvas.height * (candleHeightPct / 100));
-            candleRowHeight = Math.max(details === 1 ? 12 : 2, Math.min(24, targetTotalH / qnticks));
+            // Altura do nível proporcional à % configurada (mantém sincronia exata com o topo da vela Y_price)
+            candleRowHeight = (canvas.height * (candleHeightPct / 100)) / qnticks;
             
             // Usar o tick mais antigo como close de referência para classificação Buy/Sell.
             // tick[0] é o mais recente (inserido por unshift), o último elemento é o mais antigo.
@@ -1541,7 +1552,7 @@ const Sign = function () {
                 const hasBuyImb     = isBuyImbalance[length];
                 const isPOCLevel    = (length === max_p_find);
 
-                if (details === 1) {
+                if (details === 1 && footprintStyle === 'dual_tile') {
                     // =========================================================================
                     // [OF-PROFESSIONAL] DUAL-TILE BRICK FOOTPRINT (ATAS / NINJATRADER / VOLFIX)
                     // =========================================================================
@@ -1649,21 +1660,41 @@ const Sign = function () {
                     hitArea.wp = colX;
                     hitArea.ww = colW;
                 } else {
-                    // Modo Clássico (apenas quando Footprint estiver desligado nas opções)
+                    // =========================================================================
+                    // MODO CLÁSSICO: CLUSTER DE VOLUME COM BARRAS PROPORCIONAIS (COMO ERA ANTES)
+                    // =========================================================================
                     candleWidthCalc = (candleWidth / 100) * (candlesdata[i][length][1] / (pocmaxx / 100));
-                    ctx.fillRect(colX, cellY, candleWidthCalc - ((candleWidthCalc / 100) * 10), cellH);
+                    const barW = Math.max(2, candleWidthCalc - ((candleWidthCalc / 100) * 10));
+                    ctx.fillRect(colX, cellY, barW, cellH);
 
-                    if (imbalance_on === 1 && (isBuyStacked || isSellStacked)) {
-                        ctx.strokeStyle = isBuyStacked ? '#00e5ff' : '#ff3d00';
-                        ctx.lineWidth = 2.2;
-                        ctx.strokeRect(colX, cellY, colW, cellH);
-                        ctx.lineWidth = 1;
+                    // Se details===1 no modo Clássico, renderiza números nas pontas da barra
+                    if (details === 1 && cellH >= 5) {
+                        ctx.font = cellH >= 8 ? 'bold 8px Verdana' : 'bold 7px Verdana';
+                        ctx.fillStyle = isSellStacked ? '#ff2222' : (hasSellImb ? '#ff9900' : 'rgba(245,67,67,0.92)');
+                        ctx.fillText(String(lvlSell), colX + 2, cellY + cellH * 0.70);
+                        ctx.fillStyle = isBuyStacked ? '#00ffff' : (hasBuyImb ? '#ffff00' : 'rgba(58,253,96,0.92)');
+                        const bLabel = String(lvlBuy);
+                        ctx.fillText(bLabel, colX + barW - (bLabel.length * 5) - 2, cellY + cellH * 0.70);
+                    }
+
+                    if (imbalance_on === 1) {
+                        if (isBuyStacked || isSellStacked) {
+                            ctx.strokeStyle = isBuyStacked ? '#00e5ff' : '#ff3d00';
+                            ctx.lineWidth = 2.2;
+                            ctx.strokeRect(colX, cellY, barW, cellH);
+                            ctx.lineWidth = 1;
+                        } else if (hasBuyImb || hasSellImb) {
+                            ctx.strokeStyle = hasBuyImb ? 'rgba(0, 229, 255, 0.70)' : 'rgba(255, 140, 0, 0.70)';
+                            ctx.lineWidth = 1.2;
+                            ctx.strokeRect(colX, cellY, barW, cellH);
+                            ctx.lineWidth = 1;
+                        }
                     }
 
                     hitArea.hp = cellY;
                     hitArea.hh = cellH;
                     hitArea.wp = colX;
-                    hitArea.ww = candleWidthCalc - ((candleWidthCalc / 100) * 10);
+                    hitArea.ww = barW;
                 }
                 
                 // [FASE 3] Absorção de Extremidade — versão melhorada
@@ -2102,63 +2133,104 @@ const Sign = function () {
                 }
             }
 
-            // Mini-Dashboard Profissional de Topo de Vela (Footprint Summary ATAS)
+            // Resumo de Topo de Vela: Mini-Dashboard Pro ou Clássico
             if (details === 1) {
-                const candleTopY = canvas.height - (candleRowHeight * qnticks);
-                const pillX = candleWidth * ((periodValue - 1) - i);
-                const pillW = Math.max(30, candleWidth - 3);
-                const pillH = 34;
-                const pillY = Math.max(10, candleTopY - pillH - 4);
-                const midPillX = pillX + Math.floor(pillW / 2);
+                if (footprintStyle === 'dual_tile') {
+                    // === MINI-DASHBOARD TABULAR PRO (DUAL-TILE) ===
+                    const candleTopY = canvas.height - (candleRowHeight * qnticks);
+                    const pillX = candleWidth * ((periodValue - 1) - i);
+                    const pillW = Math.max(30, candleWidth - 3);
+                    const pillH = 34;
+                    const pillY = Math.max(10, candleTopY - pillH - 4);
+                    const midPillX = pillX + Math.floor(pillW / 2);
 
-                let isBullish = candleClose > openPrices[i];
-                let isBearish = candleClose < openPrices[i];
-                let isDivergence = (isBullish && delta < 0) || (isBearish && delta > 0);
-                let totalVol = sellmaxall + buymaxall;
-                let isHighVol = avgVol > 0 && totalVol >= avgVol * vol_spike_ratio;
+                    let isBullish = candleClose > openPrices[i];
+                    let isBearish = candleClose < openPrices[i];
+                    let isDivergence = (isBullish && delta < 0) || (isBearish && delta > 0);
+                    let totalVol = sellmaxall + buymaxall;
+                    let isHighVol = avgVol > 0 && totalVol >= avgVol * vol_spike_ratio;
 
-                // 1. Card com Fundo Escuro Semi-Translúcido
-                ctx.fillStyle = isDivergence ? 'rgba(255, 170, 0, 0.16)' : (isHighVol ? 'rgba(255, 120, 0, 0.14)' : 'rgba(15, 20, 32, 0.88)');
-                ctx.fillRect(pillX, pillY, pillW, pillH);
-                ctx.strokeStyle = isDivergence ? 'rgba(255, 180, 0, 0.55)' : (isHighVol ? 'rgba(255, 140, 0, 0.45)' : 'rgba(255, 255, 255, 0.12)');
-                ctx.lineWidth = 1;
-                ctx.strokeRect(pillX, pillY, pillW, pillH);
+                    // 1. Card com Fundo Escuro Semi-Translúcido
+                    ctx.fillStyle = isDivergence ? 'rgba(255, 170, 0, 0.16)' : (isHighVol ? 'rgba(255, 120, 0, 0.14)' : 'rgba(15, 20, 32, 0.88)');
+                    ctx.fillRect(pillX, pillY, pillW, pillH);
+                    ctx.strokeStyle = isDivergence ? 'rgba(255, 180, 0, 0.55)' : (isHighVol ? 'rgba(255, 140, 0, 0.45)' : 'rgba(255, 255, 255, 0.12)');
+                    ctx.lineWidth = 1;
+                    ctx.strokeRect(pillX, pillY, pillW, pillH);
 
-                // 2. Linha 1: Delta da Barra
-                ctx.textAlign = 'center';
-                ctx.textBaseline = 'middle';
-                ctx.font = 'bold 9px "Segoe UI", Verdana, sans-serif';
+                    // 2. Linha 1: Delta da Barra
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    ctx.font = 'bold 9px "Segoe UI", Verdana, sans-serif';
 
-                if (isDivergence) {
-                    ctx.fillStyle = '#ffcc00';
-                    ctx.fillText('⚠️Δ' + (delta > 0 ? '+' : '') + delta, midPillX, pillY + 9);
+                    if (isDivergence) {
+                        ctx.fillStyle = '#ffcc00';
+                        ctx.fillText('⚠️Δ' + (delta > 0 ? '+' : '') + delta, midPillX, pillY + 9);
+                    } else {
+                        ctx.fillStyle = delta > 0 ? '#00ffb2' : (delta < 0 ? '#ff4d4d' : '#ffffff');
+                        ctx.fillText('Δ' + (delta > 0 ? '+' : '') + delta, midPillX, pillY + 9);
+                    }
+
+                    // 3. Linha 2: Volume Total
+                    ctx.font = '8px "Segoe UI", Verdana, sans-serif';
+                    ctx.fillStyle = isHighVol ? '#ffaa00' : '#8fa0b5';
+                    ctx.fillText('V:' + totalVol, midPillX, pillY + 20);
+
+                    // 4. Linha 3: Mini Barra Horizontal de Delta (Buy / Sell Ratio)
+                    const pad = 2;
+                    const barW = pillW - (pad * 2);
+                    const barH = 3;
+                    const barY = pillY + pillH - barH - 2;
+
+                    if (totalVol > 0 && barW > 6) {
+                        const buyPct = Math.max(0, Math.min(1, buymaxall / totalVol));
+                        const buyW = Math.round(barW * buyPct);
+                        ctx.fillStyle = '#00e676';
+                        ctx.fillRect(pillX + pad, barY, buyW, barH);
+                        ctx.fillStyle = '#ff1744';
+                        ctx.fillRect(pillX + pad + buyW, barY, barW - buyW, barH);
+                    }
+
+                    ctx.textAlign = 'left';
+                    ctx.textBaseline = 'alphabetic';
                 } else {
-                    ctx.fillStyle = delta > 0 ? '#00ffb2' : (delta < 0 ? '#ff4d4d' : '#ffffff');
-                    ctx.fillText('Δ' + (delta > 0 ? '+' : '') + delta, midPillX, pillY + 9);
+                    // === RESUMO CLÁSSICO EM LINHAS DE TEXTO (COMO ERA ANTES) ===
+                    ctx.font = '14px Verdana';
+                    ctx.fillStyle = '#00ffb2';
+                    ctx.fillText("C:" + (buymaxall + " - " + buyticks), x, y - (vremya_size * 4.6));
+                    ctx.fillStyle = '#f54343';
+                    ctx.fillText("V:" + (sellmaxall + " - " + sellticks), x, y - (vremya_size * 5.6));
+                    let totalVol = sellmaxall + buymaxall;
+                    let isHighVol = avgVol > 0 && totalVol >= avgVol * vol_spike_ratio;
+                    if (isHighVol) {
+                        ctx.fillStyle = 'rgba(255, 140, 0, 0.85)';
+                        ctx.fillRect(x - 2, y - (vremya_size * 6.6) - 12, 80, 16);
+                        ctx.fillStyle = '#000000';
+                        ctx.font = 'bold 14px Verdana';
+                        ctx.fillText("VOL:" + totalVol, x, y - (vremya_size * 6.6));
+                        ctx.font = '14px Verdana';
+                    } else {
+                        ctx.fillStyle = '#ddff00';
+                        ctx.fillText("VOL:" + totalVol, x, y - (vremya_size * 6.6));
+                    }
+                    let isBullish = candleClose > openPrices[i];
+                    let isBearish = candleClose < openPrices[i];
+                    let isDivergence = (isBullish && delta < 0) || (isBearish && delta > 0);
+                    if (isDivergence) {
+                        ctx.fillStyle = '#ffcc00';
+                        ctx.fillRect(x - 2, y - (vremya_size * 7.6) - 12, 70, 16);
+                        ctx.fillStyle = '#000000';
+                        ctx.font = 'bold 13px Verdana';
+                        ctx.fillText("⚠️ D:" + delta, x, y - (vremya_size * 7.6));
+                        ctx.font = '14px Verdana';
+                    } else {
+                        if (delta > 0) ctx.fillStyle = '#00ffb2';
+                        else if (delta < 0) ctx.fillStyle = '#f54343';
+                        else ctx.fillStyle = '#ffffff';
+                        ctx.fillText("D:" + delta, x, y - (vremya_size * 7.6));
+                    }
+                    ctx.fillStyle = '#ffffff';
+                    ctx.fillText("T:" + ticks, x, y - (vremya_size * 8.6));
                 }
-
-                // 3. Linha 2: Volume Total
-                ctx.font = '8px "Segoe UI", Verdana, sans-serif';
-                ctx.fillStyle = isHighVol ? '#ffaa00' : '#8fa0b5';
-                ctx.fillText('V:' + totalVol, midPillX, pillY + 20);
-
-                // 4. Linha 3: Mini Barra Horizontal de Delta (Buy / Sell Ratio)
-                const pad = 2;
-                const barW = pillW - (pad * 2);
-                const barH = 3;
-                const barY = pillY + pillH - barH - 2;
-
-                if (totalVol > 0 && barW > 6) {
-                    const buyPct = Math.max(0, Math.min(1, buymaxall / totalVol));
-                    const buyW = Math.round(barW * buyPct);
-                    ctx.fillStyle = '#00e676';
-                    ctx.fillRect(pillX + pad, barY, buyW, barH);
-                    ctx.fillStyle = '#ff1744';
-                    ctx.fillRect(pillX + pad + buyW, barY, barW - buyW, barH);
-                }
-
-                ctx.textAlign = 'left';
-                ctx.textBaseline = 'alphabetic';
             }
 
             // all_cd_info populado sempre que details=1 OU vwap_on=1
@@ -3033,7 +3105,7 @@ const Sign = function () {
     // Adicionar versão
     let versionLink = document.createElement('a');
     let versionLabel = document.createElement('LABEL');
-    versionLabel.textContent = ' Ver 0.0.7.5 (Dual-Tile Footprint Pro) ';
+    versionLabel.textContent = ' Ver 0.0.7.6 (Dual-Tile & Classic Switchable) ';
     versionLabel.style.right = '15px';
     versionLabel.style.bottom = '5px';
     versionLabel.style.position = 'absolute';
