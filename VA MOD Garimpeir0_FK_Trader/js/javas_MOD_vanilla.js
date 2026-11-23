@@ -1103,7 +1103,10 @@ const Sign = function () {
                 if (timer !== 1) minute = minute - 1;
             }
 
-            ctx.fillText(hour + ':' + minute + clockStr, candleWidth * ((periodValue - 1) - index), canvas.height - (canvas.height * (candleHeightPct / 100)) - 10);
+            // Timestamp posicionado de forma limpa acima do cluster da vela (evita colisão com o pill)
+            const timeY = canvas.height - (canvas.height * (candleHeightPct / 100)) - 4;
+            ctx.font = 'bold 10px "Segoe UI", Verdana, sans-serif';
+            ctx.fillText(hour + ':' + minute + clockStr, candleWidth * ((periodValue - 1) - index), timeY);
 
             X_price[index] = candleWidth * ((periodValue - 1) - index);
             Y_price[index] = canvas.height - (canvas.height * (candleHeightPct / 100));
@@ -1447,6 +1450,27 @@ const Sign = function () {
                 }
             }
 
+            // [TRAPPED TRADERS DETECTION - Pilar 2]
+            // Compradores Presos (Trapped Buyers): Alta agressão compradora no topo da vela (níveis 0 e 1),
+            // porém o preço é rejeitado para baixo (fechamento fraco ou vela de baixa).
+            // Vendedores Presos (Trapped Sellers): Alta agressão vendedora no fundo da vela (últimos 2 níveis),
+            // porém o preço é rejeitado para cima (fechamento forte ou vela de alta).
+            let hasTrappedBuyers = false;
+            let hasTrappedSellers = false;
+            if (qnticks >= 3) {
+                const topBuy = (candlesdata[i][0][2] || 0) + (candlesdata[i][1] ? (candlesdata[i][1][2] || 0) : 0);
+                const topSell = (candlesdata[i][0][3] || 0) + (candlesdata[i][1] ? (candlesdata[i][1][3] || 0) : 0);
+                const botBuy = (candlesdata[i][qnticks - 1][2] || 0) + (candlesdata[i][qnticks - 2] ? (candlesdata[i][qnticks - 2][2] || 0) : 0);
+                const botSell = (candlesdata[i][qnticks - 1][3] || 0) + (candlesdata[i][qnticks - 2] ? (candlesdata[i][qnticks - 2][3] || 0) : 0);
+                const highP = parseFloat(candlesdata[i][0][0]);
+                const lowP = parseFloat(candlesdata[i][qnticks - 1][0]);
+                const cAmp = Math.abs(highP - lowP) || 0.0001;
+                const cClosePct = (candleClose - lowP) / cAmp;
+
+                hasTrappedBuyers = (topBuy >= 4 && topBuy >= topSell * 1.5) && (candleClose < openPrices[i] || cClosePct < 0.45);
+                hasTrappedSellers = (botSell >= 4 && botSell >= botBuy * 1.5) && (candleClose > openPrices[i] || cClosePct > 0.55);
+            }
+
             for (let length = qnticks - 1; length >= 0; length--) {
                 if (candlesdata[i][length][1] - candlesdata[i][length === 0 ? length : length - 1][1] > 0 && candlesdata[i][length][0] < candleClose) negticksbuy++;
                 if (candlesdata[i][length][0] < candleClose) {
@@ -1659,6 +1683,29 @@ const Sign = function () {
                             ctx.lineWidth = 1.2;
                             ctx.strokeRect(colX, cellY, colW, cellH);
                             ctx.lineWidth = 1;
+                        }
+                    }
+
+                    // 7. Moldura e Destaque de Trapped Traders (Pilar 2)
+                    if (length === 0 && hasTrappedBuyers) {
+                        ctx.strokeStyle = '#e040fb';
+                        ctx.lineWidth = 2;
+                        ctx.strokeRect(colX, cellY, colW, cellH);
+                        ctx.lineWidth = 1;
+                        if (colW >= 26) {
+                            ctx.font = 'bold 7px Verdana';
+                            ctx.fillStyle = '#e040fb';
+                            ctx.fillText('🪤TRAP', colX + 2, cellY + 7);
+                        }
+                    } else if (length === qnticks - 1 && hasTrappedSellers) {
+                        ctx.strokeStyle = '#e040fb';
+                        ctx.lineWidth = 2;
+                        ctx.strokeRect(colX, cellY, colW, cellH);
+                        ctx.lineWidth = 1;
+                        if (colW >= 26) {
+                            ctx.font = 'bold 7px Verdana';
+                            ctx.fillStyle = '#e040fb';
+                            ctx.fillText('🪤TRAP', colX + 2, cellY + cellH - 2);
                         }
                     }
 
@@ -2148,7 +2195,7 @@ const Sign = function () {
                     const pillX = candleWidth * ((periodValue - 1) - i);
                     const pillW = Math.max(30, candleWidth - 3);
                     const pillH = 34;
-                    const pillY = Math.max(10, candleTopY - pillH - 4);
+                    const pillY = Math.max(10, candleTopY - pillH - 6);
                     const midPillX = pillX + Math.floor(pillW / 2);
 
                     let isBullish = candleClose > openPrices[i];
@@ -2266,6 +2313,8 @@ const Sign = function () {
                     candleX: candle_x,
                     candleRowHeight: candleRowHeight,
                     qnticks: qnticks,
+                    hasTrappedBuyers: hasTrappedBuyers,
+                    hasTrappedSellers: hasTrappedSellers,
                     hasStackedBuy: buyStackCount.some(c => c >= imbalance_stack_min),
                     hasStackedSell: sellStackCount.some(c => c >= imbalance_stack_min),
                     maxBuyStack: Math.max(0, ...buyStackCount),
@@ -2289,8 +2338,8 @@ const Sign = function () {
                 });
             }
 
-            // Volume máximo
-            if (max_obj === 1) {
+            // Volume máximo (suprimido no modo Dual-Tile Pro para eliminar poluição e sobreposição no cabeçalho)
+            if (max_obj === 1 && (details !== 1 || footprintStyle !== 'dual_tile')) {
                 if (max_obj_color === 1) ctx.fillStyle = color_text;
                 else ctx.fillStyle = '#ffffff';
                 pricemax = pricemax.slice(obrez);
@@ -2300,8 +2349,8 @@ const Sign = function () {
                 ctx.fillText(pocmax, x, y - (vremya_size * 3.4));
             }
 
-            // Setas de porcentagem
-            if (strelki_procent === 1) {
+            // Setas de porcentagem (suprimidas no modo Dual-Tile Pro)
+            if (strelki_procent === 1 && (details !== 1 || footprintStyle !== 'dual_tile')) {
                 ctx.fillStyle = color_text;
                 const arrowUp = '⬈', arrowDown = '⬊', arrowNeutral = '⬍';
                 procent_rassh = (max_p_find * 100 / totalTicks);
@@ -3112,7 +3161,7 @@ const Sign = function () {
     // Adicionar versão
     let versionLink = document.createElement('a');
     let versionLabel = document.createElement('LABEL');
-    versionLabel.textContent = ' Ver 0.0.7.7 (Auto-Cluster Mínimo Footprint) ';
+    versionLabel.textContent = ' Ver 0.0.7.8 (Trapped Traders & Header Cleanup) ';
     versionLabel.style.right = '15px';
     versionLabel.style.bottom = '5px';
     versionLabel.style.position = 'absolute';

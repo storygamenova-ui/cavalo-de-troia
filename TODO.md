@@ -1,15 +1,37 @@
 # TODO VAMOD
 
-Atualizado em: 2026-11-19 (Sessão #20 -- Ponte de Execução Automática Stealth com Curvas de Bézier -- CONCLUÍDA)
+Atualizado em: 2026-11-23 (Sessão #21 -- Footprint Institucional Dual-Tile Pro, Trapped Traders & Header Cleanup -- CONCLUÍDA)
 
 ## Status atual
 
-v0.0.6.4 (Stealth Auto-Sniper) — Sistema de Execução Automática 100% Indetectável integrado.
-Ponte de sinais implementada no `vamod_server.py` (`POST /api/signal`, `GET /api/signal/latest`, `POST /api/signal/ack`).
-Controle interativo no Canvas HUD (teclas `A` para Auto ON/OFF, `M` para Modo DEMO/REAL, `ESC` para Kill Switch).
-UserScript stealth criado em `js/binomo_stealth_clicker.user.js` com simulação de mão humana por Curvas de Bézier, jitter orgânico e disparo de eventos físicos.
-Janela de timing cirúrgico Opção 1 (:50s a :57s para próxima vela M1).
-Sintaxe validada com `node -c` e `py_compile`. Commit `d3a9582`.
+v0.0.7.8 (Trapped Traders & Header Cleanup) — Footprint Institucional Completo:
+1. Decomposição Real de Bid x Ask (Lee-Ready Tick Rule) com Imbalances Diagonais e Stacked Imbalances (3S).
+2. Auto-Cluster Mínimo Inteligente (~10-14 níveis por vela no Footprint) eliminando sobreposição em criptos.
+3. Seletor de Estilo Footprint nas Configurações: `Dual-Tile Pro (Bid x Ask)` vs `Cluster Clássico (Barras)`.
+4. Header Cleanup: Eliminação total de colisões de texto no topo da vela (`pricemax`, `pocmax`, setas de %).
+5. Trapped Traders: Identificação de Compradores Presos no Topo e Vendedores Presos no Fundo com bordas neon `#e040fb` e badge `🪤TRAP`, confluindo +25 score no Cyber Sniper HUD.
+Sintaxe validada com `node -c`.
+
+---
+
+## Sessão #21 (2026-11-23) -- Footprint Pro, Auto-Cluster, Trapped Traders (v0.0.7.8)
+
+- [x] **Decomposição Real Bid x Ask & Imbalances Diagonais (v0.0.7.4)**:
+  - Processamento cronológico de ticks via Lee-Ready Tick Rule (`[price, totalVol, buyVol, sellVol]`).
+  - Imbalances Diagonais ($\ge 300\%$ com $\ge 3$ contratos) e Stacked Imbalances ($\ge 3S$).
+  - Weighted VWAP por Bid e Ask reais em `orderflow_analytics.js`.
+- [x] **Dual-Tile Pro Footprint Brick & Seletor de Estilo (v0.0.7.5 & v0.0.7.6)**:
+  - Célula dividida em tijolo institucional com preenchimento interno proporcional (Vermelho Bid à esquerda, Verde Ask à direita).
+  - Molduras de ouro para POC (`#ffd700`) e ciano/laranja para Stacked Imbalances (`#00e5ff` / `#ff3d00`).
+  - Seletor em Configurações (`#footprint_style`) permitindo alternar instantaneamente entre Dual-Tile e Clássico.
+- [x] **Auto-Cluster Mínimo Inteligente (v0.0.7.7)**:
+  - Agrupamento automático de micro-ticks em ~10 a 14 níveis altos e legíveis (16-22px) quando `details === 1`.
+  - Eliminação completa de textos espremidos em ativos com 10 casas decimais.
+- [x] **Header Cleanup & Trapped Traders (v0.0.7.8)**:
+  - Suprimido `max_obj` e `strelki_procent` no modo Dual-Tile para limpar o topo da vela.
+  - Reposicionado timestamp e CD em harmonia com o Mini-Dashboard Pill.
+  - Detecção institucional de Trapped Buyers (topo) e Trapped Sellers (fundo) com borda `#e040fb` e badge `🪤TRAP`.
+  - Confluência direta no Cyber Sniper HUD (`signal_hud.js`) agregando +25 score de confluência reversiva.
 
 ---
 

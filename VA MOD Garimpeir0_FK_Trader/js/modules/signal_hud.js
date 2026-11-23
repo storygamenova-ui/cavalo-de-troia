@@ -145,6 +145,14 @@ function renderSignalHUD(ctx, canvas, data, candlesdata, odList, all_cd_info, do
             if (all_cd_info[0].hasStackedSell) hasStackSell = true;
         }
 
+        // Confluência direta com Trapped Traders no Footprint (Pilar 2)
+        let hasTrappedBuyers = false;
+        let hasTrappedSellers = false;
+        if (all_cd_info && all_cd_info.length > 0) {
+            if (all_cd_info[0].hasTrappedBuyers || (all_cd_info[1] && all_cd_info[1].hasTrappedBuyers)) hasTrappedBuyers = true;
+            if (all_cd_info[0].hasTrappedSellers || (all_cd_info[1] && all_cd_info[1].hasTrappedSellers)) hasTrappedSellers = true;
+        }
+
         const totalVol = buyVolTotal + sellVolTotal;
         const buyPct = totalVol > 0 ? Math.round((buyVolTotal / totalVol) * 100) : 50;
         const sellPct = 100 - buyPct;
@@ -274,6 +282,20 @@ function renderSignalHUD(ctx, canvas, data, candlesdata, odList, all_cd_info, do
         if (hasIcebergSell || hasStackSell) {
             putScore += 25;
             putReasons.push(hasIcebergSell ? '⚡ Absorção Iceberg' : '▼ Stacking Vendedor');
+        }
+
+        // Confluência D.2: Trapped Traders (Pilar 2)
+        // Vendedores presos no fundo = combustível para reversão de ALTA (CALL)
+        if (hasTrappedSellers) {
+            callScore += 25;
+            callReasons.unshift('🪤 Vendedores Presos no Fundo');
+            pocConfluences.push('TRAPPED_SELLERS');
+        }
+        // Compradores presos no topo = combustível para reversão de BAIXA (PUT)
+        if (hasTrappedBuyers) {
+            putScore += 25;
+            putReasons.unshift('🪤 Compradores Presos no Topo');
+            pocConfluences.push('TRAPPED_BUYERS');
         }
 
         // ── Confluência Institucional Avançada: Absorção Iceberg por Delta Divergente ──

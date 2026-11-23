@@ -38,9 +38,14 @@ function renderOrderFlowAnalytics(ctx, canvas, all_cd_info, details, vwap_on) {
         
         // --- 1. Cumulative Delta ---
         running_cd += current.delta;
-        ctx.font = '14px Verdana';
         ctx.fillStyle = running_cd > 0 ? '#3afd60' : running_cd < 0 ? '#f54343' : '#ffffff';
-        ctx.fillText("CD:" + (running_cd > 0 ? '+' : '') + running_cd, current.x, current.y - (current.vremya_size * 9.6));
+        if (typeof footprintStyle !== 'undefined' && footprintStyle === 'dual_tile' && details === 1) {
+            ctx.font = 'bold 11px "Segoe UI", Verdana, sans-serif';
+            ctx.fillText("CD:" + (running_cd > 0 ? '+' : '') + running_cd, current.x, current.y - 46);
+        } else {
+            ctx.font = '14px Verdana';
+            ctx.fillText("CD:" + (running_cd > 0 ? '+' : '') + running_cd, current.x, current.y - (current.vremya_size * 9.6));
+        }
 
         // --- 2. Delta Decay (Exhaustion) ---
         if (k <= all_cd_info.length - 3) {
