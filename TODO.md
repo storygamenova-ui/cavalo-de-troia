@@ -1,24 +1,36 @@
 # TODO VAMOD
 
-Atualizado em: 2026-11-23 (Sessão #21 -- Ordem de Serviço #001: Telemetria e Auditoria VWAP V2 -- CONCLUÍDA)
+Atualizado em: 2026-11-23 (Sessão #21 -- Ordem de Serviço #002: Avaliação Estatística e Performance VWAP V2 -- CONCLUÍDA)
 
 ## Status atual
 
-v0.0.8.6 (VWAP V2 Telemetry OS #001) — Instrumentação de Auditoria Imparcial:
-1. Telemetria Não-Intrusiva da VWAP V2: Criada infraestrutura de monitoramento sem qualquer alteração operacional, visual ou em scores/regras (`window._vwapAuditStats` e `window._vwapSignalLog` com FIFO de 500 registros).
-2. Métricas Rastreadas: `totalCandles`, `stretchCallCount`, `stretchPutCount`, `crossAboveCount`, `crossBelowCount`, `avgDistance`, `maxDistance`.
-3. Exportador Global: `window.exportVwapAudit()` retornando `{ stats, signals }` e logando JSON formatado para auditoria.
-4. Rolling Micro-VWAP Dinâmica (6 velas): Implementada em `floating_chart.js` e `orderflow_analytics.js`.
-5. Auto-Scale Decimal no Signal HUD: Detecção automática da escala de casas decimais.
-6. MicroVWAP V2 Ponderado por Deslocamento de Ticks + Delta Bias Institucional via `all_cd_info`.
-7. Seletor de Modo dos Clusters Laterais: `Volume (Delta Color)`, `Delta Puro (|Ask - Bid|)` e `Volume + Value Area (70%)`.
-8. Fundo do Cluster Lateral 100% Transparente: Fundo escuro nativo do gráfico sem caixotes e sem linhas de grade.
-9. Trapped Traders: Identificação de Compradores Presos no Topo e Vendedores Presos no Fundo com bordas neon `#e040fb` e badge `🪤TRAP`.
+v0.0.8.7 (VWAP Performance Telemetry OS #002) — Avaliação Estatística Automatizada:
+1. Avaliação Automática de Desfecho (WIN / LOSS / DRAW): Ao término da vela seguinte ao sinal, o sistema audita o fechamento (`closeNext > entryPrice` para CALL, `closeNext < entryPrice` para PUT) sem interferência humana.
+2. Indicadores de Desempenho Global (`window._vwapPerformance`): `totalSignals`, `wins`, `losses`, `draws` e `winRate` acumulados em tempo de execução.
+3. Análise Detalhada por Estiramento (`window._vwapStretchStats`): Taxa de acerto segmentada para CALLs e PUTs esticados (`stretchCallWR`, `stretchPutWR`).
+4. Análise por Faixas de Distância VWAP (`window._vwapDistanceStats`): Segmentação em `0-2 pips`, `2-4 pips`, `4-6 pips` e `6+ pips` com winrate de cada faixa para identificar vantagem matemática.
+5. Exportador Completo (`window.exportVwapPerformance()`): Retorna `{ performance, stretchStats, distanceStats, lastSignals }` via JSON formatado.
+6. Telemetria Não-Intrusiva da VWAP V2 (OS #001): `window._vwapAuditStats` e `window._vwapSignalLog` (FIFO 500).
+7. Rolling Micro-VWAP Dinâmica (6 velas): Implementada em `floating_chart.js` e `orderflow_analytics.js`.
+8. Auto-Scale Decimal no Signal HUD: Detecção automática da escala de casas decimais.
+9. MicroVWAP V2 Ponderado por Deslocamento de Ticks + Delta Bias Institucional via `all_cd_info`.
+10. Seletor de Modo dos Clusters Laterais: `Volume (Delta Color)`, `Delta Puro (|Ask - Bid|)` e `Volume + Value Area (70%)`.
+11. Fundo do Cluster Lateral 100% Transparente: Fundo escuro nativo do gráfico sem caixotes e sem linhas de grade.
+12. Trapped Traders: Identificação de Compradores Presos no Topo e Vendedores Presos no Fundo com bordas neon `#e040fb` e badge `🪤TRAP`.
 Sintaxe validada com `node -c`.
 
 ---
 
-## Sessão #21 (2026-11-23) -- Ordem de Serviço #001: Telemetria & Auditoria VWAP V2 (v0.0.8.6)
+## Sessão #21 (2026-11-23) -- Ordem de Serviço #002: Telemetria de WinRate & Performance VWAP V2 (v0.0.8.7)
+
+- [x] **Instrumentação OS #002 (`signal_hud.js`) (v0.0.8.7)**:
+  - Expandido registro de `window._vwapSignalLog` com `signalTimestamp`, `signalCandleTime`, `signalDirection`, `signalScore`, `currentClose`, `institutionalVWAP`, `vwapDiffPips`, `buyPct`, `delta`, `pocZone`, `result: null`, `closeNext: null`, `isStretchCall`, `isStretchPut`.
+  - Avaliação automática do desfecho do sinal na vela subsequente via `_evaluatePendingVwapSignals(data)` chamada a cada tick no início de `renderSignalHUD()`.
+  - Criado `window._vwapPerformance` computando `totalSignals`, `wins`, `losses`, `draws` e `winRate`.
+  - Criado `window._vwapStretchStats` segregando métricas e assertividade de CALLs e PUTs operados em estiramento de VWAP.
+  - Criado `window._vwapDistanceStats` com segmentação em faixas de distância: `0-2 pips`, `2-4 pips`, `4-6 pips` e `6+ pips` para descoberta de borda estatística.
+  - Criada função `window.exportVwapPerformance()` com exportação estruturada e log formatado no console.
+  - Zero alterações em scores, thresholds, payloads da API, Ghost Sniper, HUD ou regras operacionais.
 
 - [x] **Instrumentação OS #001 (`signal_hud.js`) (v0.0.8.6)**:
   - Criado objeto de métricas `window._vwapAuditStats`.

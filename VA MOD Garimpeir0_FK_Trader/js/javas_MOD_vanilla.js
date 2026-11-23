@@ -3269,7 +3269,7 @@ const Sign = function () {
     // Adicionar versão
     let versionLink = document.createElement('a');
     let versionLabel = document.createElement('LABEL');
-    versionLabel.textContent = ' Ver 0.0.8.5 (Rolling Micro-VWAP & Auto-Scale) ';
+    versionLabel.textContent = ' Ver 0.0.8.7 (VWAP Performance Telemetry OS #002) ';
     versionLabel.style.right = '15px';
     versionLabel.style.bottom = '5px';
     versionLabel.style.position = 'absolute';

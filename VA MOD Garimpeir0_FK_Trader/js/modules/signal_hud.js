@@ -16,7 +16,7 @@ let _lastSoundCandleId = null;
 let _lastDispatchedCandleId = null;
 
 // =========================================================================
-// // VAMOD TELEMETRIA & AUDITORIA VWAP V2 (ORDEM DE SERVIÇO #001)
+// // VAMOD TELEMETRIA & AUDITORIA VWAP V2 (ORDENS DE SERVIÇO #001 & #002)
 // Instrumentação não-intrusiva: zero impacto operacional, visual ou em scores
 // =========================================================================
 if (!window._vwapAuditStats) {
@@ -33,11 +33,155 @@ if (!window._vwapAuditStats) {
 if (!window._vwapSignalLog) {
     window._vwapSignalLog = [];
 }
+if (!window._vwapPerformance) {
+    window._vwapPerformance = {
+        totalSignals: 0,
+        wins: 0,
+        losses: 0,
+        draws: 0,
+        winRate: '0.0%'
+    };
+}
+if (!window._vwapStretchStats) {
+    window._vwapStretchStats = {
+        stretchCalls: 0,
+        stretchCallWins: 0,
+        stretchCallWR: '0.0%',
+        stretchPuts: 0,
+        stretchPutWins: 0,
+        stretchPutWR: '0.0%'
+    };
+}
+if (!window._vwapDistanceStats) {
+    window._vwapDistanceStats = {
+        '0-2 pips': { total: 0, wins: 0, losses: 0, draws: 0, winRate: '0.0%' },
+        '2-4 pips': { total: 0, wins: 0, losses: 0, draws: 0, winRate: '0.0%' },
+        '4-6 pips': { total: 0, wins: 0, losses: 0, draws: 0, winRate: '0.0%' },
+        '6+ pips':  { total: 0, wins: 0, losses: 0, draws: 0, winRate: '0.0%' }
+    };
+}
+
 let _vwapLastCandleId = null;
 let _vwapLastCloseRelation = null;
 let _vwapLastLoggedSignalCandleId = null;
 let _vwapDistanceSum = 0;
 
+// Função de recálculo consolidado de performance (OS #002)
+function _recalcVwapPerformance() {
+    let total = 0, wins = 0, losses = 0, draws = 0;
+    let sCalls = 0, sCallWins = 0;
+    let sPuts = 0, sPutWins = 0;
+
+    const distRanges = {
+        '0-2 pips': { total: 0, wins: 0, losses: 0, draws: 0, winRate: '0.0%' },
+        '2-4 pips': { total: 0, wins: 0, losses: 0, draws: 0, winRate: '0.0%' },
+        '4-6 pips': { total: 0, wins: 0, losses: 0, draws: 0, winRate: '0.0%' },
+        '6+ pips':  { total: 0, wins: 0, losses: 0, draws: 0, winRate: '0.0%' }
+    };
+
+    for (let i = 0; i < window._vwapSignalLog.length; i++) {
+        const item = window._vwapSignalLog[i];
+        if (!item || !item.result) continue; // Apenas sinais finalizados
+
+        total++;
+        if (item.result === 'WIN') wins++;
+        else if (item.result === 'LOSS') losses++;
+        else if (item.result === 'DRAW') draws++;
+
+        // ETAPA 4: Análise por Stretch
+        if (item.isStretchCall) {
+            sCalls++;
+            if (item.result === 'WIN') sCallWins++;
+        }
+        if (item.isStretchPut) {
+            sPuts++;
+            if (item.result === 'WIN') sPutWins++;
+        }
+
+        // ETAPA 5: Análise por Distância VWAP em pips
+        const absPips = Math.abs(item.vwapDiffPips || 0);
+        let rangeKey = '0-2 pips';
+        if (absPips >= 6) rangeKey = '6+ pips';
+        else if (absPips >= 4) rangeKey = '4-6 pips';
+        else if (absPips >= 2) rangeKey = '2-4 pips';
+
+        distRanges[rangeKey].total++;
+        if (item.result === 'WIN') distRanges[rangeKey].wins++;
+        else if (item.result === 'LOSS') distRanges[rangeKey].losses++;
+        else if (item.result === 'DRAW') distRanges[rangeKey].draws++;
+    }
+
+    const calcWR = (w, t) => t > 0 ? ((w / t) * 100).toFixed(1) + '%' : '0.0%';
+
+    window._vwapPerformance = {
+        totalSignals: total,
+        wins: wins,
+        losses: losses,
+        draws: draws,
+        winRate: calcWR(wins, total)
+    };
+
+    window._vwapStretchStats = {
+        stretchCalls: sCalls,
+        stretchCallWins: sCallWins,
+        stretchCallWR: calcWR(sCallWins, sCalls),
+        stretchPuts: sPuts,
+        stretchPutWins: sPutWins,
+        stretchPutWR: calcWR(sPutWins, sPuts)
+    };
+
+    for (const k in distRanges) {
+        distRanges[k].winRate = calcWR(distRanges[k].wins, distRanges[k].total);
+    }
+    window._vwapDistanceStats = distRanges;
+}
+
+// Avaliação automática de WIN / LOSS / DRAW na próxima vela (OS #002 - ETAPA 2)
+function _evaluatePendingVwapSignals(data) {
+    if (!window._vwapSignalLog || window._vwapSignalLog.length === 0 || !data || data.length < 2) return;
+    let hasUpdates = false;
+
+    for (let s = 0; s < window._vwapSignalLog.length; s++) {
+        const item = window._vwapSignalLog[s];
+        if (!item || item.result !== null) continue; // Já avaliado
+
+        const signalTime = item.signalCandleTime;
+        if (!signalTime) continue;
+
+        // Procura em data[] a vela fechada que é imediatamente posterior ao sinal
+        for (let i = 1; i < data.length; i++) {
+            const cd = data[i];
+            if (!cd || cd.time == null || cd.close == null) continue;
+
+            if (cd.time > signalTime) {
+                const closeNext = Number(cd.close);
+                const entryPrice = item.currentClose;
+                let outcome = 'DRAW';
+
+                if (item.signalDirection === 'CALL') {
+                    if (closeNext > entryPrice) outcome = 'WIN';
+                    else if (closeNext < entryPrice) outcome = 'LOSS';
+                    else outcome = 'DRAW';
+                } else if (item.signalDirection === 'PUT') {
+                    if (closeNext < entryPrice) outcome = 'WIN';
+                    else if (closeNext > entryPrice) outcome = 'LOSS';
+                    else outcome = 'DRAW';
+                }
+
+                item.result = outcome;
+                item.closeNext = closeNext;
+                hasUpdates = true;
+                break;
+            }
+        }
+    }
+
+    if (hasUpdates) {
+        _recalcVwapPerformance();
+    }
+}
+
+// ETAPA 6: Exportadores globais
 window.exportVwapAudit = function() {
     const auditData = {
         stats: window._vwapAuditStats,
@@ -45,6 +189,18 @@ window.exportVwapAudit = function() {
     };
     console.log(JSON.stringify(auditData, null, 2));
     return auditData;
+};
+
+window.exportVwapPerformance = function() {
+    _recalcVwapPerformance();
+    const result = {
+        performance: window._vwapPerformance,
+        stretchStats: window._vwapStretchStats,
+        distanceStats: window._vwapDistanceStats,
+        lastSignals: window._vwapSignalLog.slice(-50)
+    };
+    console.log(JSON.stringify(result, null, 2));
+    return result;
 };
 let _isAutoSniperOn = localStorage.getItem('vamod_auto_sniper') === '1';
 let _sniperMode = localStorage.getItem('vamod_sniper_mode') || 'DEMO';
@@ -128,6 +284,9 @@ function playSignalChime(direction) {
  */
 function renderSignalHUD(ctx, canvas, data, candlesdata, odList, all_cd_info, domPanelX) {
     if (!data || !data[0] || !data[0].tick || data[0].tick.length === 0) return;
+
+    // OS #002: Avalia automaticamente o resultado (WIN/LOSS/DRAW) de sinais em velas já fechadas
+    _evaluatePendingVwapSignals(data);
 
     try {
         const currentClose = +data[0].tick[0].close;
@@ -525,13 +684,14 @@ function renderSignalHUD(ctx, canvas, data, candlesdata, odList, all_cd_info, do
             : (ultraBlockedReason ? [ultraBlockedReason, ...activeReasons] : activeReasons);
 
         // =========================================================================
-        // // TELEMETRIA OS #001 - ETAPA 5: Log de Sinais Ativos (FIFO 500 registros)
+        // // TELEMETRIA OS #001 & #002 - ETAPA 1 & 5: Log de Sinais Ativos (FIFO 500 registros)
         // =========================================================================
         if (signalDirection !== 'NEUTRAL' && _vwapLastLoggedSignalCandleId !== candleId) {
             _vwapLastLoggedSignalCandleId = candleId;
             const pairName = (typeof $pair !== 'undefined' && $pair && $pair.getAttribute('data-val')) || 'ATIVO';
             window._vwapSignalLog.push({
-                timestamp: new Date().toISOString(),
+                signalTimestamp: new Date().toISOString(),
+                signalCandleTime: candleId,
                 ativo: pairName,
                 signalDirection: signalDirection,
                 signalScore: signalScore,
@@ -540,7 +700,11 @@ function renderSignalHUD(ctx, canvas, data, candlesdata, odList, all_cd_info, do
                 vwapDiffPips: vwapDiffPips,
                 buyPct: buyPct,
                 delta: candleDelta,
-                pocZone: pocZone
+                pocZone: pocZone,
+                isStretchCall: isVwapOverstretchedBuy,
+                isStretchPut: isVwapOverstretchedSell,
+                result: null,
+                closeNext: null
             });
             if (window._vwapSignalLog.length > 500) {
                 window._vwapSignalLog.shift(); // FIFO 500
