@@ -1,23 +1,27 @@
 # TODO VAMOD
 
-Atualizado em: 2026-11-23 (Sessão #21 -- Footprint Hybrid Side Clusters & Trapped Traders -- CONCLUÍDA)
+Atualizado em: 2026-11-23 (Sessão #21 -- No-Yellow Direct Flow Clusters & Largura Configurável -- CONCLUÍDA)
 
 ## Status atual
 
-v0.0.7.9 (Footprint Hybrid Side Clusters) — Footprint Institucional Completo:
-1. Mini Perfil de Volume Lateral (Clusters Horizontais) acoplado diretamente à direita de cada coluna do footprint.
-2. Toggle "Clusters Laterais (Profile)" no modal de configurações, persistido via localStorage.
-3. Barra de cluster com cor institucional baseada no Delta (Verde Comprador, Vermelho Vendedor, Ciano/Laranja Stacked Imbalance) e Ouro Vibrante (`#ffd700`) com moldura no POC.
-4. Decomposição Real de Bid x Ask (Lee-Ready Tick Rule) com Imbalances Diagonais e Stacked Imbalances (3S).
-5. Auto-Cluster Mínimo Inteligente (~10-14 níveis por vela no Footprint) eliminando sobreposição em criptos.
-6. Header Cleanup: Eliminação total de colisões de texto no topo da vela (`pricemax`, `pocmax`, setas de %).
-7. Trapped Traders: Identificação de Compradores Presos no Topo e Vendedores Presos no Fundo com bordas neon `#e040fb` e badge `🪤TRAP`, confluindo +25 score no Cyber Sniper HUD.
+v0.0.8.0 (No-Yellow Direct Flow Clusters) — Footprint Institucional Completo:
+1. Clusters Laterais 100% Livres de Amarelo: Barramento com indicação direcional de fluxo pura (Verde para Compra, Vermelho para Venda, Ciano/Laranja para Stacked Imbalance).
+2. Largura Configurável dos Clusters Laterais: Novo campo no modal de configurações (`Largura Clusters (%)`), permitindo de 15% a 55% da coluna da vela com persistência imediata em `localStorage`.
+3. Mini Perfil de Volume Lateral (Clusters Horizontais) acoplado diretamente à direita de cada coluna do footprint.
+4. Toggle "Clusters Laterais (Profile)" no modal de configurações.
+5. Decomposição Real de Bid x Ask (Lee-Ready Tick Rule) com Imbalances Diagonais e Stacked Imbalances (3S).
+6. Auto-Cluster Mínimo Inteligente (~10-14 níveis por vela no Footprint) eliminando sobreposição em criptos.
+7. Header Cleanup: Eliminação total de colisões de texto no topo da vela (`pricemax`, `pocmax`, setas de %).
+8. Trapped Traders: Identificação de Compradores Presos no Topo e Vendedores Presos no Fundo com bordas neon `#e040fb` e badge `🪤TRAP`, confluindo +25 score no Cyber Sniper HUD.
 Sintaxe validada com `node -c`.
 
 ---
 
-## Sessão #21 (2026-11-23) -- Footprint Pro, Auto-Cluster, Trapped Traders & Side Clusters (v0.0.7.9)
+## Sessão #21 (2026-11-23) -- Footprint Pro, Auto-Cluster, Trapped Traders & Direct Flow Clusters (v0.0.8.0)
 
+- [x] **Clusters Laterais Sem Amarelo & Largura Configurável (v0.0.8.0)**:
+  - Removida cor amarela das barras dos clusters e contorno do POC lateral; barras agora refletem 100% o fluxo real (Verde Compra, Vermelho Venda).
+  - Adicionado campo `Largura Clusters (%)` no modal de configurações (15% a 55%, padrão 30%).
 - [x] **Clusters Laterais Acoplados (Mini Volume Profile) (v0.0.7.9)**:
   - Adicionado toggle no Modal de Configurações (`#footprint_side_profile`).
   - Cada coluna do Footprint renderiza o tijolo Dual-Tile à esquerda e a barra de histograma de volume horizontal à direita.

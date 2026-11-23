@@ -141,6 +141,7 @@ let candleHeightPct = parseFloat(localStorage.getItem('vamod_candle_height_pct')
 let footprintStyle = localStorage.getItem('vamod_footprint_style') || 'dual_tile';
 // Exibição de Clusters Laterais (Mini Volume Profile acoplado à direita de cada coluna do footprint)
 let footprintSideProfile = localStorage.getItem('vamod_footprint_side_profile') !== null ? (localStorage.getItem('vamod_footprint_side_profile') === '1') : true;
+let footprintSideProfilePct = parseInt(localStorage.getItem('vamod_footprint_side_profile_pct') || '30');
 
 /**
  * Retorna o número alvo de níveis para as barras horizontais:
@@ -678,6 +679,22 @@ function Menu() {
             localStorage.setItem('vamod_footprint_side_profile', footprintSideProfile ? '1' : '0');
             requestAnimationFrame(main.indi);
         }, 'footprint_side_profile');
+    }
+
+    // Largura % do Cluster Lateral Acoplado
+    const footprintSideProfilePctInput = document.getElementById('footprint_side_profile_pct');
+    if (footprintSideProfilePctInput) {
+        footprintSideProfilePctInput.value = footprintSideProfilePct;
+        const updateProfPct = function () {
+            const val = parseInt(this.value, 10);
+            if (!isNaN(val) && val >= 15 && val <= 55) {
+                footprintSideProfilePct = val;
+                localStorage.setItem('vamod_footprint_side_profile_pct', String(val));
+                requestAnimationFrame(main.indi);
+            }
+        };
+        bindOnce(footprintSideProfilePctInput, 'change', updateProfPct, 'prof_pct_c');
+        bindOnce(footprintSideProfilePctInput, 'input', updateProfPct, 'prof_pct_i');
     }
 
     pair2 = $pair.getAttribute('data-val');
@@ -1589,8 +1606,9 @@ const Sign = function () {
                 const cellH = Math.max(12, candleRowHeight - 1);
 
                 // Largura do Tijolo Bid x Ask e do Mini Perfil Lateral acoplado à direita
-                const hasSideProfile = (footprintSideProfile && details === 1 && footprintStyle === 'dual_tile' && colW >= 38);
-                const profileW = hasSideProfile ? Math.max(12, Math.min(26, Math.floor(colW * 0.22))) : 0;
+                const hasSideProfile = (footprintSideProfile && details === 1 && footprintStyle === 'dual_tile' && colW >= 36);
+                const profRatio = Math.max(0.15, Math.min(0.55, footprintSideProfilePct / 100));
+                const profileW = hasSideProfile ? Math.max(14, Math.round(colW * profRatio)) : 0;
                 const brickW = colW - profileW - (hasSideProfile ? 2 : 0);
                 const halfW = Math.floor(brickW / 2);
                 const centerX = colX + halfW;
@@ -1728,7 +1746,7 @@ const Sign = function () {
                         }
                     }
 
-                    // 8. Mini Perfil Lateral Acoplado (Clusters de Volume à Direita)
+                    // 8. Mini Perfil Lateral Acoplado (Clusters de Volume à Direita - Pura Agressão Compra x Venda)
                     if (profileW > 0) {
                         // Container do nível
                         ctx.fillStyle = 'rgba(15, 20, 32, 0.70)';
@@ -1737,20 +1755,15 @@ const Sign = function () {
                         // Barra horizontal de volume proporcional ao POC da vela
                         const lvlTotal = (lvlBuy || 0) + (lvlSell || 0);
                         const bRatio = Math.min(1, lvlTotal / maxV);
-                        const barW = Math.max(1, Math.round((profileW - 2) * bRatio));
+                        const barW = Math.max(2, Math.round((profileW - 2) * bRatio));
 
-                        if (isPOCLevel) {
-                            ctx.fillStyle = '#ffd700'; // Dourado POC
-                        } else if (isBuyStacked) {
-                            ctx.fillStyle = '#00e5ff'; // Ciano
-                        } else if (isSellStacked) {
-                            ctx.fillStyle = '#ff3d00'; // Laranja avermelhado
-                        } else if (lvlBuy > lvlSell) {
-                            ctx.fillStyle = 'rgba(0, 230, 118, 0.72)'; // Verde Comprador
+                        // ZERO AMARELO: O perfil lateral indica puramente a direção real do fluxo
+                        if (lvlBuy > lvlSell) {
+                            ctx.fillStyle = isBuyStacked ? '#00e5ff' : 'rgba(0, 230, 118, 0.85)'; // Verde institucional (ou Ciano se Stacked Imbalance)
                         } else if (lvlSell > lvlBuy) {
-                            ctx.fillStyle = 'rgba(255, 61, 0, 0.72)';  // Vermelho Vendedor
+                            ctx.fillStyle = isSellStacked ? '#ff3d00' : 'rgba(255, 23, 68, 0.85)';  // Vermelho institucional (ou Laranja-avermelhado se Stacked Imbalance)
                         } else {
-                            ctx.fillStyle = 'rgba(160, 175, 195, 0.50)'; // Neutro
+                            ctx.fillStyle = 'rgba(160, 175, 195, 0.45)'; // Neutro suave em caso de empate
                         }
                         ctx.fillRect(profX + 1, cellY + 1, barW, cellH - 2);
 
@@ -1760,14 +1773,6 @@ const Sign = function () {
                         ctx.moveTo(profX, cellY + cellH);
                         ctx.lineTo(profX + profileW, cellY + cellH);
                         ctx.stroke();
-
-                        // Se for POC, moldura dourada destacando também o cluster
-                        if (isPOCLevel) {
-                            ctx.strokeStyle = '#ffd700';
-                            ctx.lineWidth = 1.5;
-                            ctx.strokeRect(profX, cellY, profileW, cellH);
-                            ctx.lineWidth = 1;
-                        }
                     }
 
                     hitArea.hp = cellY;
@@ -3222,7 +3227,7 @@ const Sign = function () {
     // Adicionar versão
     let versionLink = document.createElement('a');
     let versionLabel = document.createElement('LABEL');
-    versionLabel.textContent = ' Ver 0.0.7.9 (Footprint Hybrid Side Clusters) ';
+    versionLabel.textContent = ' Ver 0.0.8.0 (No-Yellow Direct Flow Clusters) ';
     versionLabel.style.right = '15px';
     versionLabel.style.bottom = '5px';
     versionLabel.style.position = 'absolute';
