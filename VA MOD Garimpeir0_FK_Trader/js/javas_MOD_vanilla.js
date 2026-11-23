@@ -141,7 +141,8 @@ let candleHeightPct = parseFloat(localStorage.getItem('vamod_candle_height_pct')
 let footprintStyle = localStorage.getItem('vamod_footprint_style') || 'dual_tile';
 // Exibição de Clusters Laterais (Mini Volume Profile acoplado à direita de cada coluna do footprint)
 let footprintSideProfile = localStorage.getItem('vamod_footprint_side_profile') !== null ? (localStorage.getItem('vamod_footprint_side_profile') === '1') : true;
-let footprintSideProfilePct = parseInt(localStorage.getItem('vamod_footprint_side_profile_pct') || '30');
+let footprintSideProfilePct = parseInt(localStorage.getItem('vamod_footprint_side_profile_pct') || '40');
+if (footprintSideProfilePct < 40) footprintSideProfilePct = 40; // Default mais largo solicitado pelo usuário
 
 /**
  * Retorna o número alvo de níveis para as barras horizontais:
@@ -687,7 +688,7 @@ function Menu() {
         footprintSideProfilePctInput.value = footprintSideProfilePct;
         const updateProfPct = function () {
             const val = parseInt(this.value, 10);
-            if (!isNaN(val) && val >= 15 && val <= 55) {
+            if (!isNaN(val) && val >= 15 && val <= 65) {
                 footprintSideProfilePct = val;
                 localStorage.setItem('vamod_footprint_side_profile_pct', String(val));
                 requestAnimationFrame(main.indi);
@@ -1746,33 +1747,23 @@ const Sign = function () {
                         }
                     }
 
-                    // 8. Mini Perfil Lateral Acoplado (Clusters de Volume à Direita - Pura Agressão Compra x Venda)
+                    // 8. Mini Perfil Lateral Acoplado (Clusters de Volume à Direita - Sem Grade, Orgânico)
                     if (profileW > 0) {
-                        // Container do nível
-                        ctx.fillStyle = 'rgba(15, 20, 32, 0.70)';
-                        ctx.fillRect(profX, cellY, profileW, cellH);
-
-                        // Barra horizontal de volume proporcional ao POC da vela
+                        // Barra horizontal de volume proporcional ao POC da vela (sem grades nem caixotes de fundo)
                         const lvlTotal = (lvlBuy || 0) + (lvlSell || 0);
                         const bRatio = Math.min(1, lvlTotal / maxV);
-                        const barW = Math.max(2, Math.round((profileW - 2) * bRatio));
+                        const barW = Math.max(2, Math.round(profileW * bRatio));
 
                         // ZERO AMARELO: O perfil lateral indica puramente a direção real do fluxo
                         if (lvlBuy > lvlSell) {
-                            ctx.fillStyle = isBuyStacked ? '#00e5ff' : 'rgba(0, 230, 118, 0.85)'; // Verde institucional (ou Ciano se Stacked Imbalance)
+                            ctx.fillStyle = isBuyStacked ? '#00e5ff' : 'rgba(0, 230, 118, 0.88)'; // Verde institucional (ou Ciano se Stacked Imbalance)
                         } else if (lvlSell > lvlBuy) {
-                            ctx.fillStyle = isSellStacked ? '#ff3d00' : 'rgba(255, 23, 68, 0.85)';  // Vermelho institucional (ou Laranja-avermelhado se Stacked Imbalance)
+                            ctx.fillStyle = isSellStacked ? '#ff3d00' : 'rgba(255, 23, 68, 0.88)';  // Vermelho institucional (ou Laranja se Stacked Imbalance)
                         } else {
                             ctx.fillStyle = 'rgba(160, 175, 195, 0.45)'; // Neutro suave em caso de empate
                         }
-                        ctx.fillRect(profX + 1, cellY + 1, barW, cellH - 2);
-
-                        // Divisória horizontal sutil
-                        ctx.strokeStyle = 'rgba(255, 255, 255, 0.06)';
-                        ctx.beginPath();
-                        ctx.moveTo(profX, cellY + cellH);
-                        ctx.lineTo(profX + profileW, cellY + cellH);
-                        ctx.stroke();
+                        // Barra limpa sem linhas de grade ou divisórias
+                        ctx.fillRect(profX, cellY + 1, barW, Math.max(2, cellH - 1));
                     }
 
                     hitArea.hp = cellY;
@@ -3227,7 +3218,7 @@ const Sign = function () {
     // Adicionar versão
     let versionLink = document.createElement('a');
     let versionLabel = document.createElement('LABEL');
-    versionLabel.textContent = ' Ver 0.0.8.0 (No-Yellow Direct Flow Clusters) ';
+    versionLabel.textContent = ' Ver 0.0.8.1 (Wide Clean Profile Clusters) ';
     versionLabel.style.right = '15px';
     versionLabel.style.bottom = '5px';
     versionLabel.style.position = 'absolute';
