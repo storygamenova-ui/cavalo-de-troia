@@ -1138,14 +1138,33 @@ const Sign = function () {
             
             const targetLevels = getTargetLevels();
             convertedData = {};
+            // Tick Rule (Lee-Ready): classifica ticks em agressão de Compra (Ask) ou Venda (Bid)
+            // data[j].tick[0] é o mais recente, dataticks - 1 é o mais antigo.
+            // Percorremos cronologicamente do mais antigo para o mais novo.
+            let lastTradeDir = 'buy';
+            let prevTickPrice = null;
 
             if (targetLevels === 0) {
                 // === MODO EXATO: TICK REAL SEM ARREDONDAMENTO ARTIFICIAL ===
-                for (let i = 0; i < dataticks; i++) {
+                for (let i = dataticks - 1; i >= 0; i--) {
                     let rawPrice = data[j].tick[i].close;
                     let bucketKey = fmtPrice(rawPrice);
-                    if (!convertedData[bucketKey]) convertedData[bucketKey] = 1;
-                    else convertedData[bucketKey]++;
+                    if (!convertedData[bucketKey]) convertedData[bucketKey] = { total: 0, buy: 0, sell: 0 };
+
+                    let isBuyTrade = true;
+                    if (prevTickPrice !== null) {
+                        if (rawPrice > prevTickPrice) { isBuyTrade = true; lastTradeDir = 'buy'; }
+                        else if (rawPrice < prevTickPrice) { isBuyTrade = false; lastTradeDir = 'sell'; }
+                        else { isBuyTrade = (lastTradeDir === 'buy'); }
+                    } else {
+                        isBuyTrade = rawPrice >= (data[j].open !== undefined ? data[j].open : rawPrice);
+                        lastTradeDir = isBuyTrade ? 'buy' : 'sell';
+                    }
+                    prevTickPrice = rawPrice;
+
+                    convertedData[bucketKey].total++;
+                    if (isBuyTrade) convertedData[bucketKey].buy++;
+                    else convertedData[bucketKey].sell++;
                 }
             } else {
                 // === MODO BUCKETS ADAPTATIVOS ===
@@ -1156,17 +1175,34 @@ const Sign = function () {
                 const bsExp = parseInt(bsStr.split('e')[1] || '0');
                 const decimalPlaces = Math.max(0, -bsExp + 1);
 
-                for (let i = 0; i < dataticks; i++) {
+                for (let i = dataticks - 1; i >= 0; i--) {
                     let rawPrice = data[j].tick[i].close;
                     let bucketNum = parseFloat((Math.round(rawPrice / bucketSize) * bucketSize).toFixed(decimalPlaces));
                     let bucketKey = fmtPrice(bucketNum);
-                    if (!convertedData[bucketKey]) convertedData[bucketKey] = 1;
-                    else convertedData[bucketKey]++;
+                    if (!convertedData[bucketKey]) convertedData[bucketKey] = { total: 0, buy: 0, sell: 0 };
+
+                    let isBuyTrade = true;
+                    if (prevTickPrice !== null) {
+                        if (rawPrice > prevTickPrice) { isBuyTrade = true; lastTradeDir = 'buy'; }
+                        else if (rawPrice < prevTickPrice) { isBuyTrade = false; lastTradeDir = 'sell'; }
+                        else { isBuyTrade = (lastTradeDir === 'buy'); }
+                    } else {
+                        isBuyTrade = rawPrice >= (data[j].open !== undefined ? data[j].open : rawPrice);
+                        lastTradeDir = isBuyTrade ? 'buy' : 'sell';
+                    }
+                    prevTickPrice = rawPrice;
+
+                    convertedData[bucketKey].total++;
+                    if (isBuyTrade) convertedData[bucketKey].buy++;
+                    else convertedData[bucketKey].sell++;
                 }
             }
 
             rateandpoc = [];
-            for (const p in convertedData) rateandpoc.push([p, convertedData[p]]);
+            for (const p in convertedData) {
+                const b = convertedData[p];
+                rateandpoc.push([p, b.total, b.buy, b.sell]);
+            }
 
             // Ordenação nativa O(n log n) — substitui selection sort O(n²)
             rapconverted = rateandpoc
@@ -1331,16 +1367,63 @@ const Sign = function () {
                 ctx.fillRect(candleWidth * ((periodValue - 1) - i), yVA_top, candleWidth - (candleWidth / 100), yVA_bottom - yVA_top);
             }
 
-            // [OF-2] Pre-calcula quais niveis sao imbalance para detectar stacks
-            const isImbalance = new Array(qnticks).fill(false);
-            if (imbalance_on === 1 && qnticks > 2) {
-                for (let n = 0; n < qnticks; n++) {
-                    let prevV = candlesdata[i][n === 0 ? 0 : n - 1][1];
-                    let currV = candlesdata[i][n][1];
-                    let nextV = candlesdata[i][n === qnticks - 1 ? n : n + 1][1];
-                    if (currV >= 15 && currV >= prevV * imbalance_ratio && currV >= nextV * imbalance_ratio) {
-                        isImbalance[n] = true;
+            // [OF-2] DIAGONAL IMBALANCE (Pilar 1 - Opção A)
+            // Compara Ask no nível n com Bid no nível n+1 (diagonal institucional)
+            const isBuyImbalance = new Array(qnticks).fill(false);
+            const isSellImbalance = new Array(qnticks).fill(false);
+            const buyStackCount = new Array(qnticks).fill(0);
+            const sellStackCount = new Array(qnticks).fill(0);
+            const minImbVol = 3; // Volume mínimo no lado agressivo para evitar ruído de 1x0
+
+            if (imbalance_on === 1 && qnticks > 1) {
+                for (let n = 0; n < qnticks - 1; n++) {
+                    const buy_high = candlesdata[i][n][2] !== undefined ? candlesdata[i][n][2] : 0;
+                    const sell_low = candlesdata[i][n + 1][3] !== undefined ? candlesdata[i][n + 1][3] : 0;
+
+                    // Diagonal Buying Imbalance (Ask no preço superior vs Bid no preço inferior)
+                    if (buy_high >= minImbVol) {
+                        if (sell_low === 0 || (buy_high / sell_low) >= imbalance_ratio) {
+                            isBuyImbalance[n] = true;
+                        }
                     }
+
+                    // Diagonal Selling Imbalance (Bid no preço inferior vs Ask no preço superior)
+                    if (sell_low >= minImbVol) {
+                        if (buy_high === 0 || (sell_low / buy_high) >= imbalance_ratio) {
+                            isSellImbalance[n + 1] = true;
+                        }
+                    }
+                }
+
+                // Detecção de Stacked Imbalances (3 ou mais consecutivos)
+                let cBuyStack = 0;
+                for (let n = 0; n < qnticks; n++) {
+                    if (isBuyImbalance[n]) {
+                        cBuyStack++;
+                    } else {
+                        if (cBuyStack >= imbalance_stack_min) {
+                            for (let k = n - cBuyStack; k < n; k++) buyStackCount[k] = cBuyStack;
+                        }
+                        cBuyStack = 0;
+                    }
+                }
+                if (cBuyStack >= imbalance_stack_min) {
+                    for (let k = qnticks - cBuyStack; k < qnticks; k++) buyStackCount[k] = cBuyStack;
+                }
+
+                let cSellStack = 0;
+                for (let n = 0; n < qnticks; n++) {
+                    if (isSellImbalance[n]) {
+                        cSellStack++;
+                    } else {
+                        if (cSellStack >= imbalance_stack_min) {
+                            for (let k = n - cSellStack; k < n; k++) sellStackCount[k] = cSellStack;
+                        }
+                        cSellStack = 0;
+                    }
+                }
+                if (cSellStack >= imbalance_stack_min) {
+                    for (let k = qnticks - cSellStack; k < qnticks; k++) sellStackCount[k] = cSellStack;
                 }
             }
 
@@ -1390,20 +1473,40 @@ const Sign = function () {
                     else color_text = '#008f1d';
                 }
 
-                // Contadores de tick/buy/sell/delta acumulam sempre (fix P1 v0.0.3.5).
+                // Contadores de tick/buy/sell/delta acumulam com dados reais de Bid/Ask (Opção A)
                 ticks += 1;
-                // REGRA ÚNICA: preço > close = SELL (vendedor/resistência), preço <= close = BUY (comprador/suporte)
-                if (Number(candlesdata[i][length][0]) > Number(candleClose)) {
-                    // SELL — preço acima do close
-                    buymaxall += 0;
-                    sellmaxall += candlesdata[i][length][1];
-                    sellticks += 1;
-                    tick_color[length] = 'red';
+                const hasRealBidAsk = (candlesdata[i][length][2] !== undefined && candlesdata[i][length][3] !== undefined);
+                let lvlBuy = 0, lvlSell = 0;
+
+                if (hasRealBidAsk) {
+                    lvlBuy = candlesdata[i][length][2];
+                    lvlSell = candlesdata[i][length][3];
+                    buymaxall += lvlBuy;
+                    sellmaxall += lvlSell;
+                    if (lvlBuy > 0) buyticks += 1;
+                    if (lvlSell > 0) sellticks += 1;
+
+                    const lvlDelta = lvlBuy - lvlSell;
+                    if (lvlDelta > 0) {
+                        tick_color[length] = 'green';
+                    } else if (lvlDelta < 0) {
+                        tick_color[length] = 'red';
+                    } else {
+                        tick_color[length] = Number(candlesdata[i][length][0]) <= Number(candleClose) ? 'green' : 'red';
+                    }
                 } else {
-                    // BUY — preço igual ou abaixo do close
-                    buymaxall += candlesdata[i][length][1];
-                    buyticks += 1;
-                    tick_color[length] = 'green';
+                    // Fallback para histórico sem decomposição Bid/Ask
+                    if (Number(candlesdata[i][length][0]) > Number(candleClose)) {
+                        lvlSell = candlesdata[i][length][1];
+                        sellmaxall += lvlSell;
+                        sellticks += 1;
+                        tick_color[length] = 'red';
+                    } else {
+                        lvlBuy = candlesdata[i][length][1];
+                        buymaxall += lvlBuy;
+                        buyticks += 1;
+                        tick_color[length] = 'green';
+                    }
                 }
                 delta = buymaxall - sellmaxall;
 
@@ -1427,60 +1530,73 @@ const Sign = function () {
                 
                 ctx.fillRect(candleWidth * ((periodValue - 1) - i), canvas.height - (candleRowHeight * (qnticks - length)), candleWidthCalc - ((candleWidthCalc / 100) * 10), candleRowHeight - (candleRowHeight / 100));
 
-                // [OF-1] Buy/Sell por celula — mostra buyVol e sellVol dentro de cada nivel
+                const cellX = candleWidth * ((periodValue - 1) - i);
+                const cellY = canvas.height - (candleRowHeight * (qnticks - length));
+                const cellW = candleWidthCalc - ((candleWidthCalc / 100) * 10);
+                const cellH = candleRowHeight - (candleRowHeight / 100);
+
+                const isSellStacked = sellStackCount[length] >= imbalance_stack_min;
+                const isBuyStacked  = buyStackCount[length] >= imbalance_stack_min;
+                const hasSellImb    = isSellImbalance[length];
+                const hasBuyImb     = isBuyImbalance[length];
+
+                // [OF-1] FOOTPRINT LADDER BID (Venda) x ASK (Compra) REAL
                 if (details === 1 && candleRowHeight >= 5) {
-                    const levelVol  = candlesdata[i][length][1];
-                    const isBuyLvl  = tick_color[length] === 'green';
-                    const lvBuy     = isBuyLvl ? levelVol : 0;
-                    const lvSell    = isBuyLvl ? 0 : levelVol;
-                    const cellX     = candleWidth * ((periodValue - 1) - i);
-                    const cellY     = canvas.height - (candleRowHeight * (qnticks - length));
-                    const cellW     = candleWidthCalc - ((candleWidthCalc / 100) * 10);
-                    ctx.font        = candleRowHeight >= 8 ? 'bold 8px Verdana' : 'bold 7px Verdana';
-                    // Buy (verde) a esquerda da celula
-                    ctx.fillStyle   = 'rgba(58,253,96,0.90)';
-                    ctx.fillText(lvBuy, cellX + 2, cellY + candleRowHeight * 0.70);
-                    // Sell (vermelho) a direita da celula
-                    ctx.fillStyle   = 'rgba(245,67,67,0.90)';
-                    const sellLabel = String(lvSell);
-                    ctx.fillText(sellLabel, cellX + cellW - (sellLabel.length * 5) - 2, cellY + candleRowHeight * 0.70);
-                    // Destaque de borda se delta do nivel for forte (|buy - sell| >= 5)
-                    const lvDelta = lvBuy - lvSell;
-                    if (Math.abs(lvDelta) >= 5) {
-                        ctx.strokeStyle = lvDelta > 0 ? 'rgba(58,253,96,0.6)' : 'rgba(245,67,67,0.6)';
-                        ctx.lineWidth   = 1.5;
-                        ctx.strokeRect(cellX, cellY, cellW, candleRowHeight - (candleRowHeight / 100));
-                        ctx.lineWidth   = 1;
+                    ctx.font = candleRowHeight >= 8 ? 'bold 8px Verdana' : 'bold 7px Verdana';
+
+                    // 1. BID (Venda Agressiva) à ESQUERDA da célula
+                    if (isSellStacked) {
+                        ctx.fillStyle = '#ff2222'; // Vermelho ultra vivo para Stacked Sell
+                    } else if (hasSellImb) {
+                        ctx.fillStyle = '#ff9900'; // Laranja brilhante para Sell Imbalance diagonal
+                    } else {
+                        ctx.fillStyle = 'rgba(245,67,67,0.92)';
+                    }
+                    const sellLabel = String(lvlSell);
+                    ctx.fillText(sellLabel, cellX + 2, cellY + candleRowHeight * 0.70);
+
+                    // 2. ASK (Compra Agressiva) à DIREITA da célula
+                    if (isBuyStacked) {
+                        ctx.fillStyle = '#00ffff'; // Ciano neon para Stacked Buy
+                    } else if (hasBuyImb) {
+                        ctx.fillStyle = '#ffff00'; // Amarelo neon para Buy Imbalance diagonal
+                    } else {
+                        ctx.fillStyle = 'rgba(58,253,96,0.92)';
+                    }
+                    const buyLabel = String(lvlBuy);
+                    ctx.fillText(buyLabel, cellX + cellW - (buyLabel.length * 5) - 2, cellY + candleRowHeight * 0.70);
+
+                    // Divisor sutil no meio da célula se houver espaço
+                    if (cellW >= 24 && candleRowHeight >= 7) {
+                        ctx.strokeStyle = 'rgba(255,255,255,0.18)';
+                        ctx.beginPath();
+                        ctx.moveTo(cellX + cellW / 2, cellY + 1);
+                        ctx.lineTo(cellX + cellW / 2, cellY + cellH - 1);
+                        ctx.stroke();
                     }
                 }
 
-                // [FASE 1 + OF-2] Imbalances individuais e Stacked Imbalances
-                if (imbalance_on === 1 && isImbalance[length]) {
-                    // Contar quantos consecutivos incluindo este nivel
-                    let stackCount = 0;
-                    for (let s = length; s >= 0 && isImbalance[s]; s--) stackCount++;
-                    for (let s = length + 1; s < qnticks && isImbalance[s]; s++) stackCount++;
-
-                    const isStacked = stackCount >= imbalance_stack_min;
-                    const bx = candleWidth * ((periodValue - 1) - i);
-                    const by = canvas.height - (candleRowHeight * (qnticks - length));
-                    const bw = candleWidthCalc - ((candleWidthCalc / 100) * 10);
-                    const bh = candleRowHeight - (candleRowHeight / 100);
-
-                    if (isStacked) {
-                        // Stacked: borda laranja grossa + label com tamanho da faixa
-                        ctx.strokeStyle = '#ff6600';
-                        ctx.lineWidth   = 3;
-                        ctx.strokeRect(bx, by, bw, bh);
+                // [OF-2] REALCE DE IMBALANCES DIAGONAIS E STACKED IMBALANCES
+                if (imbalance_on === 1) {
+                    if (isBuyStacked || isSellStacked) {
+                        // Stacked Imbalance (3+ consecutivos): Moldura neon grossa
+                        ctx.strokeStyle = isBuyStacked ? '#00e5ff' : '#ff3d00';
+                        ctx.lineWidth   = 2.5;
+                        ctx.strokeRect(cellX, cellY, cellW, cellH);
                         ctx.lineWidth   = 1;
-                        ctx.font        = 'bold 7px Verdana';
-                        ctx.fillStyle   = '#ff6600';
-                        ctx.fillText(stackCount + 'S', bx + bw - 14, by + 8);
-                    } else {
-                        // Imbalance individual: borda amarela fina (comportamento anterior)
-                        ctx.strokeStyle = '#ffff00';
-                        ctx.lineWidth   = 2;
-                        ctx.strokeRect(bx, by, bw, bh);
+
+                        // Badge '3S' no centro da célula
+                        if (cellW >= 24 && candleRowHeight >= 7) {
+                            ctx.font = 'bold 7px Verdana';
+                            ctx.fillStyle = isBuyStacked ? '#00e5ff' : '#ff3d00';
+                            const badge = (isBuyStacked ? buyStackCount[length] : sellStackCount[length]) + 'S';
+                            ctx.fillText(badge, cellX + (cellW / 2) - 5, cellY + candleRowHeight * 0.70);
+                        }
+                    } else if (hasBuyImb || hasSellImb) {
+                        // Imbalance individual diagonal: Contorno fino informativo
+                        ctx.strokeStyle = hasBuyImb ? 'rgba(0, 229, 255, 0.75)' : 'rgba(255, 140, 0, 0.75)';
+                        ctx.lineWidth   = 1.2;
+                        ctx.strokeRect(cellX, cellY, cellW, cellH);
                         ctx.lineWidth   = 1;
                     }
                 }
@@ -2001,11 +2117,26 @@ const Sign = function () {
                     candleX: candle_x,
                     candleRowHeight: candleRowHeight,
                     qnticks: qnticks,
-                    levels: candlesdata[i].map((lv, idx) => ({
-                        price: parseFloat(lv[0]),
-                        vol:   lv[1],
-                        isBuy: tick_color[idx] === 'green'
-                    }))
+                    hasStackedBuy: buyStackCount.some(c => c >= imbalance_stack_min),
+                    hasStackedSell: sellStackCount.some(c => c >= imbalance_stack_min),
+                    maxBuyStack: Math.max(0, ...buyStackCount),
+                    maxSellStack: Math.max(0, ...sellStackCount),
+                    levels: candlesdata[i].map((lv, idx) => {
+                        const lBuy = lv[2] !== undefined ? lv[2] : (tick_color[idx] === 'green' ? lv[1] : 0);
+                        const lSell = lv[3] !== undefined ? lv[3] : (tick_color[idx] === 'green' ? 0 : lv[1]);
+                        return {
+                            price: parseFloat(lv[0]),
+                            vol:   lv[1],
+                            buy:   lBuy,
+                            sell:  lSell,
+                            delta: lBuy - lSell,
+                            isBuy: tick_color[idx] === 'green',
+                            isBuyImbalance: isBuyImbalance[idx] || false,
+                            isSellImbalance: isSellImbalance[idx] || false,
+                            buyStack: buyStackCount[idx] || 0,
+                            sellStack: sellStackCount[idx] || 0
+                        };
+                    })
                 });
             }
 
@@ -2832,7 +2963,7 @@ const Sign = function () {
     // Adicionar versão
     let versionLink = document.createElement('a');
     let versionLabel = document.createElement('LABEL');
-    versionLabel.textContent = ' Ver 0.0.7.2 (5-Pillar Sniper Evolution) ';
+    versionLabel.textContent = ' Ver 0.0.7.4 (Footprint Diagonal Imbalance) ';
     versionLabel.style.right = '15px';
     versionLabel.style.bottom = '5px';
     versionLabel.style.position = 'absolute';

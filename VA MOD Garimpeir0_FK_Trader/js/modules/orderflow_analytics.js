@@ -67,16 +67,19 @@ function renderOrderFlowAnalytics(ctx, canvas, all_cd_info, details, vwap_on) {
             }
         }
 
-        // --- 3. Bid/Ask VWAP — preço real por nível via tick_color ---
+        // --- 3. Bid/Ask VWAP — volume real ponderado por nível (Opção A) ---
         if (vwap_on === 1 && current.levels) {
             for (const lv of current.levels) {
                 if (lv.vol <= 0) continue;
-                if (lv.isBuy) {
-                    cumBuyVol += lv.vol;
-                    cumBuyPV  += lv.price * lv.vol;
-                } else {
-                    cumSellVol += lv.vol;
-                    cumSellPV  += lv.price * lv.vol;
+                const bVol = lv.buy !== undefined ? lv.buy : (lv.isBuy ? lv.vol : 0);
+                const sVol = lv.sell !== undefined ? lv.sell : (lv.isBuy ? 0 : lv.vol);
+                if (bVol > 0) {
+                    cumBuyVol += bVol;
+                    cumBuyPV  += lv.price * bVol;
+                }
+                if (sVol > 0) {
+                    cumSellVol += sVol;
+                    cumSellPV  += lv.price * sVol;
                 }
             }
             if (cumBuyVol > 0) {

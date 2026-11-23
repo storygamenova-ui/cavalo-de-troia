@@ -101,8 +101,11 @@ function renderSignalHUD(ctx, canvas, data, candlesdata, odList, all_cd_info, do
         const currentClose = +data[0].tick[0].close;
         const currentOpen  = +data[0].open || currentClose;
 
-        // 1. Cronômetro da Vela Atual (Opção 1: Entrada estrita aos :52s-:58s para próxima vela)
+        // 1. Cronômetro da Vela Atual e Horário UTC (Item 1 Corrigido)
         const now = new Date();
+        const utcHour = now.getUTCHours();
+        const isGoldenHour = [0, 1, 2, 16, 17, 18, 22].includes(utcHour);
+
         const currentSec = now.getSeconds();
         const isMicroTiming = (currentSec >= 52 && currentSec <= 58);
         const isEntryWindow = _ultraSniperStrict ? (isMicroTiming && isGoldenHour) : (currentSec >= 50 && currentSec <= 58);
@@ -134,6 +137,12 @@ function renderSignalHUD(ctx, canvas, data, candlesdata, odList, all_cd_info, do
                     if (item.deltaStack < 0 && lvPrice >= currentClose) hasStackSell = true;
                 }
             }
+        }
+
+        // Confluência direta com Footprint Stacked Imbalance (Pilar 1 - Opção A)
+        if (all_cd_info && all_cd_info[0]) {
+            if (all_cd_info[0].hasStackedBuy) hasStackBuy = true;
+            if (all_cd_info[0].hasStackedSell) hasStackSell = true;
         }
 
         const totalVol = buyVolTotal + sellVolTotal;
@@ -205,10 +214,6 @@ function renderSignalHUD(ctx, canvas, data, candlesdata, odList, all_cd_info, do
                 if (consecCalls === 0) consecPuts++; else break;
             } else break;
         }
-
-        // Filtro de horário lucrativo UTC do Signal Logger (0, 1, 2, 16, 17, 18, 22h UTC)
-        const utcHour = now.getUTCHours();
-        const isGoldenHour = [0, 1, 2, 16, 17, 18, 22].includes(utcHour);
 
         // 5. CÁLCULO DE SCORE DE CONFLUÊNCIA HÍBRIDA (OF + POC)
         let callScore = 0;
