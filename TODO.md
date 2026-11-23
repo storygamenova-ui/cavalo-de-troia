@@ -1,23 +1,27 @@
 # TODO VAMOD
 
-Atualizado em: 2026-11-23 (Sessão #21 -- Wide Clean Profile Clusters sem Grade -- CONCLUÍDA)
+Atualizado em: 2026-11-23 (Sessão #21 -- Transparent Background Side Clusters -- CONCLUÍDA)
 
 ## Status atual
 
-v0.0.8.1 (Wide Clean Profile Clusters) — Footprint Institucional Completo:
-1. Clusters Laterais Mais Largos: Largura padrão elevada para 40% (ajustável de 15% a 65% nas configurações), permitindo leitura imediata da silhueta do perfil.
-2. Remoção Total da Grade nos Clusters: Eliminados caixotes cinzas de fundo e linhas horizontais divisórias; as barras agora fluem de forma contínua e orgânica como um verdadeiro Volume Profile.
-3. Zero Amarelo nos Clusters: Identificação puramente direcional (Verde para Compra, Vermelho para Venda, Ciano/Laranja para Stacked Imbalance).
-4. Decomposição Real de Bid x Ask (Lee-Ready Tick Rule) com Imbalances Diagonais e Stacked Imbalances (3S).
-5. Auto-Cluster Mínimo Inteligente (~10-14 níveis por vela no Footprint) eliminando sobreposição em criptos.
-6. Header Cleanup: Eliminação total de colisões de texto no topo da vela (`pricemax`, `pocmax`, setas de %).
-7. Trapped Traders: Identificação de Compradores Presos no Topo e Vendedores Presos no Fundo com bordas neon `#e040fb` e badge `🪤TRAP`, confluindo +25 score no Cyber Sniper HUD.
+v0.0.8.2 (Transparent Background Side Clusters) — Footprint Institucional Completo:
+1. Fundo do Cluster Lateral 100% Transparente: A vela vertical de fundo só preenche o tijolo Bid x Ask; a área dos clusters laterais é completamente limpa (`clearRect`), eliminando qualquer cor de fundo verde ou vermelha por trás das barras de volume.
+2. Barras de Volume Orgânicas e Flutuantes: Clusters exibidos puramente sobre o tema escuro do terminal, sem grades e sem caixotes.
+3. Largura Configurável dos Clusters Laterais (15% a 65%, padrão 40%).
+4. Zero Amarelo nos Clusters: Identificação puramente direcional (Verde para Compra, Vermelho para Venda, Ciano/Laranja para Stacked Imbalance).
+5. Decomposição Real de Bid x Ask (Lee-Ready Tick Rule) com Imbalances Diagonais e Stacked Imbalances (3S).
+6. Auto-Cluster Mínimo Inteligente (~10-14 níveis por vela no Footprint) eliminando sobreposição em criptos.
+7. Header Cleanup: Eliminação total de colisões de texto no topo da vela (`pricemax`, `pocmax`, setas de %).
+8. Trapped Traders: Identificação de Compradores Presos no Topo e Vendedores Presos no Fundo com bordas neon `#e040fb` e badge `🪤TRAP`, confluindo +25 score no Cyber Sniper HUD.
 Sintaxe validada com `node -c`.
 
 ---
 
-## Sessão #21 (2026-11-23) -- Footprint Pro, Auto-Cluster, Trapped Traders & Clean Profile Clusters (v0.0.8.1)
+## Sessão #21 (2026-11-23) -- Footprint Pro, Auto-Cluster, Trapped Traders & Transparent Clusters (v0.0.8.2)
 
+- [x] **Fundo 100% Transparente nos Clusters Laterais (v0.0.8.2)**:
+  - O preenchimento vertical do candle foi restrito apenas à largura do tijolo Bid x Ask.
+  - Aplicado `clearRect` na coluna do cluster lateral para que as barras horizontais flutuem limpas diretamente sobre o fundo do terminal.
 - [x] **Clusters Laterais Mais Largos e Sem Grade (v0.0.8.1)**:
   - Removidos caixotes escuros de fundo e linhas divisórias na lateral dos clusters.
   - Largura padrão elevada para 40% com ajuste dinâmico até 65% nas configurações.

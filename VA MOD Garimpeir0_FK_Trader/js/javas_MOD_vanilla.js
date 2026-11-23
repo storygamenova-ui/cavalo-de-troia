@@ -1078,8 +1078,14 @@ const Sign = function () {
             }
 
             // Candle vertical com altura FIXA (mesma % do footprint) — não cresce tick a tick
+            // No modo Dual-Tile com cluster lateral, o fundo colorido da vela cobre apenas o tijolo Bid x Ask, deixando a área do cluster lateral limpa
             const candleFixedH = canvas.height * (candleHeightPct / 100);
-            ctx.fillRect(candleWidth * ((periodValue - 1) - index), canvas.height, candleWidth - (candleWidth / 100), -candleFixedH);
+            const colTotalW = candleWidth - (candleWidth / 100);
+            const profRatio = Math.max(0.15, Math.min(0.55, footprintSideProfilePct / 100));
+            const fillW = (footprintSideProfile && details === 1 && footprintStyle === 'dual_tile' && colTotalW >= 36)
+                ? Math.round(colTotalW * (1 - profRatio)) - 2
+                : colTotalW;
+            ctx.fillRect(candleWidth * ((periodValue - 1) - index), canvas.height, fillW, -candleFixedH);
 
             ctx.fillStyle = '#fff';
             ctx.font = vremya_size + 'px Verdana';
@@ -1747,8 +1753,11 @@ const Sign = function () {
                         }
                     }
 
-                    // 8. Mini Perfil Lateral Acoplado (Clusters de Volume à Direita - Sem Grade, Orgânico)
+                    // 8. Mini Perfil Lateral Acoplado (Clusters de Volume à Direita - Sem Fundo, Sem Grade, Orgânico)
                     if (profileW > 0) {
+                        // Limpa qualquer cor de fundo residual na coluna do cluster lateral
+                        ctx.clearRect(profX, cellY, profileW + 2, cellH);
+
                         // Barra horizontal de volume proporcional ao POC da vela (sem grades nem caixotes de fundo)
                         const lvlTotal = (lvlBuy || 0) + (lvlSell || 0);
                         const bRatio = Math.min(1, lvlTotal / maxV);
@@ -3218,7 +3227,7 @@ const Sign = function () {
     // Adicionar versão
     let versionLink = document.createElement('a');
     let versionLabel = document.createElement('LABEL');
-    versionLabel.textContent = ' Ver 0.0.8.1 (Wide Clean Profile Clusters) ';
+    versionLabel.textContent = ' Ver 0.0.8.2 (Transparent Background Side Clusters) ';
     versionLabel.style.right = '15px';
     versionLabel.style.bottom = '5px';
     versionLabel.style.position = 'absolute';
