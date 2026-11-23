@@ -1,15 +1,49 @@
 # TODO VAMOD
 
-Atualizado em: 2026-11-22 (Sessão #28 -- CONCLUÍDA)
+Atualizado em: 2026-11-22 (Sessão #29 -- EM ANDAMENTO / PAUSA NOTURNA)
 
 ## Status atual
 
-v0.0.7.2 (5-Pillar Sniper Evolution) — Consolidação dos 5 pilares de refinamento baseados na telemetria real de tela:
-1. **Modo Educativo Inteligente Fora do Horário Dourado (`signal_hud.js`)**: O HUD não fica mais cego fora das janelas de ouro UTC. No modo `DEMO`, ele continua calculando e exibindo os sinais e confluências com advertência visual `🟡 DEMO (OFF-UTC)`, permitindo treino e simulação ininterruptos. No modo `REAL`, a blindagem total de capital permanece intacta (`🌙 REAL BLOQUEADO`).
-2. **Thin Book Shield contra Vácuo de Liquidez (`dom_panel.js` & `signal_hud.js`)**: O DOM Ladder e o HUD agora monitoram o volume total de contratos no book. Se o book tiver $< 15$ contratos, o sistema sinaliza `💧 Vácuo no Book` e aplica penalidade preventiva de score contra manipulações de spread.
-3. **Gatilho de Reversão à Micro-VWAP Esticada (`signal_hud.js`)**: Detecção de Mean Reversion quando o preço estica mais de $2.2$ pips longe da Micro-VWAP ancorada e cravando POC no extremo com absorção.
-4. **Setas Neon de Entrada no Gráfico Flutuante (`floating_chart.js`)**: Desenho de setas direcionais estilizadas (▲ verde neon / ▼ vermelha neon) com efeito pulsante durante a janela de disparo (:52-:58s) e tag `🧊ICE` na vela de entrada.
-5. **Persistência e Posição Padrão Inteligente da Janela Flutuante (`floating_chart.js`)**: A janela flutuante agora abre por padrão perfeitamente posicionada ao lado do DOM sem sobrepor o Volume Profile e memoriza sua posição X/Y no `localStorage`.
+v0.0.7.4 (Footprint Diagonal Imbalance) — Correção cirúrgica do HUD na janela de entrada e implementação da base do Footprint Institucional:
+1. **Eliminação do Bug Temporal Dead Zone (TDZ) aos :50s-:58s (`signal_hud.js` v0.0.7.3)**: Corrigido erro de inicialização ES6 onde `isGoldenHour` era acessado antes de sua declaração na linha 211, o que abortava silenciosamente a renderização do HUD exatamente no momento mais crítico de entrada (:52s a :58s).
+2. **Decomposição Real Bid x Ask por Nível via Tick Rule (`javas_MOD_vanilla.js` v0.0.7.4)**: Substituição da heurística binária simplista pelo algoritmo cronológico da Lee-Ready Tick Rule (padrão CME), separando com exatidão agressões de compra no Ask e de venda no Bid em cada nível de preço.
+3. **Diagonal Imbalance Institucional 300% (`javas_MOD_vanilla.js`)**: Comparação diagonal de leilão entre o comprador no Ask do nível $N$ e o vendedor no Bid do nível $N+1$, com destaque visual neon nos momentos de desbalanceamento de fluxo.
+4. **Detecção e Moldura de Stacked Imbalances 3S (`javas_MOD_vanilla.js` & `signal_hud.js`)**: Identificação automática de 3 ou mais níveis desbalanceados consecutivos, renderizando moldura de alta visibilidade (`3S`) e integrando à pontuação de confluência do Sniper HUD.
+5. **Bid/Ask VWAP com Volumes Reais (`orderflow_analytics.js`)**: Cálculo ponderado das linhas de VWAP compradora e vendedora utilizando os volumes reais de cada lado.
+
+---
+
+## Sessão #29 (2026-11-22) -- Bugfix Temporal do HUD :50s e Footprint Pilar 1: Bid x Ask Real & Diagonal Imbalance (v0.0.7.4)
+
+- [x] **Diagnóstico e Correção do Desaparecimento do HUD aos 50s (`js/modules/signal_hud.js`)**:
+  - Causa raiz identificada: Variável `isGoldenHour` avaliada dentro da expressão condicional `isEntryWindow` na linha 108 antes de ser instanciada na linha 211 via `const`.
+  - Como `currentSec < 52` mantinha `isMicroTiming = false`, o JavaScript avaliava por curto-circuito sem erro. No segundo 52, `isMicroTiming` virava `true`, acionando a avaliação de `isGoldenHour` e disparando `ReferenceError: Cannot access 'isGoldenHour' before initialization`. O erro era capturado no `catch` interno e abortava o desenho do HUD no Canvas.
+  - Correção: Movida a declaração de `utcHour` e `isGoldenHour` para o topo da função `renderSignalHUD` (linha 105), eliminando o TDZ.
+  - Validação via script de teste em Node.js simulando `currentSec = 54` com passagem 100% limpa.
+- [x] **Pilar 1 do Footprint: Decomposição Real de Agressões Bid x Ask (`js/javas_MOD_vanilla.js`)**:
+  - Implementação da Lee-Ready Tick Rule na agregação de buckets de cada candle (`dataticks - 1` até `0` em ordem cronológica):
+    - Subida de preço $\rightarrow$ `buyVol++` (agressão no Ask).
+    - Queda de preço $\rightarrow$ `sellVol++` (agressão no Bid).
+    - Preço estável $\rightarrow$ herda direção do último tick ativo.
+  - Cada nível em `candlesdata[i]` passa a armazenar `[price, totalVol, buyVol, sellVol]`, mantendo 100% de compatibilidade retroativa.
+  - Cálculo do delta da barra e das cores dos níveis alimentado pelos volumes reais acumulados.
+- [x] **Pilar 1 do Footprint: Diagonal Stacked Imbalance de Leilão (`js/javas_MOD_vanilla.js`)**:
+  - Comparação diagonal entre `candlesdata[i][n][2]` (Ask superior) e `candlesdata[i][n + 1][3]` (Bid inferior).
+  - Razão $\ge 300\%$ (`imbalance_ratio = 3`) com volume mínimo de 3 contratos para evitar ruídos de spread.
+  - Destaque no ladder: Ask acende em amarelo neon / Bid em laranja vivo.
+  - Algoritmo de contagem de faixas consecutivas: detecta zonas empilhadas ($\ge 3$ níveis) e desenha moldura neon com badge central `3S` (ciano para compra, vermelho para venda).
+- [x] **Integração de Confluência no Cyber Sniper HUD (`js/modules/signal_hud.js`)**:
+  - Conexão de `all_cd_info[0].hasStackedBuy` e `hasStackedSell` com as flags `hasStackBuy` e `hasStackSell` do HUD, somando força institucional instantânea aos gatilhos de disparo.
+- [x] **Ponderação Real no Bid/Ask VWAP (`js/modules/orderflow_analytics.js`)**:
+  - Substituição da lógica anterior (tudo ou nada) por soma ponderada dos volumes reais `lv.buy` e `lv.sell` por taxa.
+- [x] **Atualização de Versão e Cache-Busting (`Vamod_Garimpeiro_FK_trader.html` & `javas_MOD_vanilla.js`)**:
+  - Versão atualizada para `Ver 0.0.7.4 (Footprint Diagonal Imbalance)`.
+  - Cache-buster nos scripts atualizado para `v=20261122_footprint_v1`.
+  - Servidor validado respondendo HTTP 200 na porta 8888.
+- [ ] **Próximos Passos (Para Amanhã)**:
+  - **Pilar 2 (Opção B)**: Trapped Traders (Detecção e moldura visual de Compradores e Vendedores Engaiolados no Topo/Fundo da vela com delta oposto ao fechamento).
+  - **Pilar 3 (Opção C)**: Limpeza e polimento tipográfico (eliminar colisão de dígitos decimais longos nos preços das células e adicionar fundo Heatmap suave por delta).
+  - **Pilar 4**: Unfinished Auction (identificação de leilão inacabado com linha magnética de retorno do preço).
 
 ---
 
