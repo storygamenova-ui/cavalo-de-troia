@@ -454,23 +454,23 @@ window.exportIcebergAudit = function() {
 // // OS #004: Motor de Eficiência Real das Confluências (Evidence-Driven Scoring)
 // =========================================================================
 const CURRENT_FACTOR_WEIGHTS = {
-    stackingBuy: 25,
-    stackingSell: 25,
-    icebergBuy: 25,
-    icebergSell: 25,
+    stackingBuy: 40,
+    stackingSell: 40,
+    icebergBuy: 10,
+    icebergSell: 15,
     microVWAPBull: 20,
     microVWAPBear: 20,
     vwapStretchBuy: 25,
     vwapStretchSell: 25,
     deltaPositive: 20,
     deltaNegative: 20,
-    tugOfWar: 25,
-    trappedBuyers: 25,
-    trappedSellers: 25,
-    pocTop: 20,
-    pocBottom: 20,
-    pocShiftUp: 10,
-    pocShiftDown: 10
+    tugOfWar: 30,
+    trappedBuyers: 10,
+    trappedSellers: 0,
+    pocTop: 15,
+    pocBottom: 15,
+    pocShiftUp: 15,
+    pocShiftDown: 0
 };
 
 function _classifyFactorWR(wr) {
@@ -946,34 +946,34 @@ function renderSignalHUD(ctx, canvas, data, candlesdata, odList, all_cd_info, do
             } else break;
         }
 
-        // 5. CÁLCULO DE SCORE DE CONFLUÊNCIA HÍBRIDA (OF + POC)
+        // 5. CÁLCULO DE SCORE DE CONFLUÊNCIA HÍBRIDA (OS #005 - Adaptive Evidence-Based Scoring v1.0)
         let callScore = 0;
         let putScore = 0;
         let callReasons = [];
         let putReasons = [];
         let pocConfluences = [];
 
-        // Confluência A: Tug-of-War Imbalance (DOM)
+        // 1. TUG OF WAR (OS #005: 65-74% => +30, 75%+ => +45 | Base: 70.0% WR ELITE)
         if (buyPct >= 65) {
-            const pts = buyPct >= 75 ? 35 : 25;
+            const pts = buyPct >= 75 ? 45 : 30;
             callScore += pts;
-            callReasons.push(`Tug-of-War ${buyPct}% Compra`);
+            callReasons.push(`Tug-of-War ${buyPct}% Compra (+${pts})`);
         } else if (sellPct >= 65) {
-            const pts = sellPct >= 75 ? 35 : 25;
+            const pts = sellPct >= 75 ? 45 : 30;
             putScore += pts;
-            putReasons.push(`Tug-of-War ${sellPct}% Venda`);
+            putReasons.push(`Tug-of-War ${sellPct}% Venda (+${pts})`);
         }
 
-        // Confluência B: Micro-VWAP e Posicionamento Institucional
+        // 2. MICRO-VWAP V2 (OS #005: Manter +20 | Base: 54.9% WR Saudável)
         if (currentClose > microVWAP) {
             callScore += 20;
-            callReasons.push('Preço > Micro-VWAP');
+            callReasons.push('Preço > Micro-VWAP (+20)');
         } else if (currentClose < microVWAP) {
             putScore += 20;
-            putReasons.push('Preço < Micro-VWAP');
+            putReasons.push('Preço < Micro-VWAP (+20)');
         }
 
-        // Confluência B.2: Gatilho de Reversão à Micro-VWAP Esticada (Item 3)
+        // 3. REVERSÃO À MICRO-VWAP ESTICADA (+25)
         let isVwapReversalCall = false;
         let isVwapReversalPut = false;
         if (isVwapOverstretchedBuy && (pocZone === 'FUNDO' || candleDelta > 0 || hasIcebergBuy)) {
@@ -988,79 +988,78 @@ function renderSignalHUD(ctx, canvas, data, candlesdata, odList, all_cd_info, do
             pocConfluences.push('VWAP_STRETCH_PUT');
         }
 
-        // Confluência C: Delta da Vela
+        // 4. DELTA DA VELA (OS #005: Manter +20 | Base: 55.5% WR Saudável)
         if (candleDelta > 5) {
             callScore += 20;
-            callReasons.push(`Delta (+${candleDelta})`);
+            callReasons.push(`Delta (+${candleDelta}: +20)`);
         } else if (candleDelta < -5) {
             putScore += 20;
-            putReasons.push(`Delta (${candleDelta})`);
+            putReasons.push(`Delta (${candleDelta}: +20)`);
         }
 
-        // Confluência D: Absorção com Iceberg / Stacking (DOM)
-        if (hasIcebergBuy || hasStackBuy) {
-            callScore += 25;
-            callReasons.push(hasIcebergBuy ? '⚡ Absorção Iceberg' : '▲ Stacking Comprador');
-        }
-        if (hasIcebergSell || hasStackSell) {
-            putScore += 25;
-            putReasons.push(hasIcebergSell ? '⚡ Absorção Iceberg' : '▼ Stacking Vendedor');
+        // 5. STACKING & ICEBERG (OS #005: Stacking = +40 [ELITE 63-65%], Iceberg Buy = +10 [FRACO 50%], Iceberg Sell = +15 [52.7%])
+        if (hasStackBuy) {
+            callScore += 40;
+            callReasons.push('▲ Stacking Comprador (+40)');
+        } else if (hasIcebergBuy) {
+            callScore += 10;
+            callReasons.push('⚡ Absorção Iceberg Compra (+10)');
         }
 
-        // Confluência D.2: Trapped Traders (Pilar 2)
-        // Vendedores presos no fundo = combustível para reversão de ALTA (CALL)
+        if (hasStackSell) {
+            putScore += 40;
+            putReasons.push('▼ Stacking Vendedor (+40)');
+        } else if (hasIcebergSell) {
+            putScore += 15;
+            putReasons.push('⚡ Absorção Iceberg Venda (+15)');
+        }
+
+        // 6. TRAPPED TRADERS (OS #005: Trapped Sellers = +0 [DESLIGADO 47.8% WR], Trapped Buyers = +10 [Contexto 52.1% WR])
         if (hasTrappedSellers) {
-            callScore += 25;
-            callReasons.unshift('🪤 Vendedores Presos no Fundo');
+            // Desligado (+0) pela OS #005 por desempenho perdedor (47.8% WR)
             pocConfluences.push('TRAPPED_SELLERS');
         }
-        // Compradores presos no topo = combustível para reversão de BAIXA (PUT)
         if (hasTrappedBuyers) {
-            putScore += 25;
-            putReasons.unshift('🪤 Compradores Presos no Topo');
+            putScore += 10;
+            putReasons.unshift('🪤 Compradores Presos no Topo (+10)');
             pocConfluences.push('TRAPPED_BUYERS');
         }
 
-        // ── Confluência Institucional Avançada: Absorção Iceberg por Delta Divergente ──
+        // 7. ABSORÇÃO INSTITUCIONAL AVANÇADA (OS #005: Iceberg Buy = +10, Iceberg Sell = +15)
         const isCandleBearish = currentClose < currentOpen;
         const isCandleBullish = currentClose > currentOpen;
         let isIcebergAbsorbCall = false;
         let isIcebergAbsorbPut = false;
 
-        // Absorção no Fundo (CALL Reversal):
-        // Preço testa fundo com POC $\le 35\%$ e presença de iceberg de compra OU delta divergente positivo em candle de queda
         if (pocZone === 'FUNDO' && (hasIcebergBuy || hasStackBuy || (isCandleBearish && candleDelta > 8))) {
             isIcebergAbsorbCall = true;
-            callScore += 30;
-            callReasons.unshift('🧊 Absorção Iceberg no Fundo');
+            callScore += 10; // Recalibrado de 30 para 10 pela OS #005
+            callReasons.unshift('🧊 Absorção no Fundo (+10)');
             pocConfluences.push('ICE_ABSORB_CALL');
         }
 
-        // Absorção no Topo (PUT Reversal):
-        // Preço testa topo com POC $\ge 65\%$ e presença de iceberg de venda OU delta divergente negativo em candle de alta
         if (pocZone === 'TOPO' && (hasIcebergSell || hasStackSell || (isCandleBullish && candleDelta < -8))) {
             isIcebergAbsorbPut = true;
-            putScore += 30;
-            putReasons.unshift('🧊 Absorção Iceberg no Topo');
+            putScore += 15; // Recalibrado de 30 para 15 pela OS #005
+            callReasons.unshift('🧊 Absorção no Topo (+15)');
             pocConfluences.push('ICE_ABSORB_PUT');
         }
 
-        // ── Confluências de POC & Estrutura Estatística ──
-        // Confluência E: Regra R7 (POC no Fundo / Topo - 68% WR)
+        // 8. POC ESTRUTURA (OS #005: POC Topo/Fundo = +15 [Recalibrado de 20 para 15])
         if (pocZone === 'FUNDO') {
-            callScore += 20;
-            callReasons.push('🎯 POC no Fundo (R7: 68% WR)');
+            callScore += 15;
+            callReasons.push('🎯 POC no Fundo (+15)');
             pocConfluences.push('R7_POC_FUNDO');
         } else if (pocZone === 'TOPO') {
-            putScore += 20;
-            putReasons.push('🎯 POC no Topo (Absorção)');
+            putScore += 15;
+            putReasons.push('🎯 POC no Topo (+15)');
             pocConfluences.push('R7_POC_TOPO');
         }
 
-        // Confluência F: Regra R2 (Tendência Consecutiva de 4-5 velas - 62% WR)
+        // 9. TENDÊNCIA CONSECUTIVA R2 (+15)
         if (consecCalls >= 4) {
             callScore += 15;
-            callReasons.push(`📈 Tendência ${consecCalls}x CALL (R2: 62% WR)`);
+            callReasons.push(`📈 Tendência ${consecCalls}x CALL (R2)`);
             pocConfluences.push('R2_CONSEC_CALL');
         } else if (consecPuts >= 4) {
             putScore += 15;
@@ -1068,20 +1067,48 @@ function renderSignalHUD(ctx, canvas, data, candlesdata, odList, all_cd_info, do
             pocConfluences.push('R2_CONSEC_PUT');
         }
 
-        // Confluência G: Regra R3 (Deslocamento de POC entre velas - apenas com Golden Hour se Ultra Strict)
+        // 10. DESLOCAMENTO DE POC R3 (OS #005: POC Subiu = +15 [56.7% WR], POC Caiu = +0 DESABILITADO [48.3% WR])
         if (pocCurr !== null && pocPrev !== null) {
             const allowR3 = !_ultraSniperStrict || isGoldenHour;
             if (allowR3) {
                 if (pocCurr > pocPrev) {
-                    callScore += 10;
-                    callReasons.push('▲ POC Subiu (R3)');
+                    callScore += 15;
+                    callReasons.push('▲ POC Subiu (R3: +15)');
                     pocConfluences.push('R3_SUBIU');
-                } else if (pocCurr < pocPrev) {
-                    putScore += 10;
-                    putReasons.push('▼ POC Caiu');
-                    pocConfluences.push('R3_CAIU');
                 }
+                // POC Caiu desabilitado (+0) pela OS #005 devido a 48.3% WR
             }
+        }
+
+        // 11. NOVA REGRA CRÍTICA: AMPLIFICADORES DE COMBO (OS #005)
+        // Regra: Stacking + VWAP => +10 bônus (64.3% WR ELITE)
+        if (hasStackBuy && currentClose > microVWAP) {
+            callScore += 10;
+            callReasons.push('🚀 Bônus Combo: Stacking + VWAP (+10)');
+        }
+        if (hasStackSell && currentClose < microVWAP) {
+            putScore += 10;
+            putReasons.push('🚀 Bônus Combo: Stacking + VWAP (+10)');
+        }
+
+        // Regra: Stacking + Delta => +10 bônus (62.3% WR ELITE)
+        if (hasStackBuy && candleDelta > 5) {
+            callScore += 10;
+            callReasons.push('🚀 Bônus Combo: Stacking + Delta (+10)');
+        }
+        if (hasStackSell && candleDelta < -5) {
+            putScore += 10;
+            putReasons.push('🚀 Bônus Combo: Stacking + Delta (+10)');
+        }
+
+        // 12. REGRA DE PENALIZAÇÃO (OS #005: Iceberg + Trap => -10 penalidade [50.0% WR Zero Edge])
+        if (hasIcebergBuy && hasTrappedSellers) {
+            callScore = Math.max(0, callScore - 10);
+            callReasons.push('⚠️ Penalidade: Iceberg + Trap (-10)');
+        }
+        if (hasIcebergSell && hasTrappedBuyers) {
+            putScore = Math.max(0, putScore - 10);
+            putReasons.push('⚠️ Penalidade: Iceberg + Trap (-10)');
         }
 
         // Penalidade Thin Book Shield: se o livro tiver < 15 contratos totais, reduz pontuação por risco de slippage

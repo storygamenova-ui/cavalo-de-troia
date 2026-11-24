@@ -1,24 +1,41 @@
 # TODO VAMOD
 
-Atualizado em: 2026-11-24 (Sessão #22 -- Ordem de Serviço #004: Sistema de Eficiência Real das Confluências -- CONCLUÍDA)
+Atualizado em: 2026-11-24 (Sessão #22 -- Ordem de Serviço #005: Adaptive Evidence-Based Scoring v1.0 -- CONCLUÍDA)
 
 ## Status atual
 
-v0.0.8.9 (Evidence-Driven Scoring Telemetry OS #004) — Sistema de Eficiência Real das Confluências:
-1. Telemetria Não-Intrusiva de Confluências: Registro de fatores booleanos ativos em `window._factorAuditLog` (FIFO 1000) sem qualquer alteração operacional, visual ou em scores/regras.
-2. Fatores Auditados: `stackingBuy/Sell`, `icebergBuy/Sell`, `trappedBuyers/Sellers`, `deltaPositive/Negative`, `tugOfWar`, `pocTop/Bottom/ShiftUp/ShiftDown`, `microVWAPBull/Bear`, `vwapStretchBuy/Sell`.
-3. Estatística Individual por Fator (`window._factorStats`): Total, Wins, Losses, Draws, WinRate e Classificação para cada indicador.
-4. Ranking Dinâmico de Eficiência (`window._confluenceRanking`): Ordenado por WinRate decrescente para identificar onde reside o edge real.
-5. Auditoria de Combinações (`window._comboStats`): Medição de sinergia entre pares de fatores (`Stacking + VWAP`, `Stacking + Delta`, `VWAP + Delta`, `VWAP + Iceberg`, `Iceberg + Trap`, `POC + VWAP`, `POC + Delta`, `POC + Stacking`).
-6. Correlação de Peso Atual vs. Eficiência Real (`window._weightAudit`): Compara peso atribuído no score com taxa de vitória real e aponta a discrepância (`discrepancy`).
-7. Classificação Automática: `ELITE` (>=60%), `FORTE` (57-59.9%), `NEUTRO` (52-56.9%), `FRACO` (50-51.9%) e `DESCARTÁVEL` (<50%).
-8. Exportador Global: `window.exportFactorAudit()`.
-9. OS #003, OS #002 e OS #001: Telemetrias de Iceberg, VWAP V2 e WinRate ativas.
+v0.0.9.0 (Adaptive Evidence-Based Scoring OS #005) — Primeira Calibração Operacional Baseada em Evidência Estatística:
+1. Rebalanceamento Cirúrgico de Pesos:
+   - **Tug-of-War**: 65-74% = `+30`, 75%+ = `+45` (era 25/35, base: 70% WR ELITE).
+   - **Stacking Buy / Sell**: `+40` (era 25, base: 63-65% WR ELITE).
+   - **Delta Positivo / Negativo**: `+20` (mantido saudável).
+   - **Micro-VWAP Bull / Bear**: `+20` (mantido saudável).
+   - **POC Shift Up**: `+15` (era 10, base: 56.7% WR).
+   - **POC Shift Down**: `0 (DESABILITADO)` (era 10, base: 48.3% WR).
+   - **Iceberg Buy**: `+10` (era 30, base: 50.0% WR).
+   - **Iceberg Sell**: `+15` (era 30, base: 52.7% WR).
+   - **Trapped Sellers**: `0 (DESLIGADO)` (era 25, base: 47.8% WR).
+   - **Trapped Buyers**: `+10` (era 25, mantido apenas como contexto).
+   - **POC Topo / Fundo**: `+15` (recalibrado de 20 para 15).
+2. Amplificadores de Combo:
+   - `Stacking + VWAP`: **`+10 bônus`** (melhor combo medido: 64.3% WR).
+   - `Stacking + Delta`: **`+10 bônus`** (segundo melhor combo: 62.3% WR).
+3. Penalização de Ruído:
+   - `Iceberg + Trap`: **`-10 penalidade`** (zero edge: 50.0% WR).
+4. Limiares Mantidos: Ultra = 80, Normal = 70.
+5. Telemetrias OS #001 a #004 ativas e auditando o "antes vs depois".
 Sintaxe validada com `node -c`.
 
 ---
 
-## Sessão #22 (2026-11-24) -- Ordem de Serviço #004: Evidence-Driven Scoring (v0.0.8.9)
+## Sessão #22 (2026-11-24) -- Ordem de Serviço #005: Adaptive Evidence-Based Scoring (v0.0.9.0)
+
+- [x] **Calibração Operacional OS #005 (`signal_hud.js`) (v0.0.9.0)**:
+  - Recalibrados pesos de pontuação com base nas taxas de vitória reais de 291 sinais auditados.
+  - Implementados amplificadores de combo (+10 para Stacking+VWAP e Stacking+Delta).
+  - Implementada penalidade (-10 para Iceberg+Trap).
+  - Desligados os fatores comprovadamente perdedores (Trapped Sellers = 0, POC Shift Down = 0).
+  - Mantida integridade total de assinaturas, HUD, Ghost Sniper, /api/signal e MicroVWAP V2.
 
 - [x] **Instrumentação OS #004 (`signal_hud.js`) (v0.0.8.9)**:
   - Criado buffer `window._factorAuditLog` (FIFO 1000) mapeando cada um dos 17 fatores de confluência ativos em cada sinal.
