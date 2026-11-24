@@ -3269,7 +3269,7 @@ const Sign = function () {
     // Adicionar versão
     let versionLink = document.createElement('a');
     let versionLabel = document.createElement('LABEL');
-    versionLabel.textContent = ' Ver 0.0.9.0 (Adaptive Evidence Scoring OS #005) ';
+    versionLabel.textContent = ' Ver 0.0.9.1 (Conservative Adaptive Scoring OS #005A) ';
     versionLabel.style.right = '15px';
     versionLabel.style.bottom = '5px';
     versionLabel.style.position = 'absolute';

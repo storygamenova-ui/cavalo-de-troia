@@ -1,30 +1,44 @@
 # TODO VAMOD
 
-Atualizado em: 2026-11-24 (Sessão #22 -- Ordem de Serviço #005: Adaptive Evidence-Based Scoring v1.0 -- CONCLUÍDA)
+Atualizado em: 2026-11-24 (Sessão #22 -- Ordem de Serviço #005A: Rebalanceamento Conservador v1.1 -- CONCLUÍDA)
 
 ## Status atual
 
-v0.0.9.0 (Adaptive Evidence-Based Scoring OS #005) — Primeira Calibração Operacional Baseada em Evidência Estatística:
-1. Rebalanceamento Cirúrgico de Pesos:
-   - **Tug-of-War**: 65-74% = `+30`, 75%+ = `+45` (era 25/35, base: 70% WR ELITE).
-   - **Stacking Buy / Sell**: `+40` (era 25, base: 63-65% WR ELITE).
+v0.0.9.1 (Conservative Adaptive Scoring OS #005A) — Rebalanceamento Cirúrgico e Conservador:
+1. Rebalanceamento Gradual de Pesos:
+   - **Tug-of-War**: 65-74% = `+30`, 75%+ = `+45` (base: 70% WR ELITE).
+   - **Stacking Buy / Sell**: `+40` (base: 62.7%~65.0% WR ELITE).
    - **Delta Positivo / Negativo**: `+20` (mantido saudável).
    - **Micro-VWAP Bull / Bear**: `+20` (mantido saudável).
-   - **POC Shift Up**: `+15` (era 10, base: 56.7% WR).
-   - **POC Shift Down**: `0 (DESABILITADO)` (era 10, base: 48.3% WR).
-   - **Iceberg Buy**: `+10` (era 30, base: 50.0% WR).
-   - **Iceberg Sell**: `+15` (era 30, base: 52.7% WR).
-   - **Trapped Sellers**: `0 (DESLIGADO)` (era 25, base: 47.8% WR).
-   - **Trapped Buyers**: `+10` (era 25, mantido apenas como contexto).
-   - **POC Topo / Fundo**: `+15` (recalibrado de 20 para 15).
+   - **POC Shift Up**: `+15` (base: 56.7% WR).
+   - **POC Shift Down**: `0 (DESABILITADO)` (base: 48.3% WR).
+   - **Iceberg Buy**: `+10` (base: 50.0% WR).
+   - **Iceberg Sell**: `+15` (base: 52.7% WR).
+   - **Trapped Sellers**: Só valida com `candleDelta > 5` $\rightarrow$ `+10` (condicionado ao fluxo, base: 47.8% pura).
+   - **Trapped Buyers**: Só valida com `candleDelta < -5` $\rightarrow$ `+10` (condicionado ao fluxo).
+   - **POC Topo / Fundo**: `+15` (R7 absorção).
 2. Amplificadores de Combo:
-   - `Stacking + VWAP`: **`+10 bônus`** (melhor combo medido: 64.3% WR).
+   - `Stacking + VWAP`: **`+10 bônus`** (melhor combo medido: 64.3% WR, comparado com `institutionalVWAP`).
    - `Stacking + Delta`: **`+10 bônus`** (segundo melhor combo: 62.3% WR).
-3. Penalização de Ruído:
-   - `Iceberg + Trap`: **`-10 penalidade`** (zero edge: 50.0% WR).
+3. Penalizações:
+   - Penalidade de Iceberg+Trap removida por segurança prudencial na versão conservadora OS #005A.
 4. Limiares Mantidos: Ultra = 80, Normal = 70.
-5. Telemetrias OS #001 a #004 ativas e auditando o "antes vs depois".
+5. Telemetrias OS #001 a #004 ativas e monitorando em tempo real.
 Sintaxe validada com `node -c`.
+
+---
+
+## Sessão #22 (2026-11-24) -- Ordem de Serviço #005A: Rebalanceamento Conservador (v0.0.9.1)
+
+- [x] **Calibração Operacional OS #005A (`signal_hud.js`) (v0.0.9.1)**:
+  - Adotada abordagem conservadora: Trap Sellers/Buyers não são descartados às cegas, mas condicionados ao Delta (`candleDelta > 5` ou `candleDelta < -5`) somando +10.
+  - Stacking separado de Iceberg com pontuações dedicadas (+40 Stacking, +10 Iceberg Buy, +15 Iceberg Sell).
+  - Tug-of-War elevado para 30/45 pts.
+  - POC Shift Up elevado para 15 pts, Shift Down desabilitado (+0).
+  - Adicionados amplificadores de Combo (+10 para Stack+VWAP e Stack+Delta).
+  - Removida penalidade agressiva de -10 para manter estabilidade amostral gradual.
+  - Corrigido bug de unshift em putReasons na absorção de topo.
+  - Mantida integridade total de assinaturas, HUD, Ghost Sniper, /api/signal e MicroVWAP V2.
 
 ---
 
