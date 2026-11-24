@@ -1,23 +1,35 @@
 # TODO VAMOD
 
-Atualizado em: 2026-11-23 (Sessão #21 -- Ordem de Serviço #003: Auditoria Avançada do Motor Iceberg / Absorção -- CONCLUÍDA)
+Atualizado em: 2026-11-24 (Sessão #22 -- Ordem de Serviço #004: Sistema de Eficiência Real das Confluências -- CONCLUÍDA)
 
 ## Status atual
 
-v0.0.8.8 (Iceberg Engine Telemetry OS #003) — Auditoria Avançada do Motor Iceberg / Absorção Institucional:
-1. Telemetria Não-Intrusiva de Icebergs: Criada infraestrutura de monitoramento sem qualquer alteração operacional, visual ou em scores/regras (`window._icebergAudit` e `window._icebergSignalLog` com FIFO de 1000 registros).
-2. Classificação Experimental: `ICEBERG_FRACO` (ratio < 2.5), `ICEBERG_MEDIO` (ratio 2.5 a 4.0) e `ICEBERG_FORTE` (ratio >= 4.0) em `window._icebergClassStats`.
-3. Persistência do Nível (`persistenceTicks`): Rastreamento de ciclos consecutivos em que o mesmo nível de preço permaneceu como iceberg.
-4. Auditoria de DeltaStack (`window._icebergStackStats`): Métricas com stack vs sem stack, e delta stack positivo vs negativo.
-5. Auditoria de Contexto POC (`window._icebergPocStats`): Taxa de acerto segmentada por zonas `TOPO`, `MEIO` e `FUNDO`.
-6. Avaliação Automática de Desfecho: Avalia `WIN`, `LOSS` e `DRAW` na vela imediatamente posterior via `_evaluatePendingIcebergSignals(data)`.
-7. Exportador Global: `window.exportIcebergAudit()` retornando `{ audit, classStats, stackStats, pocStats, lastIcebergs }`.
-8. OS #002 e OS #001: Telemetria de VWAP V2 e WinRate ativos (`window._vwapPerformance`, `window.exportVwapPerformance()`).
+v0.0.8.9 (Evidence-Driven Scoring Telemetry OS #004) — Sistema de Eficiência Real das Confluências:
+1. Telemetria Não-Intrusiva de Confluências: Registro de fatores booleanos ativos em `window._factorAuditLog` (FIFO 1000) sem qualquer alteração operacional, visual ou em scores/regras.
+2. Fatores Auditados: `stackingBuy/Sell`, `icebergBuy/Sell`, `trappedBuyers/Sellers`, `deltaPositive/Negative`, `tugOfWar`, `pocTop/Bottom/ShiftUp/ShiftDown`, `microVWAPBull/Bear`, `vwapStretchBuy/Sell`.
+3. Estatística Individual por Fator (`window._factorStats`): Total, Wins, Losses, Draws, WinRate e Classificação para cada indicador.
+4. Ranking Dinâmico de Eficiência (`window._confluenceRanking`): Ordenado por WinRate decrescente para identificar onde reside o edge real.
+5. Auditoria de Combinações (`window._comboStats`): Medição de sinergia entre pares de fatores (`Stacking + VWAP`, `Stacking + Delta`, `VWAP + Delta`, `VWAP + Iceberg`, `Iceberg + Trap`, `POC + VWAP`, `POC + Delta`, `POC + Stacking`).
+6. Correlação de Peso Atual vs. Eficiência Real (`window._weightAudit`): Compara peso atribuído no score com taxa de vitória real e aponta a discrepância (`discrepancy`).
+7. Classificação Automática: `ELITE` (>=60%), `FORTE` (57-59.9%), `NEUTRO` (52-56.9%), `FRACO` (50-51.9%) e `DESCARTÁVEL` (<50%).
+8. Exportador Global: `window.exportFactorAudit()`.
+9. OS #003, OS #002 e OS #001: Telemetrias de Iceberg, VWAP V2 e WinRate ativas.
 Sintaxe validada com `node -c`.
 
 ---
 
-## Sessão #21 (2026-11-23) -- Ordem de Serviço #003: Telemetria Iceberg & Absorção (v0.0.8.8)
+## Sessão #22 (2026-11-24) -- Ordem de Serviço #004: Evidence-Driven Scoring (v0.0.8.9)
+
+- [x] **Instrumentação OS #004 (`signal_hud.js`) (v0.0.8.9)**:
+  - Criado buffer `window._factorAuditLog` (FIFO 1000) mapeando cada um dos 17 fatores de confluência ativos em cada sinal.
+  - Avaliação automática do desfecho do sinal pós-fechamento via `_evaluatePendingFactorSignals(data)`.
+  - Criado agregador de estatísticas individuais `window._factorStats`.
+  - Criado ranking dinâmico `window._confluenceRanking` ordenado por WinRate.
+  - Criada auditoria de sinergia de combinações `window._comboStats` para 8 pares estratégicos.
+  - Criada correlação de pesos `window._weightAudit` (peso no código vs WinRate real).
+  - Implementada taxonomia automática: `ELITE`, `FORTE`, `NEUTRO`, `FRACO` e `DESCARTÁVEL`.
+  - Criada função `window.exportFactorAudit()` com retorno estruturado e log no console.
+  - Zero alterações em scores, thresholds, payloads da API, Ghost Sniper, HUD ou regras operacionais.
 
 - [x] **Instrumentação OS #003 (`signal_hud.js`) (v0.0.8.8)**:
   - Criado objeto consolidado `window._icebergAudit` (total, wins, losses, draws, winRate, buy/sell).

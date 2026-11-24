@@ -3269,7 +3269,7 @@ const Sign = function () {
     // Adicionar versão
     let versionLink = document.createElement('a');
     let versionLabel = document.createElement('LABEL');
-    versionLabel.textContent = ' Ver 0.0.8.8 (Iceberg Engine Telemetry OS #003) ';
+    versionLabel.textContent = ' Ver 0.0.8.9 (Evidence-Driven Scoring Telemetry OS #004) ';
     versionLabel.style.right = '15px';
     versionLabel.style.bottom = '5px';
     versionLabel.style.position = 'absolute';

@@ -105,6 +105,26 @@ if (!window._icebergPocStats) {
     };
 }
 
+// =========================================================================
+// // ORDEM DE SERVIÇO #004: SISTEMA DE EFICIÊNCIA REAL DAS CONFLUÊNCIAS
+// =========================================================================
+if (!window._factorAuditLog) {
+    window._factorAuditLog = [];
+}
+if (!window._factorStats) {
+    window._factorStats = {};
+}
+if (!window._confluenceRanking) {
+    window._confluenceRanking = [];
+}
+if (!window._comboStats) {
+    window._comboStats = {};
+}
+if (!window._weightAudit) {
+    window._weightAudit = [];
+}
+
+let _factorLastLoggedSignalCandleId = null;
 let _icebergPersistenceMap = {};
 
 let _vwapLastCandleId = null;
@@ -429,6 +449,212 @@ window.exportIcebergAudit = function() {
     console.log(JSON.stringify(resultado, null, 2));
     return resultado;
 };
+
+// =========================================================================
+// // OS #004: Motor de Eficiência Real das Confluências (Evidence-Driven Scoring)
+// =========================================================================
+const CURRENT_FACTOR_WEIGHTS = {
+    stackingBuy: 25,
+    stackingSell: 25,
+    icebergBuy: 25,
+    icebergSell: 25,
+    microVWAPBull: 20,
+    microVWAPBear: 20,
+    vwapStretchBuy: 25,
+    vwapStretchSell: 25,
+    deltaPositive: 20,
+    deltaNegative: 20,
+    tugOfWar: 25,
+    trappedBuyers: 25,
+    trappedSellers: 25,
+    pocTop: 20,
+    pocBottom: 20,
+    pocShiftUp: 10,
+    pocShiftDown: 10
+};
+
+function _classifyFactorWR(wr) {
+    if (wr >= 60.0) return 'ELITE';
+    if (wr >= 57.0) return 'FORTE';
+    if (wr >= 52.0) return 'NEUTRO';
+    if (wr >= 50.0) return 'FRACO';
+    return 'DESCARTÁVEL';
+}
+
+function _recalcFactorAudit() {
+    const factorList = [
+        'stackingBuy', 'stackingSell',
+        'icebergBuy', 'icebergSell',
+        'trappedBuyers', 'trappedSellers',
+        'deltaPositive', 'deltaNegative',
+        'tugOfWar',
+        'pocTop', 'pocBottom',
+        'pocShiftUp', 'pocShiftDown',
+        'microVWAPBull', 'microVWAPBear',
+        'vwapStretchBuy', 'vwapStretchSell'
+    ];
+
+    const stats = {};
+    for (const factor of factorList) {
+        stats[factor] = { total: 0, wins: 0, losses: 0, draws: 0, winRate: 0, classification: 'DESCARTÁVEL' };
+    }
+
+    const combos = {
+        'Stacking + VWAP': { comboName: 'Stacking + VWAP', total: 0, wins: 0, losses: 0, draws: 0, winRate: '0.0%', classification: 'DESCARTÁVEL' },
+        'Stacking + Delta': { comboName: 'Stacking + Delta', total: 0, wins: 0, losses: 0, draws: 0, winRate: '0.0%', classification: 'DESCARTÁVEL' },
+        'VWAP + Delta': { comboName: 'VWAP + Delta', total: 0, wins: 0, losses: 0, draws: 0, winRate: '0.0%', classification: 'DESCARTÁVEL' },
+        'VWAP + Iceberg': { comboName: 'VWAP + Iceberg', total: 0, wins: 0, losses: 0, draws: 0, winRate: '0.0%', classification: 'DESCARTÁVEL' },
+        'Iceberg + Trap': { comboName: 'Iceberg + Trap', total: 0, wins: 0, losses: 0, draws: 0, winRate: '0.0%', classification: 'DESCARTÁVEL' },
+        'POC + VWAP': { comboName: 'POC + VWAP', total: 0, wins: 0, losses: 0, draws: 0, winRate: '0.0%', classification: 'DESCARTÁVEL' },
+        'POC + Delta': { comboName: 'POC + Delta', total: 0, wins: 0, losses: 0, draws: 0, winRate: '0.0%', classification: 'DESCARTÁVEL' },
+        'POC + Stacking': { comboName: 'POC + Stacking', total: 0, wins: 0, losses: 0, draws: 0, winRate: '0.0%', classification: 'DESCARTÁVEL' }
+    };
+
+    const calcWR = (w, t) => t > 0 ? Number(((w / t) * 100).toFixed(1)) : 0;
+
+    for (let i = 0; i < window._factorAuditLog.length; i++) {
+        const item = window._factorAuditLog[i];
+        if (!item || !item.result) continue;
+
+        const res = item.result;
+        const f = item.factors || {};
+
+        // 1. Estatística Individual por Fator (ETAPA 3)
+        for (const factor of factorList) {
+            if (f[factor]) {
+                stats[factor].total++;
+                if (res === 'WIN') stats[factor].wins++;
+                else if (res === 'LOSS') stats[factor].losses++;
+                else if (res === 'DRAW') stats[factor].draws++;
+            }
+        }
+
+        // 2. Combinações de Fatores (ETAPA 5)
+        const comboChecks = {
+            'Stacking + VWAP': (f.stackingBuy && f.microVWAPBull) || (f.stackingSell && f.microVWAPBear),
+            'Stacking + Delta': (f.stackingBuy && f.deltaPositive) || (f.stackingSell && f.deltaNegative),
+            'VWAP + Delta': (f.microVWAPBull && f.deltaPositive) || (f.microVWAPBear && f.deltaNegative),
+            'VWAP + Iceberg': (f.microVWAPBull && f.icebergBuy) || (f.microVWAPBear && f.icebergSell),
+            'Iceberg + Trap': (f.icebergBuy && f.trappedSellers) || (f.icebergSell && f.trappedBuyers),
+            'POC + VWAP': (f.pocBottom && f.microVWAPBull) || (f.pocTop && f.microVWAPBear),
+            'POC + Delta': (f.pocBottom && f.deltaPositive) || (f.pocTop && f.deltaNegative),
+            'POC + Stacking': (f.pocBottom && f.stackingBuy) || (f.pocTop && f.stackingSell)
+        };
+
+        for (const cName in comboChecks) {
+            if (comboChecks[cName]) {
+                combos[cName].total++;
+                if (res === 'WIN') combos[cName].wins++;
+                else if (res === 'LOSS') combos[cName].losses++;
+                else if (res === 'DRAW') combos[cName].draws++;
+            }
+        }
+    }
+
+    // 3. Ranking Dinâmico (ETAPA 4) & Correlação de Peso Atual (ETAPA 6)
+    const ranking = [];
+    const weightAudit = [];
+
+    for (const factor of factorList) {
+        const wrNum = calcWR(stats[factor].wins, stats[factor].total);
+        stats[factor].winRate = wrNum;
+        stats[factor].classification = _classifyFactorWR(wrNum);
+
+        if (stats[factor].total > 0) {
+            ranking.push({
+                factor: factor,
+                winRate: wrNum,
+                total: stats[factor].total,
+                wins: stats[factor].wins,
+                losses: stats[factor].losses,
+                classification: stats[factor].classification
+            });
+
+            const weight = CURRENT_FACTOR_WEIGHTS[factor] || 20;
+            const discrepancy = Number((wrNum - weight).toFixed(1));
+            weightAudit.push({
+                factor: factor,
+                currentScoreWeight: weight,
+                realWinRate: wrNum,
+                discrepancy: (discrepancy > 0 ? '+' : '') + discrepancy,
+                classification: stats[factor].classification
+            });
+        }
+    }
+
+    // Ordenação decrescente por WinRate
+    ranking.sort((a, b) => b.winRate - a.winRate);
+    weightAudit.sort((a, b) => b.realWinRate - a.realWinRate);
+
+    for (const cName in combos) {
+        const cWR = calcWR(combos[cName].wins, combos[cName].total);
+        combos[cName].winRate = cWR.toFixed(1) + '%';
+        combos[cName].classification = _classifyFactorWR(cWR);
+    }
+
+    window._factorStats = stats;
+    window._confluenceRanking = ranking;
+    window._comboStats = combos;
+    window._weightAudit = weightAudit;
+}
+
+// Avaliação automática de Fatores na próxima vela (OS #004 - ETAPA 2)
+function _evaluatePendingFactorSignals(data) {
+    if (!window._factorAuditLog || window._factorAuditLog.length === 0 || !data || data.length < 2) return;
+    let hasUpdates = false;
+
+    for (let s = 0; s < window._factorAuditLog.length; s++) {
+        const item = window._factorAuditLog[s];
+        if (!item || item.result !== null) continue;
+
+        const signalTime = item.signalCandleTime;
+        if (!signalTime) continue;
+
+        for (let i = 1; i < data.length; i++) {
+            const cd = data[i];
+            if (!cd || cd.time == null || cd.close == null) continue;
+
+            if (cd.time > signalTime) {
+                const closeNext = Number(cd.close);
+                const entryPrice = item.currentClose;
+                let outcome = 'DRAW';
+
+                if (item.signalDirection === 'CALL') {
+                    if (closeNext > entryPrice) outcome = 'WIN';
+                    else if (closeNext < entryPrice) outcome = 'LOSS';
+                    else outcome = 'DRAW';
+                } else if (item.signalDirection === 'PUT') {
+                    if (closeNext < entryPrice) outcome = 'WIN';
+                    else if (closeNext > entryPrice) outcome = 'LOSS';
+                    else outcome = 'DRAW';
+                }
+
+                item.result = outcome;
+                item.closeNext = closeNext;
+                hasUpdates = true;
+                break;
+            }
+        }
+    }
+
+    if (hasUpdates) {
+        _recalcFactorAudit();
+    }
+}
+
+// Exportador global de Confluências e Eficiência (OS #004 - ETAPA 8)
+window.exportFactorAudit = function() {
+    _recalcFactorAudit();
+    const resultado = {
+        factorStats: window._factorStats,
+        confluenceRanking: window._confluenceRanking,
+        comboStats: window._comboStats,
+        weightAudit: window._weightAudit,
+        lastSignals: window._factorAuditLog.slice(-50)
+    };
+    console.log(JSON.stringify(resultado, null, 2));
+    return resultado;
+};
 let _isAutoSniperOn = localStorage.getItem('vamod_auto_sniper') === '1';
 let _sniperMode = localStorage.getItem('vamod_sniper_mode') || 'DEMO';
 let _ultraSniperStrict = localStorage.getItem('vamod_ultra_sniper') !== '0'; // Ativo por padrão (Filtro estatístico rigoroso)
@@ -516,6 +742,8 @@ function renderSignalHUD(ctx, canvas, data, candlesdata, odList, all_cd_info, do
     _evaluatePendingVwapSignals(data);
     // OS #003: Avalia automaticamente o resultado de Icebergs em velas já fechadas
     _evaluatePendingIcebergSignals(data);
+    // OS #004: Avalia automaticamente o resultado de Confluências em velas já fechadas
+    _evaluatePendingFactorSignals(data);
 
     try {
         const currentClose = +data[0].tick[0].close;
@@ -937,6 +1165,44 @@ function renderSignalHUD(ctx, canvas, data, candlesdata, odList, all_cd_info, do
             });
             if (window._vwapSignalLog.length > 500) {
                 window._vwapSignalLog.shift(); // FIFO 500
+            }
+        }
+
+        // =========================================================================
+        // // TELEMETRIA OS #004 - ETAPA 1: Registro Completo dos Fatores de Confluência
+        // =========================================================================
+        if (signalDirection !== 'NEUTRAL' && _factorLastLoggedSignalCandleId !== candleId) {
+            _factorLastLoggedSignalCandleId = candleId;
+            window._factorAuditLog.push({
+                timestamp: new Date().toISOString(),
+                signalCandleTime: candleId,
+                signalDirection: signalDirection,
+                signalScore: signalScore,
+                currentClose: currentClose,
+                result: null,
+                closeNext: null,
+                factors: {
+                    tugOfWar: (signalDirection === 'CALL' ? buyPct >= 65 : sellPct >= 65),
+                    deltaPositive: candleDelta > 5,
+                    deltaNegative: candleDelta < -5,
+                    microVWAPBull: currentClose > microVWAP,
+                    microVWAPBear: currentClose < microVWAP,
+                    stackingBuy: hasStackBuy,
+                    stackingSell: hasStackSell,
+                    icebergBuy: hasIcebergBuy,
+                    icebergSell: hasIcebergSell,
+                    trappedBuyers: hasTrappedBuyers,
+                    trappedSellers: hasTrappedSellers,
+                    pocTop: pocZone === 'TOPO',
+                    pocBottom: pocZone === 'FUNDO',
+                    pocShiftUp: (pocCurr !== null && pocPrev !== null && pocCurr > pocPrev),
+                    pocShiftDown: (pocCurr !== null && pocPrev !== null && pocCurr < pocPrev),
+                    vwapStretchBuy: isVwapOverstretchedBuy,
+                    vwapStretchSell: isVwapOverstretchedSell
+                }
+            });
+            if (window._factorAuditLog.length > 1000) {
+                window._factorAuditLog.shift(); // FIFO 1000
             }
         }
 
