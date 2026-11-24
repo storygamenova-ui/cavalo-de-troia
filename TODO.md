@@ -1,34 +1,33 @@
 # TODO VAMOD
 
-Atualizado em: 2026-11-24 (Sessão #22 -- Ordem de Serviço #005A: Rebalanceamento Conservador v1.1 -- CONCLUÍDA)
+Atualizado em: 2026-11-24 (Sessão #22 -- Ordem de Serviço #005B: Timing Engine Audit (Shadow Mode) -- CONCLUÍDA)
 
 ## Status atual
 
-v0.0.9.1 (Conservative Adaptive Scoring OS #005A) — Rebalanceamento Cirúrgico e Conservador:
-1. Rebalanceamento Gradual de Pesos:
-   - **Tug-of-War**: 65-74% = `+30`, 75%+ = `+45` (base: 70% WR ELITE).
-   - **Stacking Buy / Sell**: `+40` (base: 62.7%~65.0% WR ELITE).
-   - **Delta Positivo / Negativo**: `+20` (mantido saudável).
-   - **Micro-VWAP Bull / Bear**: `+20` (mantido saudável).
-   - **POC Shift Up**: `+15` (base: 56.7% WR).
-   - **POC Shift Down**: `0 (DESABILITADO)` (base: 48.3% WR).
-   - **Iceberg Buy**: `+10` (base: 50.0% WR).
-   - **Iceberg Sell**: `+15` (base: 52.7% WR).
-   - **Trapped Sellers**: Só valida com `candleDelta > 5` $\rightarrow$ `+10` (condicionado ao fluxo, base: 47.8% pura).
-   - **Trapped Buyers**: Só valida com `candleDelta < -5` $\rightarrow$ `+10` (condicionado ao fluxo).
-   - **POC Topo / Fundo**: `+15` (R7 absorção).
-2. Amplificadores de Combo:
-   - `Stacking + VWAP`: **`+10 bônus`** (melhor combo medido: 64.3% WR, comparado com `institutionalVWAP`).
-   - `Stacking + Delta`: **`+10 bônus`** (segundo melhor combo: 62.3% WR).
-3. Penalizações:
-   - Penalidade de Iceberg+Trap removida por segurança prudencial na versão conservadora OS #005A.
-4. Limiares Mantidos: Ultra = 80, Normal = 70.
-5. Telemetrias OS #001 a #004 ativas e monitorando em tempo real.
+v0.0.9.2 (Timing Engine Shadow Audit OS #005B) — Telemetria Científica em Modo Sombra:
+1. **Zero Alteração Operacional**:
+   - `signalDirection`, `callScore`, `putScore`, `Ghost Sniper`, `isEntryWindow`, `AutoSniper` e `/api/signal` 100% INTOCADOS.
+2. **Motor de Auditoria de Timing (OS #005B)**:
+   - `window._timingAudit`: métricas individuais por segundo de disparo real (`sec52` a `sec58`).
+   - `window._timingSignalLog`: buffer FIFO de sinais reais com segundo de entrada, preço e resultado.
+   - `window._virtualTimingAudit`: simulação paralela (shadow mode) para cada sinal disparado aos :52s, capturando os preços reais de :53s a :57s e medindo seus resultados individuais contra o fechamento da vela seguinte.
+   - `window._timingComparison`: comparador estatístico direto entre `real52WR` vs `virtual53WR`..`virtual57WR`.
+   - `window._noiseAudit`: métrica de ruído (`lostByNoise`: perdas por $\le 0.05$ pips vs perdas direcionais reais).
+   - `window.exportTimingAudit()`: exportador estruturado completo.
+3. Calibração Operacional OS #005A mantida (Tug-of-War 30/45, Stacking 40, Trap+Delta 10, Combos +10).
 Sintaxe validada com `node -c`.
 
 ---
 
-## Sessão #22 (2026-11-24) -- Ordem de Serviço #005A: Rebalanceamento Conservador (v0.0.9.1)
+## Sessão #22 (2026-11-24) -- Ordem de Serviço #005B: Timing Engine Audit (Shadow Mode) (v0.0.9.2)
+
+- [x] **Instrumentação Shadow Mode OS #005B (`signal_hud.js`) (v0.0.9.2)**:
+  - Implementada coleta de timing real e amostragem contínua de preços virtuais (53s..57s) para sinais de 52s.
+  - Avaliação automatizada de desfechos reais e virtuais na transição de velas via `_evaluatePendingTimingSignals(data)`.
+  - Criado agregador `_recalcTimingAudit()` com comparador direto `window._timingComparison` e detector de ruído `window._noiseAudit`.
+  - Adicionado exportador `window.exportTimingAudit()`.
+  - Métrica de aprovação para futura OS #006 estabelecida: Virtual55 ou Virtual56 superar Real52 por mínimo 5 p.p. em pelo menos 100 sinais analisados.
+  - Zero alterações em regras operacionais, thresholds ou rotas.
 
 - [x] **Calibração Operacional OS #005A (`signal_hud.js`) (v0.0.9.1)**:
   - Adotada abordagem conservadora: Trap Sellers/Buyers não são descartados às cegas, mas condicionados ao Delta (`candleDelta > 5` ou `candleDelta < -5`) somando +10.

@@ -124,6 +124,47 @@ if (!window._weightAudit) {
     window._weightAudit = [];
 }
 
+// =========================================================================
+// // ORDEM DE SERVIÇO #005B: TIMING ENGINE AUDIT (SHADOW MODE) - ETAPA 1, 3, 5, 6, 7
+// =========================================================================
+if (!window._timingAudit) {
+    window._timingAudit = {
+        sec52: { total: 0, wins: 0, losses: 0, wr: 0 },
+        sec53: { total: 0, wins: 0, losses: 0, wr: 0 },
+        sec54: { total: 0, wins: 0, losses: 0, wr: 0 },
+        sec55: { total: 0, wins: 0, losses: 0, wr: 0 },
+        sec56: { total: 0, wins: 0, losses: 0, wr: 0 },
+        sec57: { total: 0, wins: 0, losses: 0, wr: 0 },
+        sec58: { total: 0, wins: 0, losses: 0, wr: 0 }
+    };
+}
+if (!window._timingSignalLog) {
+    window._timingSignalLog = [];
+}
+if (!window._virtualTimingAudit) {
+    window._virtualTimingAudit = [];
+}
+if (!window._timingComparison) {
+    window._timingComparison = {
+        real52WR: 0,
+        virtual53WR: 0,
+        virtual54WR: 0,
+        virtual55WR: 0,
+        virtual56WR: 0,
+        virtual57WR: 0
+    };
+}
+if (!window._noiseAudit) {
+    window._noiseAudit = {
+        totalLosses: 0,
+        noiseLosses: 0,
+        directionalLosses: 0,
+        noiseLossPct: 0
+    };
+}
+
+let _timingLastLoggedSignalCandleId = null;
+
 let _factorLastLoggedSignalCandleId = null;
 let _icebergPersistenceMap = {};
 
@@ -655,6 +696,255 @@ window.exportFactorAudit = function() {
     console.log(JSON.stringify(resultado, null, 2));
     return resultado;
 };
+
+// =========================================================================
+// // ORDEM DE SERVIÇO #005B: TIMING ENGINE AUDIT (SHADOW MODE) - ETAPAS 4, 6, 7, 8
+// =========================================================================
+function _recalcTimingAudit() {
+    if (!window._timingAudit) {
+        window._timingAudit = {
+            sec52: { total: 0, wins: 0, losses: 0, wr: 0 },
+            sec53: { total: 0, wins: 0, losses: 0, wr: 0 },
+            sec54: { total: 0, wins: 0, losses: 0, wr: 0 },
+            sec55: { total: 0, wins: 0, losses: 0, wr: 0 },
+            sec56: { total: 0, wins: 0, losses: 0, wr: 0 },
+            sec57: { total: 0, wins: 0, losses: 0, wr: 0 },
+            sec58: { total: 0, wins: 0, losses: 0, wr: 0 }
+        };
+    }
+    const secKeys = ['sec52', 'sec53', 'sec54', 'sec55', 'sec56', 'sec57', 'sec58'];
+    secKeys.forEach(k => {
+        window._timingAudit[k] = { total: 0, wins: 0, losses: 0, wr: 0 };
+    });
+
+    let totalLosses = 0;
+    let noiseLosses = 0;
+    let directionalLosses = 0;
+
+    if (window._timingSignalLog) {
+        for (let i = 0; i < window._timingSignalLog.length; i++) {
+            const s = window._timingSignalLog[i];
+            if (!s || s.result === null) continue;
+
+            const k = 'sec' + s.entrySecond;
+            if (window._timingAudit[k]) {
+                window._timingAudit[k].total++;
+                if (s.result === 'WIN') window._timingAudit[k].wins++;
+                else if (s.result === 'LOSS') window._timingAudit[k].losses++;
+                window._timingAudit[k].wr = window._timingAudit[k].total > 0
+                    ? Number(((window._timingAudit[k].wins / window._timingAudit[k].total) * 100).toFixed(1))
+                    : 0;
+            }
+
+            if (s.result === 'LOSS') {
+                totalLosses++;
+                if (s.lostByNoise) noiseLosses++;
+                else directionalLosses++;
+            }
+        }
+    }
+
+    // ETAPA 7: Indicador lostByNoise & noiseAudit
+    window._noiseAudit = {
+        totalLosses: totalLosses,
+        noiseLosses: noiseLosses,
+        directionalLosses: directionalLosses,
+        noiseLossPct: totalLosses > 0 ? Number(((noiseLosses / totalLosses) * 100).toFixed(1)) : 0
+    };
+
+    // ETAPA 6: Comparativo de WinRate Real52 vs Virtuais 53..57
+    let total52 = 0, wins52 = 0;
+    let tot53 = 0, wins53 = 0;
+    let tot54 = 0, wins54 = 0;
+    let tot55 = 0, wins55 = 0;
+    let tot56 = 0, wins56 = 0;
+    let tot57 = 0, wins57 = 0;
+
+    if (window._virtualTimingAudit) {
+        for (let v = 0; v < window._virtualTimingAudit.length; v++) {
+            const vi = window._virtualTimingAudit[v];
+            if (!vi || vi.virtual53 === null) continue;
+
+            if (vi.real52 !== null) {
+                total52++;
+                if (vi.real52 === 'WIN') wins52++;
+            }
+            if (vi.virtual53 !== null) {
+                tot53++;
+                if (vi.virtual53 === 'WIN') wins53++;
+            }
+            if (vi.virtual54 !== null) {
+                tot54++;
+                if (vi.virtual54 === 'WIN') wins54++;
+            }
+            if (vi.virtual55 !== null) {
+                tot55++;
+                if (vi.virtual55 === 'WIN') wins55++;
+            }
+            if (vi.virtual56 !== null) {
+                tot56++;
+                if (vi.virtual56 === 'WIN') wins56++;
+            }
+            if (vi.virtual57 !== null) {
+                tot57++;
+                if (vi.virtual57 === 'WIN') wins57++;
+            }
+        }
+    }
+
+    const calcWR = (w, t) => t > 0 ? Number(((w / t) * 100).toFixed(1)) : 0;
+    window._timingComparison = {
+        real52WR: calcWR(wins52, total52),
+        virtual53WR: calcWR(wins53, tot53),
+        virtual54WR: calcWR(wins54, tot54),
+        virtual55WR: calcWR(wins55, tot55),
+        virtual56WR: calcWR(wins56, tot56),
+        virtual57WR: calcWR(wins57, tot57)
+    };
+}
+
+// Avaliação automática de Sinais Reais e Virtuais na próxima vela (OS #005B - ETAPA 4)
+function _evaluatePendingTimingSignals(data) {
+    if (!data || data.length < 2) return;
+    let hasUpdates = false;
+
+    // Avaliação dos sinais reais registrados em window._timingSignalLog
+    if (window._timingSignalLog && window._timingSignalLog.length > 0) {
+        for (let s = 0; s < window._timingSignalLog.length; s++) {
+            const item = window._timingSignalLog[s];
+            if (!item || item.result !== null) continue;
+
+            const signalTime = item.signalCandleTime;
+            if (!signalTime) continue;
+
+            for (let i = 1; i < data.length; i++) {
+                const cd = data[i];
+                if (!cd || cd.time == null || cd.close == null) continue;
+
+                if (cd.time > signalTime) {
+                    const closeNext = Number(cd.close);
+                    const entryPrice = item.entryPrice;
+                    let outcome = 'DRAW';
+
+                    if (item.signalDirection === 'CALL') {
+                        if (closeNext > entryPrice) outcome = 'WIN';
+                        else if (closeNext < entryPrice) outcome = 'LOSS';
+                        else outcome = 'DRAW';
+                    } else if (item.signalDirection === 'PUT') {
+                        if (closeNext < entryPrice) outcome = 'WIN';
+                        else if (closeNext > entryPrice) outcome = 'LOSS';
+                        else outcome = 'DRAW';
+                    }
+
+                    item.result = outcome;
+                    item.closeNext = closeNext;
+                    const diff = Number(((closeNext - entryPrice) * 100000).toFixed(2));
+                    item.pipsDiff = diff;
+                    item.lostByNoise = (outcome === 'LOSS' && Math.abs(diff) <= 0.05);
+                    hasUpdates = true;
+                    break;
+                }
+            }
+        }
+    }
+
+    // Avaliação dos testes virtuais em shadow mode (53..57 vs 52)
+    if (window._virtualTimingAudit && window._virtualTimingAudit.length > 0) {
+        for (let v = 0; v < window._virtualTimingAudit.length; v++) {
+            const vItem = window._virtualTimingAudit[v];
+            if (!vItem || vItem.virtual53 !== null) continue;
+
+            const signalTime = vItem.signalCandleTime;
+            if (!signalTime) continue;
+
+            for (let i = 1; i < data.length; i++) {
+                const cd = data[i];
+                if (!cd || cd.time == null || cd.close == null) continue;
+
+                if (cd.time > signalTime) {
+                    const closeNext = Number(cd.close);
+                    const dir = vItem.signalDirection;
+
+                    // Preenche lacunas de preços virtuais com o último preço conhecido
+                    let lastP = vItem.entryPrice52 || (vItem.prices && vItem.prices[52]) || closeNext;
+                    for (let sec = 53; sec <= 57; sec++) {
+                        if (!vItem.prices[sec]) {
+                            vItem.prices[sec] = lastP;
+                        } else {
+                            lastP = vItem.prices[sec];
+                        }
+                    }
+
+                    // Resultado Real 52
+                    const p52 = vItem.prices[52] || vItem.entryPrice52;
+                    vItem.real52 = (dir === 'CALL') ? (closeNext > p52 ? 'WIN' : (closeNext < p52 ? 'LOSS' : 'DRAW'))
+                                                    : (closeNext < p52 ? 'WIN' : (closeNext > p52 ? 'LOSS' : 'DRAW'));
+
+                    // Resultados Virtuais 53..57
+                    for (let sec = 53; sec <= 57; sec++) {
+                        const pSec = vItem.prices[sec];
+                        vItem['virtual' + sec] = (dir === 'CALL') ? (closeNext > pSec ? 'WIN' : (closeNext < pSec ? 'LOSS' : 'DRAW'))
+                                                                  : (closeNext < pSec ? 'WIN' : (closeNext > pSec ? 'LOSS' : 'DRAW'));
+                    }
+
+                    hasUpdates = true;
+                    break;
+                }
+            }
+        }
+    }
+
+    if (hasUpdates) {
+        _recalcTimingAudit();
+    }
+}
+
+// ETAPA 8: Exportador oficial do Timing Engine Audit
+window._recalcTimingAudit = _recalcTimingAudit;
+window._evaluatePendingTimingSignals = _evaluatePendingTimingSignals;
+window.exportTimingAudit = function() {
+    _recalcTimingAudit();
+    const resultado = {
+        timingAudit: window._timingAudit,
+        timingComparison: window._timingComparison,
+        virtualTimingAudit: window._virtualTimingAudit,
+        noiseAudit: window._noiseAudit,
+        lastSignals: window._timingSignalLog ? window._timingSignalLog.slice(-50) : []
+    };
+    console.log(JSON.stringify(resultado, null, 2));
+    return resultado;
+};
+
+// Hidratação opcional assíncrona do histórico a partir do backend
+if (typeof window !== 'undefined' && typeof fetch === 'function') {
+    fetch('/api/simulations')
+        .then(r => r.json())
+        .then(data => {
+            if (data && Array.isArray(data.history) && window._timingSignalLog.length === 0) {
+                data.history.forEach(sim => {
+                    if (sim.timing_sec != null && sim.result) {
+                        const diff = typeof sim.pips_diff === 'number' ? sim.pips_diff : 0;
+                        window._timingSignalLog.push({
+                            timestamp: sim.timestamp ? new Date(sim.timestamp * 1000).toISOString() : new Date().toISOString(),
+                            signalCandleTime: sim.candle_time,
+                            signalDirection: sim.direction,
+                            signalScore: sim.score,
+                            entrySecond: sim.timing_sec,
+                            entryPrice: sim.entry_price,
+                            result: sim.result,
+                            pipsDiff: diff,
+                            lostByNoise: (sim.result === 'LOSS' && Math.abs(diff) <= 0.05)
+                        });
+                    }
+                });
+                if (window._timingSignalLog.length > 1000) {
+                    window._timingSignalLog = window._timingSignalLog.slice(-1000);
+                }
+                _recalcTimingAudit();
+            }
+        })
+        .catch(() => {});
+}
 let _isAutoSniperOn = localStorage.getItem('vamod_auto_sniper') === '1';
 let _sniperMode = localStorage.getItem('vamod_sniper_mode') || 'DEMO';
 let _ultraSniperStrict = localStorage.getItem('vamod_ultra_sniper') !== '0'; // Ativo por padrão (Filtro estatístico rigoroso)
@@ -744,6 +1034,8 @@ function renderSignalHUD(ctx, canvas, data, candlesdata, odList, all_cd_info, do
     _evaluatePendingIcebergSignals(data);
     // OS #004: Avalia automaticamente o resultado de Confluências em velas já fechadas
     _evaluatePendingFactorSignals(data);
+    // OS #005B: Avalia automaticamente o resultado de Timing Real e Virtual (Shadow Mode)
+    _evaluatePendingTimingSignals(data);
 
     try {
         const currentClose = +data[0].tick[0].close;
@@ -1230,6 +1522,72 @@ function renderSignalHUD(ctx, canvas, data, candlesdata, odList, all_cd_info, do
             });
             if (window._factorAuditLog.length > 1000) {
                 window._factorAuditLog.shift(); // FIFO 1000
+            }
+        }
+
+        // =========================================================================
+        // // TELEMETRIA OS #005B - ETAPAS 2, 3, 5: Timing Engine Audit (Shadow Mode)
+        // =========================================================================
+        if (signalDirection !== 'NEUTRAL' && _timingLastLoggedSignalCandleId !== candleId) {
+            _timingLastLoggedSignalCandleId = candleId;
+            const entrySecond = currentSec;
+
+            // ETAPA 3: Registro real do sinal
+            if (window._timingSignalLog) {
+                window._timingSignalLog.push({
+                    timestamp: new Date().toISOString(),
+                    signalCandleTime: candleId,
+                    signalDirection: signalDirection,
+                    signalScore: signalScore,
+                    entrySecond: entrySecond,
+                    entryPrice: currentClose,
+                    result: null,
+                    pipsDiff: null,
+                    lostByNoise: false
+                });
+                if (window._timingSignalLog.length > 1000) {
+                    window._timingSignalLog.shift();
+                }
+            }
+
+            // ETAPA 5: Timing Virtual (Shadow Mode) para disparos aos 52 segundos
+            if (entrySecond === 52 && window._virtualTimingAudit) {
+                window._virtualTimingAudit.push({
+                    timestamp: new Date().toISOString(),
+                    signalCandleTime: candleId,
+                    signalDirection: signalDirection,
+                    originalSecond: 52,
+                    entryPrice52: currentClose,
+                    prices: {
+                        52: currentClose,
+                        53: null,
+                        54: null,
+                        55: null,
+                        56: null,
+                        57: null
+                    },
+                    virtual53: null,
+                    virtual54: null,
+                    virtual55: null,
+                    virtual56: null,
+                    virtual57: null,
+                    real52: null
+                });
+                if (window._virtualTimingAudit.length > 1000) {
+                    window._virtualTimingAudit.shift();
+                }
+            }
+        }
+
+        // Amostragem contínua dos preços virtuais de 53s a 57s para o sinal da vela atual
+        if (window._virtualTimingAudit && window._virtualTimingAudit.length > 0) {
+            const latestVItem = window._virtualTimingAudit[window._virtualTimingAudit.length - 1];
+            if (latestVItem && latestVItem.signalCandleTime === candleId) {
+                if (currentSec >= 53 && currentSec <= 57) {
+                    if (latestVItem.prices && latestVItem.prices[currentSec] === null) {
+                        latestVItem.prices[currentSec] = currentClose;
+                    }
+                }
             }
         }
 
