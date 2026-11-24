@@ -61,6 +61,52 @@ if (!window._vwapDistanceStats) {
     };
 }
 
+// =========================================================================
+// // ORDEM DE SERVIÇO #003: TELEMETRIA E AUDITORIA DO MOTOR ICEBERG
+// =========================================================================
+if (!window._icebergAudit) {
+    window._icebergAudit = {
+        totalIcebergs: 0,
+        icebergWins: 0,
+        icebergLosses: 0,
+        icebergDraws: 0,
+        icebergWR: '0.0%',
+        icebergBuyTotal: 0,
+        icebergBuyWins: 0,
+        icebergBuyWR: '0.0%',
+        icebergSellTotal: 0,
+        icebergSellWins: 0,
+        icebergSellWR: '0.0%'
+    };
+}
+if (!window._icebergSignalLog) {
+    window._icebergSignalLog = [];
+}
+if (!window._icebergClassStats) {
+    window._icebergClassStats = {
+        FRACO: { total: 0, wins: 0, losses: 0, draws: 0, winRate: '0.0%' },
+        MEDIO: { total: 0, wins: 0, losses: 0, draws: 0, winRate: '0.0%' },
+        FORTE: { total: 0, wins: 0, losses: 0, draws: 0, winRate: '0.0%' }
+    };
+}
+if (!window._icebergStackStats) {
+    window._icebergStackStats = {
+        withStack: { total: 0, wins: 0, losses: 0, draws: 0, winRate: '0.0%' },
+        withoutStack: { total: 0, wins: 0, losses: 0, draws: 0, winRate: '0.0%' },
+        deltaStackPositive: { total: 0, wins: 0, losses: 0, draws: 0, winRate: '0.0%' },
+        deltaStackNegative: { total: 0, wins: 0, losses: 0, draws: 0, winRate: '0.0%' }
+    };
+}
+if (!window._icebergPocStats) {
+    window._icebergPocStats = {
+        TOPO: { total: 0, wins: 0, losses: 0, draws: 0, winRate: '0.0%' },
+        MEIO: { total: 0, wins: 0, losses: 0, draws: 0, winRate: '0.0%' },
+        FUNDO: { total: 0, wins: 0, losses: 0, draws: 0, winRate: '0.0%' }
+    };
+}
+
+let _icebergPersistenceMap = {};
+
 let _vwapLastCandleId = null;
 let _vwapLastCloseRelation = null;
 let _vwapLastLoggedSignalCandleId = null;
@@ -202,6 +248,187 @@ window.exportVwapPerformance = function() {
     console.log(JSON.stringify(result, null, 2));
     return result;
 };
+
+// =========================================================================
+// // OS #003: Funções de Recálculo, Avaliação e Exportação de Iceberg
+// =========================================================================
+function _recalcIcebergAudit() {
+    let total = 0, wins = 0, losses = 0, draws = 0;
+    let buyTotal = 0, buyWins = 0;
+    let sellTotal = 0, sellWins = 0;
+
+    const classStats = {
+        FRACO: { total: 0, wins: 0, losses: 0, draws: 0, winRate: '0.0%' },
+        MEDIO: { total: 0, wins: 0, losses: 0, draws: 0, winRate: '0.0%' },
+        FORTE: { total: 0, wins: 0, losses: 0, draws: 0, winRate: '0.0%' }
+    };
+
+    const stackStats = {
+        withStack: { total: 0, wins: 0, losses: 0, draws: 0, winRate: '0.0%' },
+        withoutStack: { total: 0, wins: 0, losses: 0, draws: 0, winRate: '0.0%' },
+        deltaStackPositive: { total: 0, wins: 0, losses: 0, draws: 0, winRate: '0.0%' },
+        deltaStackNegative: { total: 0, wins: 0, losses: 0, draws: 0, winRate: '0.0%' }
+    };
+
+    const pocStats = {
+        TOPO: { total: 0, wins: 0, losses: 0, draws: 0, winRate: '0.0%' },
+        MEIO: { total: 0, wins: 0, losses: 0, draws: 0, winRate: '0.0%' },
+        FUNDO: { total: 0, wins: 0, losses: 0, draws: 0, winRate: '0.0%' }
+    };
+
+    const calcWR = (w, t) => t > 0 ? ((w / t) * 100).toFixed(1) + '%' : '0.0%';
+
+    for (let i = 0; i < window._icebergSignalLog.length; i++) {
+        const item = window._icebergSignalLog[i];
+        if (!item || !item.result) continue; // Somente avaliados
+
+        total++;
+        if (item.result === 'WIN') wins++;
+        else if (item.result === 'LOSS') losses++;
+        else if (item.result === 'DRAW') draws++;
+
+        // Direção Buy vs Sell
+        if (item.direction === 'BUY') {
+            buyTotal++;
+            if (item.result === 'WIN') buyWins++;
+        } else if (item.direction === 'SELL') {
+            sellTotal++;
+            if (item.result === 'WIN') sellWins++;
+        }
+
+        // ETAPA 5: Eficiência por Classe
+        const cls = item.icebergClass || 'FRACO';
+        const targetCls = cls.replace('ICEBERG_', '');
+        if (classStats[targetCls]) {
+            classStats[targetCls].total++;
+            if (item.result === 'WIN') classStats[targetCls].wins++;
+            else if (item.result === 'LOSS') classStats[targetCls].losses++;
+            else if (item.result === 'DRAW') classStats[targetCls].draws++;
+        }
+
+        // ETAPA 6: Auditoria de DeltaStack
+        const hasStack = item.deltaStack && item.deltaStack !== 0;
+        if (hasStack) {
+            stackStats.withStack.total++;
+            if (item.result === 'WIN') stackStats.withStack.wins++;
+            else if (item.result === 'LOSS') stackStats.withStack.losses++;
+            else if (item.result === 'DRAW') stackStats.withStack.draws++;
+
+            if (item.deltaStack > 0) {
+                stackStats.deltaStackPositive.total++;
+                if (item.result === 'WIN') stackStats.deltaStackPositive.wins++;
+                else if (item.result === 'LOSS') stackStats.deltaStackPositive.losses++;
+                else if (item.result === 'DRAW') stackStats.deltaStackPositive.draws++;
+            } else if (item.deltaStack < 0) {
+                stackStats.deltaStackNegative.total++;
+                if (item.result === 'WIN') stackStats.deltaStackNegative.wins++;
+                else if (item.result === 'LOSS') stackStats.deltaStackNegative.losses++;
+                else if (item.result === 'DRAW') stackStats.deltaStackNegative.draws++;
+            }
+        } else {
+            stackStats.withoutStack.total++;
+            if (item.result === 'WIN') stackStats.withoutStack.wins++;
+            else if (item.result === 'LOSS') stackStats.withoutStack.losses++;
+            else if (item.result === 'DRAW') stackStats.withoutStack.draws++;
+        }
+
+        // ETAPA 7: Auditoria de POC
+        const pZone = item.pocZone || 'MEIO';
+        if (pocStats[pZone]) {
+            pocStats[pZone].total++;
+            if (item.result === 'WIN') pocStats[pZone].wins++;
+            else if (item.result === 'LOSS') pocStats[pZone].losses++;
+            else if (item.result === 'DRAW') pocStats[pZone].draws++;
+        }
+    }
+
+    window._icebergAudit = {
+        totalIcebergs: total,
+        icebergWins: wins,
+        icebergLosses: losses,
+        icebergDraws: draws,
+        icebergWR: calcWR(wins, total),
+        icebergBuyTotal: buyTotal,
+        icebergBuyWins: buyWins,
+        icebergBuyWR: calcWR(buyWins, buyTotal),
+        icebergSellTotal: sellTotal,
+        icebergSellWins: sellWins,
+        icebergSellWR: calcWR(sellWins, sellTotal)
+    };
+
+    for (const c in classStats) {
+        classStats[c].winRate = calcWR(classStats[c].wins, classStats[c].total);
+    }
+    window._icebergClassStats = classStats;
+
+    for (const s in stackStats) {
+        stackStats[s].winRate = calcWR(stackStats[s].wins, stackStats[s].total);
+    }
+    window._icebergStackStats = stackStats;
+
+    for (const p in pocStats) {
+        pocStats[p].winRate = calcWR(pocStats[p].wins, pocStats[p].total);
+    }
+    window._icebergPocStats = pocStats;
+}
+
+// Avaliação automática de Icebergs na próxima vela (OS #003 - ETAPA 8)
+function _evaluatePendingIcebergSignals(data) {
+    if (!window._icebergSignalLog || window._icebergSignalLog.length === 0 || !data || data.length < 2) return;
+    let hasUpdates = false;
+
+    for (let s = 0; s < window._icebergSignalLog.length; s++) {
+        const item = window._icebergSignalLog[s];
+        if (!item || item.result !== null) continue;
+
+        const signalTime = item.candleTime;
+        if (!signalTime) continue;
+
+        for (let i = 1; i < data.length; i++) {
+            const cd = data[i];
+            if (!cd || cd.time == null || cd.close == null) continue;
+
+            if (cd.time > signalTime) {
+                const closeNext = Number(cd.close);
+                const entryPrice = item.currentClose;
+                let outcome = 'DRAW';
+
+                if (item.direction === 'BUY') {
+                    if (closeNext > entryPrice) outcome = 'WIN';
+                    else if (closeNext < entryPrice) outcome = 'LOSS';
+                    else outcome = 'DRAW';
+                } else if (item.direction === 'SELL') {
+                    if (closeNext < entryPrice) outcome = 'WIN';
+                    else if (closeNext > entryPrice) outcome = 'LOSS';
+                    else outcome = 'DRAW';
+                }
+
+                item.result = outcome;
+                item.closeNext = closeNext;
+                hasUpdates = true;
+                break;
+            }
+        }
+    }
+
+    if (hasUpdates) {
+        _recalcIcebergAudit();
+    }
+}
+
+// Exportador global de Iceberg (OS #003 - ETAPA 9)
+window.exportIcebergAudit = function() {
+    _recalcIcebergAudit();
+    const resultado = {
+        audit: window._icebergAudit,
+        classStats: window._icebergClassStats,
+        stackStats: window._icebergStackStats,
+        pocStats: window._icebergPocStats,
+        lastIcebergs: window._icebergSignalLog.slice(-50)
+    };
+    console.log(JSON.stringify(resultado, null, 2));
+    return resultado;
+};
 let _isAutoSniperOn = localStorage.getItem('vamod_auto_sniper') === '1';
 let _sniperMode = localStorage.getItem('vamod_sniper_mode') || 'DEMO';
 let _ultraSniperStrict = localStorage.getItem('vamod_ultra_sniper') !== '0'; // Ativo por padrão (Filtro estatístico rigoroso)
@@ -287,6 +514,8 @@ function renderSignalHUD(ctx, canvas, data, candlesdata, odList, all_cd_info, do
 
     // OS #002: Avalia automaticamente o resultado (WIN/LOSS/DRAW) de sinais em velas já fechadas
     _evaluatePendingVwapSignals(data);
+    // OS #003: Avalia automaticamente o resultado de Icebergs em velas já fechadas
+    _evaluatePendingIcebergSignals(data);
 
     try {
         const currentClose = +data[0].tick[0].close;
@@ -708,6 +937,112 @@ function renderSignalHUD(ctx, canvas, data, candlesdata, odList, all_cd_info, do
             });
             if (window._vwapSignalLog.length > 500) {
                 window._vwapSignalLog.shift(); // FIFO 500
+            }
+        }
+
+        // =========================================================================
+        // // TELEMETRIA OS #003 - ETAPAS 1 a 7: Auditoria Avançada do Motor Iceberg
+        // =========================================================================
+        if (Array.isArray(odList) && odList.length > 0) {
+            let totalDomVol = 0;
+            for (let d = 0; d < odList.length; d++) totalDomVol += (odList[d].totalVol || 0);
+            const avgLvlVol = odList.length > 0 ? (totalDomVol / odList.length) : 0;
+
+            for (let d = 0; d < odList.length; d++) {
+                const item = odList[d];
+                if (!item || !item.isIceberg) continue;
+
+                const priceLevel = parseFloat(item.price);
+                const levelVolume = Number(item.totalVol || 0);
+                const averageLevelVolume = Number(avgLvlVol.toFixed(2));
+                const volumeRatio = avgLvlVol > 0 ? Number((levelVolume / avgLvlVol).toFixed(2)) : (levelVolume >= 12 ? 2.0 : 1.0);
+                const delta = Number(item.delta || 0);
+                const deltaStack = Number(item.deltaStack || 0);
+                const direction = (priceLevel <= currentClose) ? 'BUY' : 'SELL';
+
+                // ETAPA 3: Classificação Experimental
+                let icebergClass = 'ICEBERG_FRACO';
+                if (volumeRatio >= 4.0) {
+                    icebergClass = 'ICEBERG_FORTE';
+                } else if (volumeRatio >= 2.5) {
+                    icebergClass = 'ICEBERG_MEDIO';
+                } else {
+                    icebergClass = 'ICEBERG_FRACO';
+                }
+
+                // ETAPA 4: Persistência do Nível
+                const priceKey = String(item.price);
+                if (!_icebergPersistenceMap[priceKey]) {
+                    _icebergPersistenceMap[priceKey] = { count: 1, lastCandle: candleId, lastSeenTime: Date.now() };
+                } else {
+                    if (_icebergPersistenceMap[priceKey].lastCandle === candleId) {
+                        _icebergPersistenceMap[priceKey].count++;
+                    } else {
+                        _icebergPersistenceMap[priceKey].count++;
+                        _icebergPersistenceMap[priceKey].lastCandle = candleId;
+                    }
+                    _icebergPersistenceMap[priceKey].lastSeenTime = Date.now();
+                }
+                const persistenceTicks = _icebergPersistenceMap[priceKey].count;
+
+                // Deduplicação intra-vela para o log FIFO de 1000 registros
+                const icebergCandleKey = candleId + '_' + item.price;
+                let existing = null;
+                for (let k = window._icebergSignalLog.length - 1; k >= 0 && k >= window._icebergSignalLog.length - 30; k--) {
+                    if (window._icebergSignalLog[k].icebergCandleKey === icebergCandleKey) {
+                        existing = window._icebergSignalLog[k];
+                        break;
+                    }
+                }
+
+                if (existing) {
+                    // Atualiza métricas dinâmicas com o pico da vela
+                    if (levelVolume > existing.levelVolume) {
+                        existing.levelVolume = levelVolume;
+                        existing.volumeRatio = volumeRatio;
+                        existing.icebergClass = icebergClass;
+                    }
+                    existing.persistenceTicks = Math.max(existing.persistenceTicks, persistenceTicks);
+                    existing.delta = delta;
+                    existing.deltaStack = deltaStack;
+                    existing.currentClose = currentClose;
+                    existing.signalDirection = signalDirection;
+                    existing.signalScore = signalScore;
+                } else {
+                    window._icebergSignalLog.push({
+                        icebergCandleKey: icebergCandleKey,
+                        candleTime: candleId,
+                        timestamp: new Date().toISOString(),
+                        direction: direction,
+                        priceLevel: priceLevel,
+                        currentClose: currentClose,
+                        levelVolume: levelVolume,
+                        averageLevelVolume: averageLevelVolume,
+                        volumeRatio: volumeRatio,
+                        delta: delta,
+                        deltaStack: deltaStack,
+                        buyPct: buyPct,
+                        pocZone: pocZone,
+                        signalDirection: signalDirection,
+                        signalScore: signalScore,
+                        result: null,
+                        icebergClass: icebergClass,
+                        persistenceTicks: persistenceTicks,
+                        closeNext: null
+                    });
+
+                    if (window._icebergSignalLog.length > 1000) {
+                        window._icebergSignalLog.shift(); // FIFO 1000 registros
+                    }
+                }
+            }
+
+            // Limpeza de cache de persistência para evitar memory leak
+            const nowMs = Date.now();
+            for (const pk in _icebergPersistenceMap) {
+                if (nowMs - _icebergPersistenceMap[pk].lastSeenTime > 180000) {
+                    delete _icebergPersistenceMap[pk];
+                }
             }
         }
 

@@ -1,27 +1,33 @@
 # TODO VAMOD
 
-Atualizado em: 2026-11-23 (Sessão #21 -- Ordem de Serviço #002: Avaliação Estatística e Performance VWAP V2 -- CONCLUÍDA)
+Atualizado em: 2026-11-23 (Sessão #21 -- Ordem de Serviço #003: Auditoria Avançada do Motor Iceberg / Absorção -- CONCLUÍDA)
 
 ## Status atual
 
-v0.0.8.7 (VWAP Performance Telemetry OS #002) — Avaliação Estatística Automatizada:
-1. Avaliação Automática de Desfecho (WIN / LOSS / DRAW): Ao término da vela seguinte ao sinal, o sistema audita o fechamento (`closeNext > entryPrice` para CALL, `closeNext < entryPrice` para PUT) sem interferência humana.
-2. Indicadores de Desempenho Global (`window._vwapPerformance`): `totalSignals`, `wins`, `losses`, `draws` e `winRate` acumulados em tempo de execução.
-3. Análise Detalhada por Estiramento (`window._vwapStretchStats`): Taxa de acerto segmentada para CALLs e PUTs esticados (`stretchCallWR`, `stretchPutWR`).
-4. Análise por Faixas de Distância VWAP (`window._vwapDistanceStats`): Segmentação em `0-2 pips`, `2-4 pips`, `4-6 pips` e `6+ pips` com winrate de cada faixa para identificar vantagem matemática.
-5. Exportador Completo (`window.exportVwapPerformance()`): Retorna `{ performance, stretchStats, distanceStats, lastSignals }` via JSON formatado.
-6. Telemetria Não-Intrusiva da VWAP V2 (OS #001): `window._vwapAuditStats` e `window._vwapSignalLog` (FIFO 500).
-7. Rolling Micro-VWAP Dinâmica (6 velas): Implementada em `floating_chart.js` e `orderflow_analytics.js`.
-8. Auto-Scale Decimal no Signal HUD: Detecção automática da escala de casas decimais.
-9. MicroVWAP V2 Ponderado por Deslocamento de Ticks + Delta Bias Institucional via `all_cd_info`.
-10. Seletor de Modo dos Clusters Laterais: `Volume (Delta Color)`, `Delta Puro (|Ask - Bid|)` e `Volume + Value Area (70%)`.
-11. Fundo do Cluster Lateral 100% Transparente: Fundo escuro nativo do gráfico sem caixotes e sem linhas de grade.
-12. Trapped Traders: Identificação de Compradores Presos no Topo e Vendedores Presos no Fundo com bordas neon `#e040fb` e badge `🪤TRAP`.
+v0.0.8.8 (Iceberg Engine Telemetry OS #003) — Auditoria Avançada do Motor Iceberg / Absorção Institucional:
+1. Telemetria Não-Intrusiva de Icebergs: Criada infraestrutura de monitoramento sem qualquer alteração operacional, visual ou em scores/regras (`window._icebergAudit` e `window._icebergSignalLog` com FIFO de 1000 registros).
+2. Classificação Experimental: `ICEBERG_FRACO` (ratio < 2.5), `ICEBERG_MEDIO` (ratio 2.5 a 4.0) e `ICEBERG_FORTE` (ratio >= 4.0) em `window._icebergClassStats`.
+3. Persistência do Nível (`persistenceTicks`): Rastreamento de ciclos consecutivos em que o mesmo nível de preço permaneceu como iceberg.
+4. Auditoria de DeltaStack (`window._icebergStackStats`): Métricas com stack vs sem stack, e delta stack positivo vs negativo.
+5. Auditoria de Contexto POC (`window._icebergPocStats`): Taxa de acerto segmentada por zonas `TOPO`, `MEIO` e `FUNDO`.
+6. Avaliação Automática de Desfecho: Avalia `WIN`, `LOSS` e `DRAW` na vela imediatamente posterior via `_evaluatePendingIcebergSignals(data)`.
+7. Exportador Global: `window.exportIcebergAudit()` retornando `{ audit, classStats, stackStats, pocStats, lastIcebergs }`.
+8. OS #002 e OS #001: Telemetria de VWAP V2 e WinRate ativos (`window._vwapPerformance`, `window.exportVwapPerformance()`).
 Sintaxe validada com `node -c`.
 
 ---
 
-## Sessão #21 (2026-11-23) -- Ordem de Serviço #002: Telemetria de WinRate & Performance VWAP V2 (v0.0.8.7)
+## Sessão #21 (2026-11-23) -- Ordem de Serviço #003: Telemetria Iceberg & Absorção (v0.0.8.8)
+
+- [x] **Instrumentação OS #003 (`signal_hud.js`) (v0.0.8.8)**:
+  - Criado objeto consolidado `window._icebergAudit` (total, wins, losses, draws, winRate, buy/sell).
+  - Criado buffer circular `window._icebergSignalLog` (FIFO 1000) com métricas detalhadas de cada nível iceberg.
+  - Implementada classificação experimental: `ICEBERG_FRACO`, `ICEBERG_MEDIO`, `ICEBERG_FORTE`.
+  - Adicionado rastreador de persistência (`persistenceTicks`) com mapa de persistência e expiração anti-leak.
+  - Criados agregadores `window._icebergClassStats`, `window._icebergStackStats` e `window._icebergPocStats`.
+  - Implementada avaliação automática de desfecho pós-vela `_evaluatePendingIcebergSignals(data)`.
+  - Criado exportador global `window.exportIcebergAudit()`.
+  - Zero alterações em scores, thresholds, payloads da API, Ghost Sniper, HUD ou regras operacionais.
 
 - [x] **Instrumentação OS #002 (`signal_hud.js`) (v0.0.8.7)**:
   - Expandido registro de `window._vwapSignalLog` com `signalTimestamp`, `signalCandleTime`, `signalDirection`, `signalScore`, `currentClose`, `institutionalVWAP`, `vwapDiffPips`, `buyPct`, `delta`, `pocZone`, `result: null`, `closeNext: null`, `isStretchCall`, `isStretchPut`.
