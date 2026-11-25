@@ -1,15 +1,16 @@
 # TODO VAMOD
 
-Atualizado em: 2026-11-22 (Sessão #29 -- EM ANDAMENTO / PAUSA NOTURNA)
+Atualizado em: 2026-11-25 (Sessão #33 -- OS #005C Timing Intelligence Audit V2)
 
 ## Status atual
 
-v0.0.7.4 (Footprint Diagonal Imbalance) — Correção cirúrgica do HUD na janela de entrada e implementação da base do Footprint Institucional:
-1. **Eliminação do Bug Temporal Dead Zone (TDZ) aos :50s-:58s (`signal_hud.js` v0.0.7.3)**: Corrigido erro de inicialização ES6 onde `isGoldenHour` era acessado antes de sua declaração na linha 211, o que abortava silenciosamente a renderização do HUD exatamente no momento mais crítico de entrada (:52s a :58s).
-2. **Decomposição Real Bid x Ask por Nível via Tick Rule (`javas_MOD_vanilla.js` v0.0.7.4)**: Substituição da heurística binária simplista pelo algoritmo cronológico da Lee-Ready Tick Rule (padrão CME), separando com exatidão agressões de compra no Ask e de venda no Bid em cada nível de preço.
-3. **Diagonal Imbalance Institucional 300% (`javas_MOD_vanilla.js`)**: Comparação diagonal de leilão entre o comprador no Ask do nível $N$ e o vendedor no Bid do nível $N+1$, com destaque visual neon nos momentos de desbalanceamento de fluxo.
-4. **Detecção e Moldura de Stacked Imbalances 3S (`javas_MOD_vanilla.js` & `signal_hud.js`)**: Identificação automática de 3 ou mais níveis desbalanceados consecutivos, renderizando moldura de alta visibilidade (`3S`) e integrando à pontuação de confluência do Sniper HUD.
-5. **Bid/Ask VWAP com Volumes Reais (`orderflow_analytics.js`)**: Cálculo ponderado das linhas de VWAP compradora e vendedora utilizando os volumes reais de cada lado.
+v0.0.9.3 (Timing Intelligence Audit V2 OS #005C) — Isolamento matemático de Tempo vs Qualidade de Sinal no Shadow Mode:
+1. **Segmentação por Faixa de Score e Segundo (`window._scoreTimingStats`)**: Agrupamento dos sinais em `score70_79`, `score80_89`, `score90_94`, `score95_99` cruzados contra os segundos `:52` a `:58`.
+2. **Overfitting Audit (`window._scoreQualityAudit`)**: Verificação da curva de decaimento ou ascensão real do Win Rate conforme o score aumenta (verificando se 95-99 supera 80-89 ou sofre de overfitting).
+3. **Combo Timing Audit (`window._comboTimingAudit`)**: Auditoria cruzada de performance por segundo para cada combo (`Stack+VWAP`, `Stack+Delta`, `TugOfWar`, `Iceberg`, `Trap`, `POC`).
+4. **Segmentação de Ruído por Score (`window._noiseAudit`)**: Identificação das faixas de score mais vulneráveis a perdas por micro-ruído ($\le 0.05$ pips nos últimos 8s).
+5. **Winner Delta & Critério Formal de Aprovação (`window._timingEdge`)**: Cálculo do Edge temporal (`virtual55WR - real52WR` e `virtual56WR - real52WR`) global e segmentado por faixa de score. Avalia automaticamente recomendação para a futura OS #006 caso a melhora temporal seja $\ge 5$ p.p. com amostra $\ge 100$ sinais dentro da mesma faixa.
+6. **Exportador Oficial (`window.exportTimingIntelligence()`)**: Retorna o payload completo com os 6 núcleos da telemetria da OS #005C.
 
 ---
 
