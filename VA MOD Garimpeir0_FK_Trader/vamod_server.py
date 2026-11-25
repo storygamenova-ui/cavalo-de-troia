@@ -191,6 +191,33 @@ class LiveSimulationManager:
         iceberg_total = sum(1 for s in icebergs if s.get("result") in ("WIN", "LOSS"))
         iceberg_wr = round((iceberg_w / iceberg_total * 100), 1) if iceberg_total > 0 else 0.0
 
+        # OS #005B: Timing Engine Audit & Noise Metrics em tempo real
+        timing_stats = {}
+        for sec in (52, 53, 54, 55, 56, 57, 58):
+            s_sec = [s for s in self.history if s.get("timing_sec") == sec]
+            w_sec = sum(1 for s in s_sec if s.get("result") == "WIN")
+            l_sec = sum(1 for s in s_sec if s.get("result") == "LOSS")
+            tot_sec = w_sec + l_sec
+            wr_sec = round((w_sec / tot_sec * 100), 1) if tot_sec > 0 else 0.0
+            timing_stats[f"sec{sec}"] = {
+                "total": tot_sec,
+                "wins": w_sec,
+                "losses": l_sec,
+                "wr": wr_sec
+            }
+
+        s_52 = timing_stats.get("sec52", {"total": 0, "wins": 0, "losses": 0, "wr": 0.0})
+        late_secs = [s for s in self.history if s.get("timing_sec") in (55, 56, 57)]
+        w_late = sum(1 for s in late_secs if s.get("result") == "WIN")
+        l_late = sum(1 for s in late_secs if s.get("result") == "LOSS")
+        tot_late = w_late + l_late
+        wr_late = round((w_late / tot_late * 100), 1) if tot_late > 0 else 0.0
+
+        all_losses = [s for s in self.history if s.get("result") == "LOSS"]
+        noise_losses = sum(1 for s in all_losses if s.get("pips_diff") is not None and abs(float(s.get("pips_diff"))) <= 0.05)
+        directional_losses = len(all_losses) - noise_losses
+        noise_pct = round((noise_losses / len(all_losses) * 100), 1) if len(all_losses) > 0 else 0.0
+
         return {
             "total": total,
             "wins": wins,
@@ -215,7 +242,16 @@ class LiveSimulationManager:
             "iceberg_total": iceberg_total,
             "iceberg_wins": iceberg_w,
             "iceberg_losses": iceberg_total - iceberg_w,
-            "iceberg_win_rate": iceberg_wr
+            "iceberg_win_rate": iceberg_wr,
+            "timing_stats": timing_stats,
+            "timing_52": s_52,
+            "timing_late": {"total": tot_late, "wins": w_late, "losses": l_late, "wr": wr_late},
+            "noise_stats": {
+                "total_losses": len(all_losses),
+                "noise_losses": noise_losses,
+                "directional_losses": directional_losses,
+                "noise_pct": noise_pct
+            }
         }
 
     def get_state(self):

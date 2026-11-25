@@ -29,6 +29,13 @@ Sintaxe validada com `node -c`.
   - Métrica de aprovação para futura OS #006 estabelecida: Virtual55 ou Virtual56 superar Real52 por mínimo 5 p.p. em pelo menos 100 sinais analisados.
   - Zero alterações em regras operacionais, thresholds ou rotas.
 
+- [x] **Dashboard de Telemetria em Tempo Real (`backtest.html` & `vamod_server.py`)**:
+  - `vamod_server.py`: adicionado agregador de `timing_stats`, `timing_52`, `timing_late` e `noise_stats` em `get_summary()`.
+  - `backtest.html`: adicionados 3 cards em tempo real no grid live (WR :52s Prematuro, WR :55s~:57s Elite, Perdas por Ruído ≤0.05p).
+  - Adicionada aba dedicada `⏱️ AUDITORIA DE TIMING & RUÍDO (OS #005B)` com tabela detalhada segundo a segundo (:52 a :58) e barra diagnóstica de ruído vs direcional.
+  - Identificação visual imediata nas linhas de simulação com badges de segundo de disparo e etiqueta `🪤 RUÍDO` / `❌ DIRECIONAL`.
+  - Botão de exportação instantânea do JSON de auditoria de timing.
+
 - [x] **Calibração Operacional OS #005A (`signal_hud.js`) (v0.0.9.1)**:
   - Adotada abordagem conservadora: Trap Sellers/Buyers não são descartados às cegas, mas condicionados ao Delta (`candleDelta > 5` ou `candleDelta < -5`) somando +10.
   - Stacking separado de Iceberg com pontuações dedicadas (+40 Stacking, +10 Iceberg Buy, +15 Iceberg Sell).
