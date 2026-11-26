@@ -20,27 +20,32 @@ O DOM está localizado na lateral direita do terminal e possui 4 áreas principa
 
 ```
 ┌────────────────────────────────────────────────────────┐
-│  🟡 JIGSAW DEPTH & SALES              ▼ -2  [C] [🎯] [⚙] │ ← CABEÇALHO & CONTROLES
+│  🟡 JIGSAW DEPTH & SALES      SPD 0.2p  ▼ -2 [C] [🎯] [⚙]│ ← CABEÇALHO & SPREAD
 ├──────────────────────────┬─────────────────────────────┤
 │   49% COMPRA (Verde)     │      51% VENDA (Vermelho)   │ ← BARRA TUG-OF-WAR
 ├──────────────────────────┴─────────────────────────────┤
 │   TAPE 15s: 56% (+11)                          ⚡ 5.9 t/s│ ← TAPE 15s (VELOCIDADE)
+├────────────────────────────────────────────────────────┤
+│   ⚡ JANELA DE OURO :55s (54s) • EXPIRAÇÃO              │ ← RÉGUA DE TIMING :55s
 ├───────┬───────┬──────────────┬───────┬─────────┬───────┤
 │  VOL  │  BID  │    PREÇO     │  ASK  │  + / -  │ DELTA │ ← AS 6 COLUNAS DE FLUXO
 ├───────┼───────┼──────────────┼───────┼─────────┼───────┤
 │   18  │  14   │ 1.0978920000 │   4   │   +10   │  +10  │ ← NÍVEIS DE PREÇO (LADDER)
-└───────┴───────┴──────────────┴───────┴─────────┴───────┘
+├───────┴───────┴──────────────┴───────┴─────────┴───────┤
+│   CVD 60s  📈 ─────────────────────────────           │ ← CVD SPARKLINE (RODAPÉ)
+└────────────────────────────────────────────────────────┘
 ```
 
 ---
 
-## 3. O Cabeçalho e Botões de Controle
+## 3. O Cabeçalho e Controles Principais
 
-No topo do DOM, você encontra os botões rápidos de operação:
+No topo do DOM, você encontra os indicadores de conexão e botões rápidos de operação:
 
 * **Ponto Amarelo Pulsante (`🟡`):** Indica que a conexão em tempo real com o feed de dados está ativa e recebendo cotações.
+* **Spread do Ativo (`SPD X.Xp`):** Mostra a diferença em pips/pontos entre o Melhor Bid e o Melhor Ask. Spreads menores que 0.5p indicam alta liquidez e execução limpa.
 * **Saldo Geral da Escada (`▲ +X` / `▼ -X`):** Mostra a soma de todo o delta visível no painel (Verde = mais compradores ativos; Vermelho = mais vendedores ativos).
-* **Botão `[C]` (Clear / Limpar):** Zera instantaneamente todo o histórico acumulado do DOM, reiniciando o mapa de ordens do zero sem precisar atualizar a página.
+* **Botão `[C]` (Clear / Limpar):** Zera instantaneamente todo o histórico acumulado do DOM, reiniciando o mapa de ordens do zero sem precisar recarregar a página.
 * **Botão `[🎯]` (Recenter / Recentralizar):** Trava a escada de preços instantaneamente no preço atual do mercado.
 * **Botão `[⚙]` (Configurações):** Abre a janela modal onde você pode personalizar quais colunas, barras e alertas quer ver ativos.
 
@@ -48,7 +53,7 @@ No topo do DOM, você encontra os botões rápidos de operação:
 
 ## 4. As Barras de Leitura Rápida (Sub-Header)
 
-Logo abaixo do cabeçalho existem duas réguas fundamentais de pressão:
+Logo abaixo do cabeçalho existem réguas fundamentais de pressão e tempo:
 
 ### A. Barra Tug-of-War (Cabo de Guerra do Volume)
 * **Verde (% Compra):** Percentual do volume total executado por compradores na janela.
@@ -61,6 +66,12 @@ Logo abaixo do cabeçalho existem duas réguas fundamentais de pressão:
   - **Abaixo de 1.0 t/s:** Mercado lento, calmo ou sem liquidez.
   - **Entre 2.0 e 5.0 t/s:** Fluxo saudável e ativo.
   - **Acima de 6.0 t/s:** Ataque de fluxo / notícia / estouro de volatilidade institucional.
+
+### C. Régua de Timing de Entrada (:50s - :57s Janela de Ouro)
+Especialmente desenvolvida para estratégias de expiração em M1 / Retração:
+* **Segundos :00 a :49:** Exibe o tempo decorrido do candle M1 com barra de progresso suave em tom ciano (`⏱️ TEMPO: :34s`).
+* **Segundos :50 a :57:** A barra inteira acende em **amarelo neon vibrante (`⚡ JANELA DE OURO :55s (XXs) • EXPIRAÇÃO`)**, alertando que é o momento exato de executar o clique na expiração.
+* **Segundos :58 a :59:** Exibe aviso de fechamento iminente da vela.
 
 ---
 
@@ -92,6 +103,12 @@ Logo abaixo do cabeçalho existem duas réguas fundamentais de pressão:
 * **O que mostra:** Os preços exatos do ativo formatados na escala correta.
 * **Bloco Amarelo Sólido com Texto Preto:** É o **LTP (Last Traded Price)**, ou seja, o preço onde o mercado está negociando **neste exato segundo** (estilo clássico Jigsaw DayTradr).
 * **Seta Amarela `►`:** Aponta na margem esquerda exatamente para a linha do preço atual.
+* **Bordas do Inside Market:**
+  - **Linha Azul Superior no Preço:** Marca o **Melhor Bid** (teto imediato da liquidez compradora).
+  - **Linha Vermelha Inferior no Preço:** Marca o **Melhor Ask** (piso imediato da liquidez vendedora).
+* **Alert Glow (Pulso Neon no Preço Atual):**
+  - Quando há **`ABS` (Absorção)** ativa no preço atual, a linha inteira emite um brilho pulsante magenta/rosa (`#f43f5e`).
+  - Quando há **`MANIP` (Manipulação/Iceberg)** no preço atual, a linha emite um brilho pulsante âmbar/dourado (`#f59e0b`).
 * **Linha Roxa / POC:** O nível de preço que mais teve volume na vela atual ganha uma borda roxa brilhante (**POC - Point of Control**).
 * **Marcadores `O`, `H`, `L` (no canto direito do preço):**
   - **`O` (Amarelo):** Preço de **Abertura** (Open) da vela atual. Mostra exatamente onde a vela virou de cor.
@@ -122,7 +139,7 @@ Mostra quem venceu a batalha em cada preço (Compras menos Vendas):
 * **Barra Vermelha com `-X`:** Saldo líquido vendedor. Ex: `-4` significa que houve 4 vendas a mais do que compras.
 * **Traço Cinza `-`:** Delta zero (nenhum contrato ou empate exato). Sem badges falsos.
 * **Badges Especiais de Inteligência Artificial:**
-  - **`MANIP` (Laranja):** Detecção de **Iceberg / Manipulação**. Um player gigante escondeu uma ordem enorme neste nível para travar o mercado.
+  - **`MANIP` (Laranja):** Detecção de **Iceberg / Manipulação**. Um player institucional escondeu uma ordem enorme neste nível para travar o mercado.
   - **`ABS` (Rosa):** Detecção de **Absorção Ativa**. Muitas agressões bateram neste preço nos últimos 5 segundos, mas o preço não conseguiu passar dele. Excelente ponto de exaustão e reversão!
   - **`ACUM` (Azul):** Zona de acumulação de contratos institucionais.
   - **`PROT` (Verde):** Zona onde uma posição compradora/vendedora está sendo fortemente defendida.
@@ -131,26 +148,54 @@ Mostra quem venceu a batalha em cada preço (Compras menos Vendas):
 
 ## 6. Recursos Visuais Extras
 
-### A. Static Price Lock (Trava de Escada)
-A escada não fica pulando para cima e para baixo a cada tick. Ela fica congelada e fixa para facilitar a leitura visual dos olhos, e apenas o bloco amarelo do preço desliza livremente. Se o preço se afastar muito para os extremos, o DOM rola suavemente para centralizar.
+### A. Static Price Lock (Trava de Escada Estilo Jigsaw DayTradr)
+A escada não fica pulando para cima e para baixo a cada tick. Ela fica congelada e fixa para descanso visual. O bloco amarelo do preço desliza suavemente sobre a escada. Apenas quando o preço atinge a borda de 36% do topo ou fundo é que a escada rola suavemente para recentralizar.
 
 ### B. Heatmap Histórico (Estilo Bookmap)
 Atrás de cada linha, você verá um leve gradiente térmico (azul suave para volume moderado, âmbar/laranja para grandes concentrações de volume). Isso cria uma **"memória visual"** no DOM para você saber onde já houve grande liquidez antes mesmo do preço voltar lá.
 
-### C. Faixa Lateral da Value Area
+### C. Faixa Lateral da Value Area (VAH / VAL 70%)
 Na borda esquerda do painel, uma linha vertical ciano/roxa abraça toda a região da **Value Area (70% do volume da sessão)**, indicando a "zona justa de valor" do ativo.
 
+### D. CVD 60s Sparkline (Curva de Delta Acumulado no Rodapé)
+Localizada no rodapé do DOM, desenha uma curva contínua do saldo de agressão do último minuto:
+* **Curva Verde subindo:** Compradores acumulando pressão a cada segundo.
+* **Curva Vermelha caindo:** Vendedores no controle do fluxo.
+* **Divergência Letal de Topo:** Preço renova máxima, mas a curva do CVD cai fazendo topo descendente. Sinal de exaustão compradora e gatilho forte de reversão para PUT.
+* **Divergência Letal de Fundo:** Preço renova mínima, mas a curva do CVD sobe fazendo fundo ascendente. Sinal de absorção institucional e gatilho forte de reversão para CALL.
+
 ---
 
-## 7. Como Operar Usando o DOM no Dia a Dia (Exemplos Práticos)
+## 7. Opções de Personalização no Modal `⚙️`
 
-| Cenário no DOM | O que significa? | Ação Recomendada |
+Clicando no ícone de engrenagem no cabeçalho do DOM, você pode ativar ou desativar qualquer componente:
+
+| Opção | O que faz quando ativada |
+| :--- | :--- |
+| **Heatmap Histórico de Liquidez** | Renderiza a memória de calor térmico estilo Bookmap no fundo das linhas. |
+| **Volume Profile da Sessão (VAH/VAL)** | Calcula e desenha as tags `VAH`, `VAL` e a faixa lateral dos 70% de valor. |
+| **Agressões Recentes 5s (Prints)** | Exibe a contagem de agressões nos últimos 5 segundos na coluna `+ / -`. |
+| **Imbalance Diagonal 3x (⚡)** | Destaca com raio e cor dourada desequilíbrios superiores a 300% na diagonal. |
+| **Barras de Profundidade no Delta** | Desenha minibarras verdes/vermelhas proporcionais ao saldo delta. |
+| **Coluna Stacking / Pulling (+ / -)** | Mostra inserção e cancelamento de ordens institucionais na fila. |
+| **Marcadores de Candle (O, H, L)** | Exibe as letras de Abertura, Máxima e Mínima da vela M1 no preço. |
+| **Régua de Timing de Entrada (:55s)** | Exibe a barra de contagem de segundos e o alerta neon na Janela de Ouro. |
+| **Inside Market & Spread (SPD)** | Desenha linhas de Best Bid/Ask e exibe o spread em pips no topo. |
+| **Alerta Glow no Preço (ABS/MANIP)** | Faz a linha do preço atual pulsar com brilho neon ao detectar absorção ou iceberg. |
+| **CVD 60s Sparkline no Rodapé** | Desenha a minicurva de fluxo acumulado nos últimos 60 segundos. |
+
+---
+
+## 8. Playbook Operacional: Como Operar com o DOM
+
+| Cenário no DOM | O que significa? | Gatilho & Ação Recomendada |
 | :--- | :--- | :--- |
-| **Preço encosta no `VAH` e aciona badge `ABS` com delta negativo** | O preço tentou romper a máxima da Value Area, encontrou uma parede institucional e foi absorvido. | **Gatilho de VENDA (PUT)** para o próximo candle ou final do minuto (:55s). |
-| **Preço encosta no `VAL` com badge `MANIP` e delta comprador `+`** | Vendedores tentaram derrubar o preço, mas foram bloqueados por um Iceberg comprador. | **Gatilho de COMPRA (CALL)**. |
-| **Aparece `⚡` em dourado no `BID` com velocidade `> 4.5 t/s`** | Desequilíbrio comprador massivo e agressão forte em alta velocidade. | **Continuação de Tendência de Alta**. |
-| **Linha `O` (Open) da vela sendo defendida com Stacking `+`** | Os compradores estão defendendo a virada de cor do candle para deixá-lo verde. | **Confirmação de retração compradora**. |
+| **Preço encosta no `VAH` com badge `ABS` e Alert Glow rosa** | O preço tentou romper a máxima da Value Area, encontrou uma parede institucional e foi absorvido. | **VENDA (PUT)** para o final do minuto na Janela de Ouro (:50s - :57s). |
+| **Preço encosta no `VAL` com badge `MANIP` e Alert Glow âmbar** | Vendedores tentaram derrubar o preço, mas foram bloqueados por um Iceberg oculto. | **COMPRA (CALL)** na Janela de Ouro (:50s - :57s). |
+| **Aparece `⚡` em dourado no `BID` com velocidade `> 4.5 t/s`** | Desequilíbrio comprador massivo e agressão forte em alta velocidade. | **CALL a favor do fluxo** (continuação de alta). |
+| **Linha `O` (Open) da vela sendo defendida com Stacking `+`** | Os compradores estão defendendo a virada de cor do candle para mantê-lo verde. | **Confirmação de retração compradora para CALL**. |
+| **Preço em nova máxima, mas CVD 60s Sparkline curvando para baixo** | Divergência de exaustão: quem comprou no topo está sem combustível. | **VENDA (PUT)** no topo da escada. |
 
 ---
 
-> *Este DOM foi construído unindo a clareza do Jigsaw DayTradr com a profundidade do Bookmap e do ATAS, calibrado especialmente para operações de precisão.*
+> *Este DOM une a precisão cirúrgica do Jigsaw DayTradr com a memória visual do Bookmap e a análise quantitativa do ATAS, calibrado especialmente para operações sniper de alta performance.*

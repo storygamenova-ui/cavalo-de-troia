@@ -19,7 +19,11 @@ function _getDomConfig() {
         showRecentPrints: true,
         showImbalance: true,
         showHeatmap: true,
-        showOhlMarkers: true
+        showOhlMarkers: true,
+        showTimingBar: true,
+        showInsideMarket: true,
+        showAlertGlow: true,
+        showCvdSparkline: true
     };
     try {
         const saved = JSON.parse(localStorage.getItem('vamod_dom_config') || 'null');
@@ -122,6 +126,18 @@ function _toggleDomSettingsModal(anchorX, anchorY) {
             <label style="cursor:pointer;display:flex;align-items:center;gap:6px">
                 <input type="checkbox" id="vdom-cfg-ohl" ${cfg.showOhlMarkers !== false ? 'checked' : ''}> Marcadores O / H / L da Vela
             </label>
+            <label style="cursor:pointer;display:flex;align-items:center;gap:6px">
+                <input type="checkbox" id="vdom-cfg-timing" ${cfg.showTimingBar !== false ? 'checked' : ''}> Régua de Timing :55s (Janela de Ouro)
+            </label>
+            <label style="cursor:pointer;display:flex;align-items:center;gap:6px">
+                <input type="checkbox" id="vdom-cfg-inside" ${cfg.showInsideMarket !== false ? 'checked' : ''}> Inside Market & Spread
+            </label>
+            <label style="cursor:pointer;display:flex;align-items:center;gap:6px">
+                <input type="checkbox" id="vdom-cfg-glow" ${cfg.showAlertGlow !== false ? 'checked' : ''}> Alerta Glow em ABS/MANIP
+            </label>
+            <label style="cursor:pointer;display:flex;align-items:center;gap:6px">
+                <input type="checkbox" id="vdom-cfg-cvd" ${cfg.showCvdSparkline !== false ? 'checked' : ''}> CVD Sparkline (Rodapé)
+            </label>
         </div>
         <button id="vdom-cfg-reset" style="width:100%;padding:6px;background:rgba(239,68,68,0.18);border:1px solid #ef4444;color:#f87171;border-radius:4px;cursor:pointer;font-weight:bold;font-size:11px">
             🗑️ ZERAR ACUMULADO DO DOM
@@ -143,12 +159,17 @@ function _toggleDomSettingsModal(anchorX, anchorY) {
             showRecentPrints: document.getElementById('vdom-cfg-prints').checked,
             showImbalance: document.getElementById('vdom-cfg-imb').checked,
             showHeatmap: document.getElementById('vdom-cfg-heat').checked,
-            showOhlMarkers: document.getElementById('vdom-cfg-ohl').checked
+            showOhlMarkers: document.getElementById('vdom-cfg-ohl').checked,
+            showTimingBar: document.getElementById('vdom-cfg-timing').checked,
+            showInsideMarket: document.getElementById('vdom-cfg-inside').checked,
+            showAlertGlow: document.getElementById('vdom-cfg-glow').checked,
+            showCvdSparkline: document.getElementById('vdom-cfg-cvd').checked
         };
         _saveDomConfig(next);
     };
     ['vdom-cfg-levels', 'vdom-cfg-decay', 'vdom-cfg-ice', 'vdom-cfg-bars', 'vdom-cfg-deltabars', 'vdom-cfg-tape', 'vdom-cfg-poc',
-     'vdom-cfg-lock', 'vdom-cfg-va', 'vdom-cfg-prints', 'vdom-cfg-imb', 'vdom-cfg-heat', 'vdom-cfg-ohl'].forEach(id => {
+     'vdom-cfg-lock', 'vdom-cfg-va', 'vdom-cfg-prints', 'vdom-cfg-imb', 'vdom-cfg-heat', 'vdom-cfg-ohl',
+     'vdom-cfg-timing', 'vdom-cfg-inside', 'vdom-cfg-glow', 'vdom-cfg-cvd'].forEach(id => {
         document.getElementById(id).addEventListener('change', sync);
     });
     document.getElementById('vdom-cfg-close').addEventListener('click', () => modal.remove());
@@ -740,6 +761,23 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
             }
         }
 
+        // Inside Market (Melhor Bid vs Melhor Ask) & Spread
+        let bestBidIdx = -1, bestAskIdx = -1;
+        for (let i = 0; i < odList.length; i++) {
+            if (Math.round(Math.abs(odList[i].buyVal || 0)) > 0 && bestBidIdx === -1) bestBidIdx = i;
+        }
+        for (let i = odList.length - 1; i >= 0; i--) {
+            if (Math.round(Math.abs(odList[i].sellVal || 0)) > 0 && bestAskIdx === -1) bestAskIdx = i;
+        }
+        let spreadLabel = '';
+        if (bestBidIdx !== -1 && bestAskIdx !== -1) {
+            const bP = Number(odList[bestBidIdx].price);
+            const aP = Number(odList[bestAskIdx].price);
+            const spdDiff = Math.max(0, aP - bP);
+            const spdPips = domStep > 0 ? (spdDiff / domStep).toFixed(1) : '0.0';
+            spreadLabel = `SPD ${spdPips}p`;
+        }
+
         // Destaque de linhas no footprint (odinak_highlight_line)
         if (window.odinak_highlight_line === 1 && candlesdata[0] && candlesdata[0].length > 0) {
             const c0RowH = (canvas.height * (candleHeightPct / 100)) / candlesdata[0].length;
@@ -830,10 +868,23 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
             const tugY = hdrY + HEADER;
             const tapeBarH = domCfg.showTape15s ? 16 : 0;
             const tapeY = tugY + TUG_BAR_H + 4;
-            const sepY = tugY + TUG_BAR_H + 6 + tapeBarH;
+            const timingBarH = domCfg.showTimingBar !== false ? 15 : 0;
+            const timingY = tapeY + tapeBarH + (tapeBarH > 0 ? 3 : 0);
+            const sepY = tugY + TUG_BAR_H + 6 + tapeBarH + timingBarH;
             const headerBottomY = sepY + COL_ROW + 2;
             const dataY0 = headerBottomY + 3;
-            const panelH = (dataY0 + odList.length * ROW_H + 8) - panelY0;
+            const sparkH = domCfg.showCvdSparkline !== false ? 18 : 0;
+            const panelH = (dataY0 + odList.length * ROW_H + 8 + sparkH) - panelY0;
+
+            // Atualiza histórico CVD rolling 60s
+            const cumDeltaNow = Math.round(odList.reduce((acc, e) => acc + e.delta, 0));
+            if (!window._vamod_dom_cvd_history) window._vamod_dom_cvd_history = [];
+            const nowCvdMs = Date.now();
+            if (!window._vamod_dom_last_cvd_ms || nowCvdMs - window._vamod_dom_last_cvd_ms >= 1000) {
+                window._vamod_dom_last_cvd_ms = nowCvdMs;
+                window._vamod_dom_cvd_history.push(cumDeltaNow);
+                if (window._vamod_dom_cvd_history.length > 60) window._vamod_dom_cvd_history.shift();
+            }
 
             ctx.save();
             ctx.shadowColor = 'rgba(15,23,42,0.6)';
@@ -917,11 +968,20 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
             ctx.textAlign = 'right';
             ctx.fillText(trendStr, clrX - 8, hdrY + 11);
 
-            // Indicador Thin Book Shield (💧 Vácuo / 🌊 Líquido)
+            // Indicador Thin Book Shield + Spread
+            let metaHeaderX = clrX - ctx.measureText(trendStr).width - 14;
+            if (spreadLabel && domCfg.showInsideMarket !== false) {
+                ctx.font = 'bold 8.5px monospace';
+                ctx.fillStyle = '#38bdf8';
+                ctx.textAlign = 'right';
+                ctx.fillText(spreadLabel, metaHeaderX, hdrY + 11);
+                metaHeaderX -= ctx.measureText(spreadLabel).width + 8;
+            }
             if (isThinBook) {
                 ctx.font = 'bold 8.5px "Segoe UI", Arial';
                 ctx.fillStyle = '#f59e0b';
-                ctx.fillText(`💧 ${Math.round(totalDomVol)}`, clrX - 58, hdrY + 11);
+                ctx.textAlign = 'right';
+                ctx.fillText(`💧 ${Math.round(totalDomVol)}`, metaHeaderX, hdrY + 11);
             }
             ctx.textAlign = 'left';
 
@@ -973,6 +1033,37 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
                 ctx.fillStyle = '#38bdf8';
                 ctx.textAlign = 'right';
                 ctx.fillText(`⚡ ${tp.tapeSpeed.toFixed(1)} t/s`, panelX + PAD_X + tugBarW - 6, tapeY + 10);
+                ctx.textAlign = 'left';
+            }
+
+            // Barra de Timing de Entrada (:50s - :57s Janela de Ouro)
+            if (domCfg.showTimingBar !== false) {
+                const nowSec = new Date().getSeconds();
+                const inEntry = (nowSec >= 50 && nowSec <= 57);
+                ctx.fillStyle = inEntry ? 'rgba(250, 204, 21, 0.22)' : 'rgba(15, 23, 42, 0.85)';
+                ctx.beginPath();
+                ctx.roundRect(panelX + PAD_X, timingY, tugBarW, 12, 3);
+                ctx.fill();
+                ctx.strokeStyle = inEntry ? '#facc15' : 'rgba(99, 179, 237, 0.25)';
+                ctx.lineWidth = inEntry ? 1.5 : 1;
+                ctx.stroke();
+
+                const progW = Math.round((tugBarW * (nowSec % 60)) / 59);
+                if (progW > 0 && !inEntry) {
+                    ctx.fillStyle = 'rgba(56, 189, 248, 0.18)';
+                    ctx.fillRect(panelX + PAD_X, timingY, progW, 12);
+                }
+
+                ctx.font = 'bold 8.5px monospace';
+                ctx.textAlign = 'center';
+                if (inEntry) {
+                    ctx.fillStyle = '#facc15';
+                    ctx.fillText(`⚡ JANELA DE OURO :55s (${nowSec}s) • EXPIRAÇÃO`, panelX + PAD_X + tugBarW / 2, timingY + 9);
+                } else {
+                    ctx.fillStyle = '#94a3b8';
+                    const leftSec = nowSec < 50 ? 50 - nowSec : 60 - nowSec + 50;
+                    ctx.fillText(`⏱️ TEMPO: :${nowSec < 10 ? '0' : ''}${nowSec}s (Entrada em ${leftSec}s)`, panelX + PAD_X + tugBarW / 2, timingY + 9);
+                }
                 ctx.textAlign = 'left';
             }
 
@@ -1060,10 +1151,41 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
                     ctx.lineWidth = 1.5;
                     ctx.strokeRect(panelX + 2, rowTop, PANEL_W - 4, ROW_H);
 
+                    // Alerta Glow pulsante em Absorção (ABS) ou Iceberg (MANIP) no preço atual
+                    if (domCfg.showAlertGlow !== false && (e.tag === 'ABS' || e.tag === 'MANIP')) {
+                        ctx.save();
+                        ctx.shadowColor = e.tag === 'ABS' ? '#ec4899' : '#f59e0b';
+                        ctx.shadowBlur = 14;
+                        ctx.strokeStyle = e.tag === 'ABS' ? '#f472b6' : '#fbbf24';
+                        ctx.lineWidth = 2;
+                        ctx.strokeRect(panelX + 2, rowTop, PANEL_W - 4, ROW_H);
+                        ctx.restore();
+                    }
+
                     // Ponteiro Jigsaw amarelo
                     ctx.fillStyle = '#ffe000';
                     ctx.font = 'bold 11px monospace';
                     ctx.fillText('►', panelX + 3, textY);
+                }
+
+                // Inside Market (Borda Best Bid / Best Ask)
+                if (domCfg.showInsideMarket !== false && !isCurrentLevel) {
+                    if (idx === bestBidIdx) {
+                        ctx.strokeStyle = 'rgba(56, 189, 248, 0.75)';
+                        ctx.lineWidth = 1.2;
+                        ctx.beginPath();
+                        ctx.moveTo(panelX + 2, rowTop);
+                        ctx.lineTo(panelX + PANEL_W - 2, rowTop);
+                        ctx.stroke();
+                    }
+                    if (idx === bestAskIdx) {
+                        ctx.strokeStyle = 'rgba(239, 68, 68, 0.75)';
+                        ctx.lineWidth = 1.2;
+                        ctx.beginPath();
+                        ctx.moveTo(panelX + 2, rowTop + ROW_H);
+                        ctx.lineTo(panelX + PANEL_W - 2, rowTop + ROW_H);
+                        ctx.stroke();
+                    }
                 }
 
                 if (e.isIceberg && !isCurrentLevel) {
@@ -1291,6 +1413,50 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
                     ctx.closePath();
                     ctx.fill();
                 }
+            }
+
+            // CVD (Cumulative Volume Delta) Mini Sparkline no rodapé do DOM
+            if (domCfg.showCvdSparkline !== false && window._vamod_dom_cvd_history && window._vamod_dom_cvd_history.length > 2) {
+                const cvdHist = window._vamod_dom_cvd_history;
+                const spkY = dataY0 + odList.length * ROW_H + 5;
+                const spkW = PANEL_W - PAD_X * 2;
+                const spkH = 14;
+
+                ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
+                ctx.beginPath();
+                ctx.roundRect(panelX + PAD_X, spkY, spkW, spkH, 3);
+                ctx.fill();
+                ctx.strokeStyle = 'rgba(99, 179, 237, 0.2)';
+                ctx.lineWidth = 1;
+                ctx.stroke();
+
+                let minCvd = Infinity, maxCvd = -Infinity;
+                for (let c = 0; c < cvdHist.length; c++) {
+                    if (cvdHist[c] < minCvd) minCvd = cvdHist[c];
+                    if (cvdHist[c] > maxCvd) maxCvd = cvdHist[c];
+                }
+                const rangeCvd = maxCvd - minCvd || 1;
+                const lastCvd = cvdHist[cvdHist.length - 1];
+                const firstCvd = cvdHist[0];
+                const isCvdUp = lastCvd >= firstCvd;
+
+                ctx.beginPath();
+                ctx.strokeStyle = isCvdUp ? '#3afd60' : '#f54343';
+                ctx.lineWidth = 1.2;
+                const stepX = (spkW - 52) / Math.max(1, cvdHist.length - 1);
+                for (let c = 0; c < cvdHist.length; c++) {
+                    const normY = (cvdHist[c] - minCvd) / rangeCvd;
+                    const px = panelX + PAD_X + 46 + c * stepX;
+                    const py = spkY + spkH - 3 - normY * (spkH - 6);
+                    if (c === 0) ctx.moveTo(px, py);
+                    else ctx.lineTo(px, py);
+                }
+                ctx.stroke();
+
+                ctx.font = 'bold 8px monospace';
+                ctx.fillStyle = isCvdUp ? '#3afd60' : '#f54343';
+                ctx.textAlign = 'left';
+                ctx.fillText('CVD 60s', panelX + PAD_X + 4, spkY + 10);
             }
 
             ctx.strokeStyle = 'rgba(99,179,237,0.15)';
