@@ -23,7 +23,8 @@ function _getDomConfig() {
         showTimingBar: true,
         showInsideMarket: true,
         showAlertGlow: true,
-        showCvdSparkline: true
+        showCvdSparkline: true,
+        priceCutDigits: 0
     };
     try {
         const saved = JSON.parse(localStorage.getItem('vamod_dom_config') || 'null');
@@ -76,6 +77,18 @@ function _toggleDomSettingsModal(anchorX, anchorY) {
                 <option value="25" ${cfg.levels == 25 ? 'selected' : ''}>25</option>
                 <option value="35" ${cfg.levels == 35 ? 'selected' : ''}>35</option>
                 <option value="50" ${cfg.levels == 50 ? 'selected' : ''}>50</option>
+            </select>
+        </div>
+        <div style="margin-bottom:8px;display:flex;justify-content:space-between;align-items:center">
+            <label title="Quantos dígitos do início da taxa esconder (estilo Quantower/Bookmap)">Cortar Dígitos Taxa:</label>
+            <select id="vdom-cfg-cut" style="background:#0f172a;color:#e2e8f0;border:1px solid #334155;border-radius:4px;padding:2px 6px">
+                <option value="0" ${cfg.priceCutDigits == 0 ? 'selected' : ''}>0 (Completa)</option>
+                <option value="3" ${cfg.priceCutDigits == 3 ? 'selected' : ''}>3 dígitos</option>
+                <option value="5" ${cfg.priceCutDigits == 5 ? 'selected' : ''}>5 dígitos</option>
+                <option value="7" ${cfg.priceCutDigits == 7 ? 'selected' : ''}>7 dígitos</option>
+                <option value="8" ${cfg.priceCutDigits == 8 ? 'selected' : ''}>8 dígitos (Quantower)</option>
+                <option value="9" ${cfg.priceCutDigits == 9 ? 'selected' : ''}>9 dígitos</option>
+                <option value="10" ${cfg.priceCutDigits == 10 ? 'selected' : ''}>10 dígitos</option>
             </select>
         </div>
         <div style="margin-bottom:8px;display:flex;justify-content:space-between;align-items:center">
@@ -163,13 +176,14 @@ function _toggleDomSettingsModal(anchorX, anchorY) {
             showTimingBar: document.getElementById('vdom-cfg-timing').checked,
             showInsideMarket: document.getElementById('vdom-cfg-inside').checked,
             showAlertGlow: document.getElementById('vdom-cfg-glow').checked,
-            showCvdSparkline: document.getElementById('vdom-cfg-cvd').checked
+            showCvdSparkline: document.getElementById('vdom-cfg-cvd').checked,
+            priceCutDigits: Number(document.getElementById('vdom-cfg-cut').value) || 0
         };
         _saveDomConfig(next);
     };
     ['vdom-cfg-levels', 'vdom-cfg-decay', 'vdom-cfg-ice', 'vdom-cfg-bars', 'vdom-cfg-deltabars', 'vdom-cfg-tape', 'vdom-cfg-poc',
      'vdom-cfg-lock', 'vdom-cfg-va', 'vdom-cfg-prints', 'vdom-cfg-imb', 'vdom-cfg-heat', 'vdom-cfg-ohl',
-     'vdom-cfg-timing', 'vdom-cfg-inside', 'vdom-cfg-glow', 'vdom-cfg-cvd'].forEach(id => {
+     'vdom-cfg-timing', 'vdom-cfg-inside', 'vdom-cfg-glow', 'vdom-cfg-cvd', 'vdom-cfg-cut'].forEach(id => {
         document.getElementById(id).addEventListener('change', sync);
     });
     document.getElementById('vdom-cfg-close').addEventListener('click', () => modal.remove());
@@ -791,7 +805,7 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
                         ctx.lineWidth = 1;
                         ctx.setLineDash([3, 4]);
                         ctx.moveTo(0, lineY);
-                        ctx.lineTo(canvas.width - 120, lineY);
+                        ctx.lineTo(panelX - 4, lineY);
                         ctx.stroke();
                         ctx.setLineDash([]);
                         break;
@@ -803,13 +817,22 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
         // Alerta de confluência
         if (window.odinak_alert_confluence === 1 && odList.length > 0 && data[0] && data[0].tick && data[0].tick[0]) {
             let currentClose = +data[0].tick[0].close;
+            const domCut = (domCfg.priceCutDigits !== undefined && domCfg.priceCutDigits !== null && Number(domCfg.priceCutDigits) > 0)
+                ? Number(domCfg.priceCutDigits)
+                : (Number(obrez) || 0);
+            const _fmtDomPrice = (p) => {
+                if (!p) return '';
+                const s = String(p);
+                return (domCut > 0 && s.length > domCut) ? s.slice(domCut) : s;
+            };
+
             for (let e of odList) {
                 let lvPrice = parseFloat(e.price);
                 let dist = Math.abs(currentClose - lvPrice) / (lvPrice || 1);
                 if (dist < 0.0005 && Math.abs(e.delta) >= 3) {
                     ctx.font = 'bolder 12px Verdana';
                     ctx.fillStyle = e.delta < 0 ? '#f54343' : '#3afd60';
-                    ctx.fillText('⚠ Confluência ' + e.price.slice(obrez), canvas.width - 290, 22);
+                    ctx.fillText('⚠ Confluência ' + _fmtDomPrice(e.price), canvas.width - 290, 22);
                     break;
                 }
             }
@@ -817,6 +840,15 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
 
         // --- Renderização Visual do Painel DOM Permanente ---
         if (odList.length > 0) {
+            const domCut = (domCfg.priceCutDigits !== undefined && domCfg.priceCutDigits !== null && Number(domCfg.priceCutDigits) > 0)
+                ? Number(domCfg.priceCutDigits)
+                : (Number(obrez) || 0);
+            const _fmtDomPrice = (p) => {
+                if (!p) return '';
+                const s = String(p);
+                return (domCut > 0 && s.length > domCut) ? s.slice(domCut) : s;
+            };
+
             const ROW_H     = 16;
             const COL_ROW   = 18;
             const TUG_BAR_H = 14;
@@ -839,7 +871,7 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
             ctx.font = DATA_FONT;
             let maxPriceW = 30;
             for (const e of odList) {
-                const w = ctx.measureText(e.price.slice(obrez)).width;
+                const w = ctx.measureText(_fmtDomPrice(e.price)).width;
                 if (w > maxPriceW) maxPriceW = w;
             }
             ctx.restore();
@@ -847,7 +879,7 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
             const GAP         = 5;
             const COL_VOL_W   = 44;
             const COL_BID_W   = 50;
-            const COL_PRICE_W = Math.max(maxPriceW + 12, 68);
+            const COL_PRICE_W = Math.max(maxPriceW + 10, 46);
             const COL_ASK_W   = 50;
             const COL_STACK_W = 42;
             const COL_DELTA_W = 48;
@@ -1264,12 +1296,12 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
                     ctx.textAlign = 'center';
                     ctx.fillStyle = '#060a18';
                     ctx.font = 'bold 11px monospace';
-                    ctx.fillText(e.price.slice(obrez), priceCellX + COL_PRICE_W / 2, textY);
+                    ctx.fillText(_fmtDomPrice(e.price), priceCellX + COL_PRICE_W / 2, textY);
                 } else {
                     ctx.textAlign = 'center';
                     ctx.fillStyle = e.isPoc ? '#c084fc' : (e.isSessionPoc ? '#a855f7' : '#e2e8f0');
                     ctx.font = (e.isPoc || e.isSessionPoc) ? 'bold 11px monospace' : DATA_FONT;
-                    ctx.fillText(e.price.slice(obrez), priceCellX + COL_PRICE_W / 2, textY);
+                    ctx.fillText(_fmtDomPrice(e.price), priceCellX + COL_PRICE_W / 2, textY);
                 }
 
                 // Marcadores O / H / L da vela atual na borda direita da coluna PREÇO
@@ -1383,36 +1415,6 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
                     }
                 }
                 ctx.textAlign = 'left';
-            }
-
-            // Preço atual linha de referência
-            const currentClose2 = (data && data[0] && data[0].tick && data[0].tick[0] && data[0].tick[0].close !== undefined)
-                ? data[0].tick[0].close
-                : ((data && data[0] && data[0].close !== undefined) ? data[0].close : window._vamod_dom_last_close);
-            if (currentClose2 && odList.length >= 2) {
-                const topPrice    = parseFloat(odList[0].price);
-                const bottomPrice = parseFloat(odList[odList.length - 1].price);
-                const priceRange  = topPrice - bottomPrice;
-                if (priceRange > 0) {
-                    const ratio  = (topPrice - currentClose2) / priceRange;
-                    const clampR = Math.max(0, Math.min(1, ratio));
-                    const lineY  = dataY0 + clampR * (odList.length * ROW_H);
-                    ctx.strokeStyle = 'rgba(255,255,255,0.55)';
-                    ctx.lineWidth   = 1;
-                    ctx.setLineDash([2, 3]);
-                    ctx.beginPath();
-                    ctx.moveTo(panelX + 4,           lineY);
-                    ctx.lineTo(panelX + PANEL_W - 4, lineY);
-                    ctx.stroke();
-                    ctx.setLineDash([]);
-                    ctx.fillStyle = 'rgba(255,255,255,0.75)';
-                    ctx.beginPath();
-                    ctx.moveTo(panelX + 4,  lineY - 4);
-                    ctx.lineTo(panelX + 4,  lineY + 4);
-                    ctx.lineTo(panelX + 11, lineY);
-                    ctx.closePath();
-                    ctx.fill();
-                }
             }
 
             // CVD (Cumulative Volume Delta) Mini Sparkline no rodapé do DOM

@@ -183,6 +183,7 @@ Clicando no ícone de engrenagem no cabeçalho do DOM, você pode ativar ou desa
 | **Inside Market & Spread (SPD)** | Desenha linhas de Best Bid/Ask e exibe o spread em pips no topo. |
 | **Alerta Glow no Preço (ABS/MANIP)** | Faz a linha do preço atual pulsar com brilho neon ao detectar absorção ou iceberg. |
 | **CVD 60s Sparkline no Rodapé** | Desenha a minicurva de fluxo acumulado nos últimos 60 segundos. |
+| **Cortar Dígitos Taxa (Quantower)** | Oculta N dígitos iniciais da taxa (ex: 7 ou 8 dígitos), enxugando a coluna PREÇO e facilitando o foco nos últimos dígitos. |
 
 ---
 

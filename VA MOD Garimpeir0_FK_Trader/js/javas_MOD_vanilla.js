@@ -1067,7 +1067,9 @@ const Sign = function () {
         }
 
         const tickScale = maxTicks / 100;
-        const candleWidth = (canvas.width - 120) / periodValue;
+        const candleRight = (window._vamod_dom_panel_x ? window._vamod_dom_panel_x - 12 : canvas.width - 390);
+        const leftMargin = 120;
+        const candleWidth = Math.max(28, (candleRight - leftMargin) / periodValue);
         // Altura do candle vertical — controlada pelo terminal (candleHeightPct%)
         const tickHeight = (canvas.height * (candleHeightPct / 100)) / 100;
 
@@ -1099,7 +1101,8 @@ const Sign = function () {
             const fillW = (footprintSideProfile && details === 1 && footprintStyle === 'dual_tile' && colTotalW >= 36)
                 ? Math.round(colTotalW * (1 - profRatio)) - 2
                 : colTotalW;
-            ctx.fillRect(candleWidth * ((periodValue - 1) - index), canvas.height, fillW, -candleFixedH);
+            const colX = candleRight - (index + 1) * candleWidth;
+            ctx.fillRect(colX, canvas.height, fillW, -candleFixedH);
 
             ctx.fillStyle = '#fff';
             ctx.font = vremya_size + 'px Verdana';
@@ -1157,9 +1160,9 @@ const Sign = function () {
             // Timestamp posicionado de forma limpa acima do cluster da vela (evita colisão com o pill)
             const timeY = canvas.height - (canvas.height * (candleHeightPct / 100)) - 4;
             ctx.font = 'bold 10px "Segoe UI", Verdana, sans-serif';
-            ctx.fillText(hour + ':' + minute + clockStr, candleWidth * ((periodValue - 1) - index), timeY);
+            ctx.fillText(hour + ':' + minute + clockStr, colX, timeY);
 
-            X_price[index] = candleWidth * ((periodValue - 1) - index);
+            X_price[index] = colX;
             Y_price[index] = canvas.height - (canvas.height * (candleHeightPct / 100));
             dataticks = 0;
         }
@@ -1298,7 +1301,9 @@ const Sign = function () {
 
         let qntcandles = candlesdata.length;
         tickScale = ticksmax / 100;
-        const candleWidth = (canvas.width - 120) / periodValue;
+        const candleRight = (window._vamod_dom_panel_x ? window._vamod_dom_panel_x - 12 : canvas.width - 390);
+        const leftMargin = 120;
+        const candleWidth = Math.max(28, (candleRight - leftMargin) / periodValue);
         let rowHeight = ((canvas.height / 100) * 20) / 100;
 
         let candleLow = 0, candleHigh = 0, max_p_find = 0;
@@ -1337,6 +1342,7 @@ const Sign = function () {
             // P3: 'teste = []' era variável órfã nunca lida — removida
             let qnticks = candlesdata[i].length;
             if (qnticks === 0) continue; // Skip candles sem níveis de preço
+            const colX = candleRight - (i + 1) * candleWidth;
             let candleAbsorptionType = 'NONE';
             
             // Altura do nível proporcional à % configurada (mantém sincronia exata com o topo da vela Y_price)
@@ -1436,7 +1442,7 @@ const Sign = function () {
                 let yVA_top = canvas.height - (candleRowHeight * (qnticks - cUpperVA));
                 let yVA_bottom = canvas.height - (candleRowHeight * (qnticks - cLowerVA)) + candleRowHeight;
                 ctx.fillStyle = 'rgba(73, 189, 232, 0.12)'; // Azul institucional bem suave
-                ctx.fillRect(candleWidth * ((periodValue - 1) - i), yVA_top, candleWidth - (candleWidth / 100), yVA_bottom - yVA_top);
+                ctx.fillRect(colX, yVA_top, candleWidth - (candleWidth / 100), yVA_bottom - yVA_top);
             }
 
             // [OF-2] DIAGONAL IMBALANCE (Pilar 1 - Opção A)
@@ -1619,7 +1625,6 @@ const Sign = function () {
 
                 if (candlesdata[i][length][1] == 1) ctx.fillStyle = '#ffffff';
 
-                const colX = candleWidth * ((periodValue - 1) - i);
                 const colW = Math.max(26, candleWidth - 3);
                 const cellY = canvas.height - (candleRowHeight * (qnticks - length));
                 const cellH = Math.max(12, candleRowHeight - 1);
@@ -1896,7 +1901,7 @@ const Sign = function () {
                             && deltaConfirmsTop) {
                             const intensity = Math.min(topAvgN / (internalAvg * extreme_ratio), 2);
                             const alpha = Math.min(0.5 + intensity * 0.3, 1.0).toFixed(2);
-                            const cx = (candleWidth * ((periodValue - 1) - i)) + (candleWidth / 2);
+                            const cx = colX + (candleWidth / 2);
                             // OF-3: distinguir ABSORCAO vs AGRESSAO no topo
                             // Absorcao: preco recuou do topo (close <= high - 10% da amplitude)
                             // Agressao: preco ficou proximo do topo (close > high - 10% da amplitude)
@@ -1939,7 +1944,7 @@ const Sign = function () {
                             && deltaConfirmsBot) {
                             const intensity = Math.min(botAvgN / (internalAvg * extreme_ratio), 2);
                             const alpha = Math.min(0.5 + intensity * 0.3, 1.0).toFixed(2);
-                            const cx = (candleWidth * ((periodValue - 1) - i)) + (candleWidth / 2);
+                            const cx = colX + (candleWidth / 2);
                             // OF-3: distinguir ABSORCAO vs AGRESSAO no fundo
                             // Absorcao: preco subiu do fundo (close >= low + 10% da amplitude)
                             // Agressao: preco ficou proximo do fundo (close < low + 10% da amplitude)
@@ -1971,10 +1976,10 @@ const Sign = function () {
                 if (main.hitTest(hitArea) || (Number(selectedPrice) === Number(candlesdata[i][length][0]))) {
                     const priceStr = candlesdata[i][length][0];
                     ctx.fillStyle = 'rgba(0, 33, 56, 0.61)';
-                    ctx.fillRect((candleWidth * ((periodValue - 1) - i)) + hitArea.ww - 1, hitArea.hp + (hitArea.hh / 2) - 20, priceStr.slice(obrez).length * 10, 20);
+                    ctx.fillRect(colX + hitArea.ww - 1, hitArea.hp + (hitArea.hh / 2) - 20, priceStr.slice(obrez).length * 10, 20);
                     ctx.fillStyle = 'rgba(210, 59, 59, 1)';
                     if (Number(candlesdata[i][length][0]) <= Number(candleClose)) ctx.fillStyle = 'rgba(86, 176, 104, 1)';
-                    ctx.fillRect((candleWidth * ((periodValue - 1) - i)) + hitArea.ww - 1, hitArea.hp + (hitArea.hh / 2) - 40, String(candlesdata[i][length][1]).length * 15, 20);
+                    ctx.fillRect(colX + hitArea.ww - 1, hitArea.hp + (hitArea.hh / 2) - 40, String(candlesdata[i][length][1]).length * 15, 20);
                     ctx.beginPath();
                     ctx.strokeStyle = '#fff';
                     ctx.moveTo(hitArea.wp, hitArea.hp + (candleRowHeight / 2));
@@ -1983,8 +1988,8 @@ const Sign = function () {
                     ctx.fillStyle = '#fff';
                     ctx.font = '14px Verdana';
                     if (odinak > 0) selectedPrice = priceStr;
-                    ctx.fillText(priceStr.slice(obrez), (candleWidth * ((periodValue - 1) - i)) + hitArea.ww, hitArea.hp + (hitArea.hh / 2) - 5);
-                    ctx.fillText(candlesdata[i][length][1], (candleWidth * ((periodValue - 1) - i)) + hitArea.ww, hitArea.hp + (hitArea.hh / 2) - 25);
+                    ctx.fillText(priceStr.slice(obrez), colX + hitArea.ww, hitArea.hp + (hitArea.hh / 2) - 5);
+                    ctx.fillText(candlesdata[i][length][1], colX + hitArea.ww, hitArea.hp + (hitArea.hh / 2) - 25);
                 }
 
                 let div = (qnticks - 1) / 2;
@@ -2301,7 +2306,7 @@ const Sign = function () {
                 if (footprintStyle === 'dual_tile') {
                     // === MINI-DASHBOARD TABULAR PRO (DUAL-TILE) ===
                     const candleTopY = canvas.height - (candleRowHeight * qnticks);
-                    const pillX = candleWidth * ((periodValue - 1) - i);
+                    const pillX = colX;
                     const pillW = Math.max(30, candleWidth - 3);
                     const pillH = 34;
                     const pillY = Math.max(10, candleTopY - pillH - 6);
@@ -2400,7 +2405,7 @@ const Sign = function () {
             // (desacoplado do bloco de desenho do footprint)
             if (details === 1 || vwap_on === 1) {
                 let poc_y = (candleRowHeight * max_p_find) + ((canvas.height / 2) - ((candleRowHeight * qnticks) / 2)) + (candleRowHeight / 2);
-                let candle_x = (candleWidth * ((periodValue - 1) - i)) + (candleWidth / 2);
+                let candle_x = colX + (candleWidth / 2);
                 let highPrice = parseFloat(candlesdata[i][0][0]);
                 let lowPrice = parseFloat(candlesdata[i][qnticks - 1][0]);
 
@@ -3270,16 +3275,6 @@ const Sign = function () {
 
     // Expõe instância para o script de login (inline no HTML) disparar connectWebSocket após PIN
     window.vamodSign = main;
-
-    // Adicionar versão
-    let versionLink = document.createElement('a');
-    let versionLabel = document.createElement('LABEL');
-    versionLabel.textContent = ' Ver 0.0.9.4 (Protected Entry Lab OS #006) ';
-    versionLabel.style.right = '15px';
-    versionLabel.style.bottom = '5px';
-    versionLabel.style.position = 'absolute';
-    versionLink.appendChild(versionLabel);
-    document.body.appendChild(versionLink);
 };
 
 window.onload = function () {
