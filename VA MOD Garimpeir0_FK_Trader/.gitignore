@@ -9,6 +9,8 @@ vamod/
 
 # Dados gerados em runtime (logs de tick/sinal, caches e relatorios)
 data/*.jsonl
+data/ticks/
+data/server.log
 data/cryptoidx_analysis_latest.json
 data/er_cache/
 data/*_report.md

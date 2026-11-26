@@ -227,6 +227,101 @@ if (!window._timingEdge) {
     };
 }
 
+// =========================================================================
+// // ORDEM DE SERVIÇO #006: PROTECTED ENTRY ENGINE (SHADOW MODE)
+// Hipótese oficial: o edge real pode não estar em MAIS ACERTOS,
+// mas em MELHORES PREÇOS DE ENTRADA para o MESMO sinal.
+// Instrumentação pura: NENHUMA ordem real, NENHUM score/timing alterado.
+// =========================================================================
+const PROTECTED_ENTRY_WINDOW_SEC = 20;   // ETAPA 3: janela de observação da vela N+1
+const PROTECTED_ENTRY_FIFO = 1000;       // ETAPA 1: buffer FIFO de 1000 registros
+const PROTECTED_PERSISTENCE_THRESHOLD = 0.8; // fator "persistiu" se alinhado em >= 80% das amostras
+
+// ETAPA 8: Tax Conversion Audit
+function _createTaxConversionAudit() {
+    return {
+        lossesTurnedWins: 0,
+        winsTurnedLosses: 0,
+        unchangedWins: 0,
+        unchangedLosses: 0,
+        unchangedDraws: 0,
+        lossToWinConversionPct: 0,
+        winToLossDegradationPct: 0
+    };
+}
+
+// ETAPA 10: Auditoria por Confluência
+function _createProtectedComboStats() {
+    const mk = (name) => ({
+        combo: name,
+        total: 0,
+        originalLosses: 0,
+        convertedLosses: 0,
+        persistenceSum: 0,
+        advantageSum: 0,
+        avgPersistence: 0,
+        avgAdvantage: 0,
+        conversionPct: 0
+    });
+    return {
+        'Stack+VWAP': mk('Stack+VWAP'),
+        'Stack+Delta': mk('Stack+Delta'),
+        'TugOfWar': mk('TugOfWar'),
+        'POC': mk('POC'),
+        'Iceberg': mk('Iceberg')
+    };
+}
+
+// ETAPA 9: Persistence Classification
+function _createPersistenceStats() {
+    const mk = () => ({
+        total: 0,
+        originalWins: 0,
+        originalLosses: 0,
+        protectedWins: 0,
+        convertedLosses: 0,
+        originalWR: 0,
+        protectedWR: 0,
+        avgPersistence: 0,
+        avgAdvantage: 0,
+        persistenceSum: 0,
+        advantageSum: 0
+    });
+    return {
+        ELITE: mk(),
+        FORTE: mk(),
+        FRACA: mk(),
+        totalEvaluated: 0,
+        avgPersistence: 0,
+        avgAdvantage: 0,
+        avgEntryAdvantage: 0
+    };
+}
+
+function _classifyProtectedPersistence(score) {
+    const s = Number(score) || 0;
+    if (s >= 80) return 'ELITE';
+    if (s >= 60) return 'FORTE';
+    return 'FRACA';
+}
+
+// ETAPA 1: Estrutura principal
+if (!window._protectedEntryAudit) {
+    window._protectedEntryAudit = [];
+}
+if (!window._taxConversionAudit) {
+    window._taxConversionAudit = _createTaxConversionAudit();
+}
+if (!window._protectedComboStats) {
+    window._protectedComboStats = _createProtectedComboStats();
+}
+if (!window._persistenceStats) {
+    window._persistenceStats = _createPersistenceStats();
+}
+
+let _protectedLastLoggedSignalCandleId = null;
+let _protectedSignalSeq = 0;
+
 let _timingLastLoggedSignalCandleId = null;
 
 let _factorLastLoggedSignalCandleId = null;
@@ -1080,6 +1175,464 @@ function _evaluatePendingTimingSignals(data) {
     }
 }
 
+// =========================================================================
+// // OS #006: PROTECTED ENTRY ENGINE - FUNÇÕES DO SHADOW MODE
+// =========================================================================
+
+/**
+ * ETAPA 7: Desfecho de um cenário simulado (entrada -> fechamento da vela N+1).
+ * Nunca executa ordem: apenas classifica WIN / LOSS / DRAW.
+ */
+function _protectedOutcome(direction, entryPrice, exitPrice) {
+    if (entryPrice == null || exitPrice == null) return null;
+    const entry = Number(entryPrice);
+    const exit = Number(exitPrice);
+    if (!isFinite(entry) || !isFinite(exit)) return null;
+    if (exit === entry) return 'DRAW';
+    if (direction === 'CALL') return exit > entry ? 'WIN' : 'LOSS';
+    return exit < entry ? 'WIN' : 'LOSS';
+}
+
+/**
+ * ETAPA 2: Snapshot do sinal original no instante do disparo.
+ * Cria um candidato sombra; a operação real permanece 100% intocada.
+ */
+function _createProtectedCandidate(s) {
+    const pocShift = (s.pocCurr !== null && s.pocPrev !== null)
+        ? (s.pocCurr > s.pocPrev ? 'SHIFT_UP' : (s.pocCurr < s.pocPrev ? 'SHIFT_DOWN' : 'FLAT'))
+        : 'UNKNOWN';
+
+    const candidate = {
+        signalId: 'PE-' + Date.now() + '-' + (++_protectedSignalSeq),
+        timestamp: new Date().toISOString(),
+        createdAtMs: Date.now(),
+        direction: s.direction,
+        score: s.score,
+        signalPrice: s.price,
+        candleNClose: s.price,
+        candleNTime: s.candleId,
+        candleNTimeRaw: s.candleTime,
+        deltaN: s.delta,
+        buyPctN: s.buyPct,
+        sellPctN: s.sellPct,
+        stackingBuyN: s.stackBuy,
+        stackingSellN: s.stackSell,
+        pocContext: s.pocZone + ' / ' + pocShift,
+        pocZone: s.pocZone,
+        vwapSide: s.vwapSide,
+        vwapDistancePips: s.vwapDiffPips,
+        pipMultiplier: s.pipMultiplier || 100000,
+        combos: s.combos,
+        status: 'WAITING_OPEN',
+        observation: {
+            candleTime: null,
+            startMs: null,
+            samples: 0,
+            elapsedSec: 0,
+            aligned: { delta: 0, stacking: 0, vwap: 0, dom: 0 },
+            lastAligned: 0,
+            lastOpposed: 0,
+            minPrice: null,
+            maxPrice: null,
+            series: []
+        },
+        persistenceScore: null,
+        persistenceClass: null,
+        persistenceDetail: null,
+        protectedPrice: null,
+        entryAdvantage: null,
+        entryAdvantagePips: null,
+        resultOriginal: null,
+        resultProtected: null,
+        closeNext: null
+    };
+
+    window._protectedEntryAudit.push(candidate);
+    if (window._protectedEntryAudit.length > PROTECTED_ENTRY_FIFO) {
+        window._protectedEntryAudit.shift(); // FIFO 1000
+    }
+    return candidate;
+}
+
+/**
+ * Tempo decorrido (s) desde a abertura da vela N+1.
+ * Usa o relógio da vela quando disponível e cai para o relógio de parede.
+ */
+function _protectedElapsedSeconds(candidate, nowMs) {
+    const t = candidate.observation.candleTime;
+    if (typeof t === 'number' && isFinite(t)) {
+        const openMs = t > 1e12 ? t : t * 1000; // aceita segundos ou milissegundos
+        const diff = (nowMs - openMs) / 1000;
+        if (diff >= -2 && diff <= 120) return Math.max(0, diff);
+    }
+    return Math.max(0, (nowMs - (candidate.observation.startMs || nowMs)) / 1000);
+}
+
+/**
+ * ETAPA 3: Registro de uma amostra da janela (preço, delta, buyPct, stacking, VWAP, DOM).
+ */
+function _recordProtectedSample(candidate, s, elapsedSec) {
+    const dir = candidate.direction;
+    const obs = candidate.observation;
+
+    const deltaAligned = dir === 'CALL' ? s.delta > 0 : s.delta < 0;
+    const deltaOpposed = dir === 'CALL' ? s.delta < 0 : s.delta > 0;
+    const stackAligned = dir === 'CALL' ? !!s.stackBuy : !!s.stackSell;
+    const stackOpposed = dir === 'CALL' ? !!s.stackSell : !!s.stackBuy;
+    const vwapAligned = dir === 'CALL' ? s.price > s.vwap : s.price < s.vwap;
+    const vwapOpposed = dir === 'CALL' ? s.price < s.vwap : s.price > s.vwap;
+    const domAligned = dir === 'CALL' ? s.buyPct > 50 : s.buyPct < 50;
+    const domOpposed = dir === 'CALL' ? s.buyPct < 50 : s.buyPct > 50;
+
+    obs.aligned.delta += deltaAligned ? 1 : 0;
+    obs.aligned.stacking += stackAligned ? 1 : 0;
+    obs.aligned.vwap += vwapAligned ? 1 : 0;
+    obs.aligned.dom += domAligned ? 1 : 0;
+
+    // "Direção não virou": última amostra ainda com mais fatores a favor do que contra
+    obs.lastAligned = (deltaAligned ? 1 : 0) + (stackAligned ? 1 : 0) + (vwapAligned ? 1 : 0) + (domAligned ? 1 : 0);
+    obs.lastOpposed = (deltaOpposed ? 1 : 0) + (stackOpposed ? 1 : 0) + (vwapOpposed ? 1 : 0) + (domOpposed ? 1 : 0);
+
+    obs.samples++;
+    obs.elapsedSec = elapsedSec;
+    obs.minPrice = (obs.minPrice === null) ? s.price : Math.min(obs.minPrice, s.price);
+    obs.maxPrice = (obs.maxPrice === null) ? s.price : Math.max(obs.maxPrice, s.price);
+
+    // Série contínua (1 amostra/segundo, máximo 20) para auditoria posterior
+    const last = obs.series[obs.series.length - 1];
+    if (!last || (elapsedSec - last.s) >= 1) {
+        if (obs.series.length < PROTECTED_ENTRY_WINDOW_SEC) {
+            obs.series.push({
+                s: +elapsedSec.toFixed(1),
+                p: s.price,
+                d: s.delta,
+                b: s.buyPct,
+                sb: s.stackBuy ? 1 : 0,
+                ss: s.stackSell ? 1 : 0,
+                v: vwapAligned ? 1 : 0
+            });
+        }
+    }
+}
+
+/**
+ * ETAPAS 4, 5, 6 e 9: Fecha a janela de 20s e consolida o candidato protegido.
+ */
+function _finalizeProtectedObservation(candidate) {
+    const obs = candidate.observation;
+    const n = obs.samples || 0;
+    const ratio = (k) => (n > 0 ? obs.aligned[k] / n : 0);
+
+    const rDelta = ratio('delta');
+    const rStack = ratio('stacking');
+    const rVwap = ratio('vwap');
+    const rDom = ratio('dom');
+
+    // ETAPA 4: Persistence Score (0 a 100)
+    let score = 0;
+    if (rDelta >= PROTECTED_PERSISTENCE_THRESHOLD) score += 25; // Delta persistiu
+    if (rStack >= PROTECTED_PERSISTENCE_THRESHOLD) score += 25; // Stacking persistiu
+    if (rVwap >= PROTECTED_PERSISTENCE_THRESHOLD) score += 20;  // VWAP persistiu
+    if (rDom >= PROTECTED_PERSISTENCE_THRESHOLD) score += 20;   // DOM persistiu
+    const directionNotFlipped = n > 0 && obs.lastAligned >= obs.lastOpposed;
+    if (directionNotFlipped) score += 10;                        // Direção não virou
+
+    candidate.persistenceScore = score;
+    candidate.persistenceClass = _classifyProtectedPersistence(score);
+    candidate.persistenceDetail = {
+        samples: n,
+        deltaPct: +(rDelta * 100).toFixed(1),
+        stackingPct: +(rStack * 100).toFixed(1),
+        vwapPct: +(rVwap * 100).toFixed(1),
+        domPct: +(rDom * 100).toFixed(1),
+        directionNotFlipped: directionNotFlipped,
+        windowSec: +Number(obs.elapsedSec || 0).toFixed(1)
+    };
+
+    // ETAPAS 5 e 6: Taxa protegida e Entry Advantage
+    if (n > 0 && obs.minPrice !== null && obs.maxPrice !== null) {
+        candidate.protectedPrice = (candidate.direction === 'CALL') ? obs.minPrice : obs.maxPrice;
+        const rawAdvantage = (candidate.direction === 'CALL')
+            ? (candidate.signalPrice - candidate.protectedPrice)
+            : (candidate.protectedPrice - candidate.signalPrice);
+        candidate.entryAdvantage = +rawAdvantage.toFixed(6);
+        candidate.entryAdvantagePips = +(rawAdvantage * (candidate.pipMultiplier || 100000)).toFixed(2);
+    }
+
+    candidate.status = 'AWAITING_CLOSE';
+}
+
+/**
+ * ETAPA 3: Amostragem da janela protegida (0s..20s da vela N+1).
+ * Chamada a cada render do HUD, sem nenhum efeito operacional.
+ */
+function _sampleProtectedEntryWindow(s) {
+    const log = window._protectedEntryAudit;
+    if (!log || log.length === 0) return;
+
+    const nowMs = Date.now();
+    const lookback = Math.min(log.length, 8);
+
+    for (let i = log.length - 1; i >= log.length - lookback; i--) {
+        const c = log[i];
+        if (!c) continue;
+
+        if (c.status === 'WAITING_OPEN') {
+            // Anti-leak: candidato cuja vela N+1 nunca abriu é descartado após 3 minutos
+            if (nowMs - c.createdAtMs > 180000) {
+                c.status = 'EXPIRED';
+                continue;
+            }
+            const opened = (s.candleTime != null && c.candleNTimeRaw != null && s.candleTime > c.candleNTimeRaw);
+            if (!opened) continue;
+            c.status = 'OBSERVING';
+            c.observation.candleTime = s.candleTime;
+            c.observation.startMs = nowMs;
+            c.observation.samples = 0;
+        }
+
+        if (c.status !== 'OBSERVING') continue;
+
+        // Vela N+1 fechou (ou o ativo mudou): finaliza com as amostras coletadas
+        if (s.candleTime !== c.observation.candleTime) {
+            _finalizeProtectedObservation(c);
+            continue;
+        }
+
+        const elapsedSec = _protectedElapsedSeconds(c, nowMs);
+        if (elapsedSec > PROTECTED_ENTRY_WINDOW_SEC) {
+            _finalizeProtectedObservation(c);
+            continue;
+        }
+
+        _recordProtectedSample(c, s, elapsedSec);
+    }
+}
+
+/**
+ * ETAPA 7: Simulação paralela. Compara entrada real (signalPrice)
+ * contra entrada sombra (protectedPrice) no fechamento da vela N+1.
+ */
+function _evaluatePendingProtectedSignals(data) {
+    if (!data || data.length < 2) return;
+    const log = window._protectedEntryAudit;
+    if (!log || log.length === 0) return;
+
+    let hasUpdates = false;
+
+    for (let k = 0; k < log.length; k++) {
+        const c = log[k];
+        if (!c || c.resultOriginal !== null) continue;
+        if (c.status !== 'AWAITING_CLOSE') continue;
+
+        const signalTime = c.candleNTimeRaw;
+        if (signalTime == null) continue;
+
+        for (let i = 1; i < data.length; i++) {
+            const cd = data[i];
+            if (!cd || cd.time == null || cd.close == null) continue;
+            if (cd.time > signalTime) {
+                const closeNext = Number(cd.close);
+                c.closeNext = closeNext;
+                c.resultOriginal = _protectedOutcome(c.direction, c.signalPrice, closeNext);
+                c.resultProtected = _protectedOutcome(c.direction, c.protectedPrice, closeNext);
+                c.status = 'EVALUATED';
+                hasUpdates = true;
+                break;
+            }
+        }
+    }
+
+    if (hasUpdates) {
+        _recalcProtectedEntryAudit();
+    }
+}
+
+/**
+ * ETAPAS 8, 9 e 10: Consolida Tax Conversion, Persistence Classification e Combos.
+ */
+function _recalcProtectedEntryAudit() {
+    const log = window._protectedEntryAudit || [];
+    const tax = _createTaxConversionAudit();
+    const combos = _createProtectedComboStats();
+    const persist = _createPersistenceStats();
+
+    let evaluated = 0;
+    let originalWins = 0, originalLosses = 0, originalDraws = 0;
+    let protectedWins = 0, protectedLosses = 0, protectedDraws = 0;
+    let advantageSum = 0, advantageCount = 0;
+    let persistenceSum = 0, persistenceCount = 0;
+
+    for (let i = 0; i < log.length; i++) {
+        const c = log[i];
+        if (!c || !c.resultOriginal || !c.resultProtected) continue;
+        evaluated++;
+
+        if (c.resultOriginal === 'WIN') originalWins++;
+        else if (c.resultOriginal === 'LOSS') originalLosses++;
+        else originalDraws++;
+
+        if (c.resultProtected === 'WIN') protectedWins++;
+        else if (c.resultProtected === 'LOSS') protectedLosses++;
+        else protectedDraws++;
+
+        // ETAPA 8: Tax Conversion Audit
+        if (c.resultOriginal === 'LOSS' && c.resultProtected === 'WIN') tax.lossesTurnedWins++;
+        else if (c.resultOriginal === 'WIN' && c.resultProtected === 'LOSS') tax.winsTurnedLosses++;
+        else if (c.resultOriginal === 'WIN' && c.resultProtected === 'WIN') tax.unchangedWins++;
+        else if (c.resultOriginal === 'LOSS' && c.resultProtected === 'LOSS') tax.unchangedLosses++;
+        else tax.unchangedDraws++;
+
+        const adv = Number(c.entryAdvantage) || 0;
+        advantageSum += adv;
+        advantageCount++;
+
+        const pScore = Number(c.persistenceScore);
+        if (c.persistenceScore != null && isFinite(pScore)) {
+            persistenceSum += pScore;
+            persistenceCount++;
+        }
+
+        // ETAPA 9: Persistence Classification
+        const cls = c.persistenceClass;
+        if (cls && persist[cls]) {
+            const b = persist[cls];
+            b.total++;
+            b.persistenceSum += isFinite(pScore) ? pScore : 0;
+            b.advantageSum += adv;
+            if (c.resultOriginal === 'WIN') b.originalWins++;
+            if (c.resultOriginal === 'LOSS') b.originalLosses++;
+            if (c.resultProtected === 'WIN') b.protectedWins++;
+            if (c.resultOriginal === 'LOSS' && c.resultProtected === 'WIN') b.convertedLosses++;
+        }
+
+        // ETAPA 10: Auditoria por Confluência
+        if (c.combos) {
+            for (const key in combos) {
+                if (!Object.prototype.hasOwnProperty.call(combos, key)) continue;
+                if (!c.combos[key]) continue;
+                const cb = combos[key];
+                cb.total++;
+                cb.persistenceSum += isFinite(pScore) ? pScore : 0;
+                cb.advantageSum += adv;
+                if (c.resultOriginal === 'LOSS') {
+                    cb.originalLosses++;
+                    if (c.resultProtected === 'WIN') cb.convertedLosses++;
+                }
+            }
+        }
+    }
+
+    const pct = (a, b) => (b > 0 ? +((a / b) * 100).toFixed(1) : 0);
+
+    tax.lossToWinConversionPct = pct(tax.lossesTurnedWins, originalLosses);
+    tax.winToLossDegradationPct = pct(tax.winsTurnedLosses, originalWins);
+
+    for (const key in combos) {
+        const cb = combos[key];
+        cb.avgPersistence = cb.total > 0 ? +(cb.persistenceSum / cb.total).toFixed(1) : 0;
+        cb.avgAdvantage = cb.total > 0 ? +(cb.advantageSum / cb.total).toFixed(4) : 0;
+        cb.conversionPct = pct(cb.convertedLosses, cb.originalLosses);
+    }
+
+    ['ELITE', 'FORTE', 'FRACA'].forEach((k) => {
+        const b = persist[k];
+        b.originalWR = pct(b.originalWins, b.total);
+        b.protectedWR = pct(b.protectedWins, b.total);
+        b.avgPersistence = b.total > 0 ? +(b.persistenceSum / b.total).toFixed(1) : 0;
+        b.avgAdvantage = b.total > 0 ? +(b.advantageSum / b.total).toFixed(4) : 0;
+    });
+
+    persist.totalEvaluated = evaluated;
+    persist.avgPersistence = persistenceCount > 0 ? +(persistenceSum / persistenceCount).toFixed(1) : 0;
+    persist.avgAdvantage = advantageCount > 0 ? +(advantageSum / advantageCount).toFixed(4) : 0;
+    persist.avgEntryAdvantage = persist.avgAdvantage;
+
+    // Best / Worst combo: prioriza conversão de losses, desempata por persistência
+    let bestCombo = null;
+    let worstCombo = null;
+    for (const key in combos) {
+        const cb = combos[key];
+        if (cb.total === 0) continue;
+        if (!bestCombo
+            || cb.conversionPct > bestCombo.conversionPct
+            || (cb.conversionPct === bestCombo.conversionPct && cb.avgPersistence > bestCombo.avgPersistence)) {
+            bestCombo = cb;
+        }
+        if (!worstCombo
+            || cb.conversionPct < worstCombo.conversionPct
+            || (cb.conversionPct === worstCombo.conversionPct && cb.avgPersistence < worstCombo.avgPersistence)) {
+            worstCombo = cb;
+        }
+    }
+
+    window._taxConversionAudit = tax;
+    window._protectedComboStats = combos;
+    window._persistenceStats = persist;
+
+    // CRITÉRIO DE APROVAÇÃO DA OS #006
+    const eliteEdgePp = +(persist.ELITE.protectedWR - persist.FRACA.protectedWR).toFixed(1);
+    const criteria = {
+        rule1_sample200: evaluated >= 200,
+        rule2_conversion10: tax.lossToWinConversionPct >= 10,
+        rule3_advantage005: persist.avgAdvantage > 0.05,
+        rule4_persistence8pp: (persist.ELITE.total > 0 && persist.FRACA.total > 0) ? eliteEdgePp >= 8 : false
+    };
+
+    window._protectedEntrySummary = {
+        evaluated: evaluated,
+        originalWins: originalWins,
+        originalLosses: originalLosses,
+        originalDraws: originalDraws,
+        protectedWins: protectedWins,
+        protectedLosses: protectedLosses,
+        protectedDraws: protectedDraws,
+        originalWR: pct(originalWins, evaluated),
+        protectedWR: pct(protectedWins, evaluated),
+        avgPersistence: persist.avgPersistence,
+        avgEntryAdvantage: persist.avgAdvantage,
+        eliteEdgePp: eliteEdgePp,
+        bestCombo: bestCombo ? bestCombo.combo : null,
+        worstCombo: worstCombo ? worstCombo.combo : null,
+        criteria: criteria,
+        approved: criteria.rule1_sample200 && criteria.rule2_conversion10 && criteria.rule3_advantage005 && criteria.rule4_persistence8pp
+    };
+
+    // Espelho para o dashboard PROTECTED ENTRY LAB (backtest.html)
+    try {
+        if (typeof localStorage !== 'undefined') {
+            localStorage.setItem('vamod_protected_entry_audit', JSON.stringify({
+                generatedAt: new Date().toISOString(),
+                summary: window._protectedEntrySummary,
+                taxConversionAudit: tax,
+                protectedComboStats: combos,
+                persistenceStats: persist,
+                lastSignals: log.filter(x => x && x.resultOriginal).slice(-50)
+            }));
+        }
+    } catch (e) {
+        // Quota excedida: a auditoria em memória permanece válida
+    }
+
+    return window._protectedEntrySummary;
+}
+
+// ETAPA 12: Exportador oficial do Protected Entry Audit (OS #006)
+window._recalcProtectedEntryAudit = _recalcProtectedEntryAudit;
+window._evaluatePendingProtectedSignals = _evaluatePendingProtectedSignals;
+window.exportProtectedEntryAudit = function () {
+    _recalcProtectedEntryAudit();
+    const resultado = {
+        protectedEntryAudit: window._protectedEntryAudit,
+        taxConversionAudit: window._taxConversionAudit,
+        protectedComboStats: window._protectedComboStats,
+        persistenceStats: window._persistenceStats,
+        lastSignals: window._protectedEntryAudit ? window._protectedEntryAudit.slice(-50) : []
+    };
+    console.log(JSON.stringify(resultado, null, 2));
+    return resultado;
+};
+
 // ETAPA 8: Exportador oficial do Timing Engine Audit (OS #005B)
 window._recalcTimingAudit = _recalcTimingAudit;
 window._evaluatePendingTimingSignals = _evaluatePendingTimingSignals;
@@ -1243,6 +1796,8 @@ function renderSignalHUD(ctx, canvas, data, candlesdata, odList, all_cd_info, do
     _evaluatePendingFactorSignals(data);
     // OS #005B: Avalia automaticamente o resultado de Timing Real e Virtual (Shadow Mode)
     _evaluatePendingTimingSignals(data);
+    // OS #006: Avalia automaticamente o resultado do cenário protegido (Shadow Mode)
+    _evaluatePendingProtectedSignals(data);
 
     try {
         const currentClose = +data[0].tick[0].close;
@@ -1813,6 +2368,52 @@ function renderSignalHUD(ctx, canvas, data, candlesdata, odList, all_cd_info, do
         }
 
         // =========================================================================
+        // // TELEMETRIA OS #006: PROTECTED ENTRY ENGINE (SHADOW MODE)
+        // ETAPA 2: Snapshot do sinal original (nenhuma ordem é executada)
+        // =========================================================================
+        if (signalDirection !== 'NEUTRAL' && _protectedLastLoggedSignalCandleId !== candleId) {
+            _protectedLastLoggedSignalCandleId = candleId;
+            _createProtectedCandidate({
+                candleId: candleId,
+                candleTime: data[0].time,
+                direction: signalDirection,
+                score: signalScore,
+                price: currentClose,
+                delta: candleDelta,
+                buyPct: buyPct,
+                sellPct: sellPct,
+                stackBuy: hasStackBuy,
+                stackSell: hasStackSell,
+                vwap: institutionalVWAP,
+                vwapSide: currentClose > institutionalVWAP ? 'ABOVE' : (currentClose < institutionalVWAP ? 'BELOW' : 'AT'),
+                vwapDiffPips: vwapDiffPips,
+                pocZone: pocZone,
+                pocCurr: pocCurr,
+                pocPrev: pocPrev,
+                pipMultiplier: pipMultiplier,
+                combos: {
+                    'Stack+VWAP': (hasStackBuy && currentClose > microVWAP) || (hasStackSell && currentClose < microVWAP),
+                    'Stack+Delta': (hasStackBuy && candleDelta > 5) || (hasStackSell && candleDelta < -5),
+                    'TugOfWar': (signalDirection === 'CALL' ? buyPct >= 65 : sellPct >= 65),
+                    'POC': Boolean(pocZone === 'TOPO' || pocZone === 'FUNDO' || (pocCurr !== null && pocPrev !== null && pocCurr !== pocPrev)),
+                    'Iceberg': Boolean(hasIcebergBuy || hasIcebergSell || isIcebergAbsorbed)
+                }
+            });
+        }
+
+        // ETAPAS 3, 4, 5 e 6: Janela de observação (0s..20s da vela N+1)
+        _sampleProtectedEntryWindow({
+            candleTime: data[0].time,
+            price: currentClose,
+            delta: candleDelta,
+            buyPct: buyPct,
+            sellPct: sellPct,
+            stackBuy: hasStackBuy,
+            stackSell: hasStackSell,
+            vwap: institutionalVWAP
+        });
+
+        // =========================================================================
         // // TELEMETRIA OS #003 - ETAPAS 1 a 7: Auditoria Avançada do Motor Iceberg
         // =========================================================================
         if (Array.isArray(odList) && odList.length > 0) {
@@ -1955,6 +2556,7 @@ function renderSignalHUD(ctx, canvas, data, candlesdata, odList, all_cd_info, do
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
+                        pair: (typeof document !== 'undefined' && document.getElementById('pair')) ? (document.getElementById('pair').getAttribute('data-val') || '') : '',
                         direction: signalDirection,
                         score: signalScore,
                         mode: _sniperMode,

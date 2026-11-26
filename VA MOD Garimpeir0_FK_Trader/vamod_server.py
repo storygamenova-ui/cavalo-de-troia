@@ -41,6 +41,27 @@ DEBUG_TICKS = os.getenv("VAMOD_DEBUG_TICKS", "").strip().lower() in ("1", "true"
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 TICK_LOG_PATH    = Path(os.getenv("VAMOD_TICK_LOG", os.path.join(BASE_DIR, "data", "cryptoidx_ticks.jsonl")))
+# Par de referencia do log de ticks. O stream da Binomo tambem entrega outros
+# ativos (ex.: EURO) quando a pagina troca de par; sem filtro eles caem no
+# mesmo arquivo e contaminam a serie (rate de outro ativo, mesmo JSONL).
+TICK_PAIR = os.getenv("VAMOD_TICK_PAIR", "Z-CRY/IDX")
+# Deduplicacao na escrita: a Binomo reenvia o mesmo payload (mesmo provider_time
+# e rate) com poucos ms de diferenca, e isso duplicava a serie. Na base
+# contaminada 99,9% dos reenvios chegaram em <0,25 s e o maior em <0,5 s,
+# enquanto reenvio legitimo de mercado parado (repeat++) chega a ~0,9 s:
+# a janela de 0,7 s separa os dois casos.
+TICK_DEDUP_WINDOW = float(os.getenv("VAMOD_TICK_DEDUP_WINDOW", "0.7"))
+# Subprocesso sem janela de console: o servidor pode rodar destacado (sem
+# console), e nesse caso cada filho console ganharia uma janela propria -- o
+# supervisor relancando o logger virou janela piscando a cada 10 s.
+CREATE_NO_WINDOW = 0x08000000
+_recent_ticks = {}  # (provider_time, rate) -> instante (time.monotonic) gravado
+# Um arquivo de ticks por par, com um par por vez: o par escolhido na interface
+# (expected_pair) grava no proprio JSONL. O par de referencia historico fica no
+# caminho legado, que backtest/signal_logger/garimpo ja leem; os demais vao para
+# data/ticks/, e nenhum outro ativo entra na mesma serie.
+LEGACY_TICK_PAIR = "Z-CRY/IDX"
+TICK_LOG_DIR = Path(os.getenv("VAMOD_TICK_DIR", os.path.join(BASE_DIR, "data", "ticks")))
 BACKTEST_LOG_PATH = Path(os.path.join(BASE_DIR, "data", "vamod_backtest.jsonl"))
 PUBLIC_FILES = {
     "Vamod_Proxy.html",
@@ -88,12 +109,13 @@ class LiveSimulationManager:
         except Exception as e:
             print(f"[SIMULATOR] Erro ao salvar histórico: {e}")
 
-    def add_simulation(self, sig_id, direction, score, mode, candle_time, entry_price, reasons=None, is_hybrid=False, poc_confluences=None, is_ultra_strict=False, timing_sec=None, is_iceberg_absorbed=False):
+    def add_simulation(self, sig_id, direction, score, mode, candle_time, entry_price, reasons=None, is_hybrid=False, poc_confluences=None, is_ultra_strict=False, timing_sec=None, is_iceberg_absorbed=False, pair=None):
         global LAST_MARKET_RATE
         price = entry_price if (entry_price and float(entry_price) > 0) else (LAST_MARKET_RATE or 0.0)
         now_ts = time.time()
         sim = {
             "id": sig_id,
+            "pair": pair or "",
             "direction": direction,
             "score": score,
             "mode": mode,
@@ -218,6 +240,121 @@ class LiveSimulationManager:
         directional_losses = len(all_losses) - noise_losses
         noise_pct = round((noise_losses / len(all_losses) * 100), 1) if len(all_losses) > 0 else 0.0
 
+        # OS #005C: Segmentação por Faixa de Score e Segundo (Etapas 1 a 7)
+        score_buckets = ["score70_79", "score80_89", "score90_94", "score95_99"]
+
+        def _get_sb(score_val):
+            try:
+                s = float(score_val)
+            except (ValueError, TypeError):
+                s = 0.0
+            if s >= 95:
+                return "score95_99"
+            if s >= 90:
+                return "score90_94"
+            if s >= 80:
+                return "score80_89"
+            return "score70_79"
+
+        score_timing_stats = {sb: {} for sb in score_buckets}
+        score_quality_audit = {sb: {"total": 0, "wins": 0, "losses": 0, "wr": 0.0} for sb in score_buckets}
+        score_noise_audit = {sb: {"total_losses": 0, "noise_losses": 0, "directional_losses": 0, "noise_pct": 0.0} for sb in score_buckets}
+        timing_edge_by_score = {}
+
+        for sb in score_buckets:
+            s_bucket_list = [s for s in self.history if _get_sb(s.get("score")) == sb]
+            b_wins = sum(1 for s in s_bucket_list if s.get("result") == "WIN")
+            b_losses = sum(1 for s in s_bucket_list if s.get("result") == "LOSS")
+            b_tot = b_wins + b_losses
+            score_quality_audit[sb] = {
+                "total": b_tot,
+                "wins": b_wins,
+                "losses": b_losses,
+                "wr": round((b_wins / b_tot * 100), 1) if b_tot > 0 else 0.0
+            }
+
+            b_loss_items = [s for s in s_bucket_list if s.get("result") == "LOSS"]
+            b_noise = sum(1 for s in b_loss_items if s.get("pips_diff") is not None and abs(float(s.get("pips_diff"))) <= 0.05)
+            b_dir = len(b_loss_items) - b_noise
+            score_noise_audit[sb] = {
+                "total_losses": len(b_loss_items),
+                "noise_losses": b_noise,
+                "directional_losses": b_dir,
+                "noise_pct": round((b_noise / len(b_loss_items) * 100), 1) if len(b_loss_items) > 0 else 0.0
+            }
+
+            for sec in (52, 53, 54, 55, 56, 57, 58):
+                s_b_sec = [s for s in s_bucket_list if s.get("timing_sec") == sec]
+                w = sum(1 for s in s_b_sec if s.get("result") == "WIN")
+                l = sum(1 for s in s_b_sec if s.get("result") == "LOSS")
+                t = w + l
+                score_timing_stats[sb][f"sec{sec}"] = {
+                    "total": t,
+                    "wins": w,
+                    "losses": l,
+                    "wr": round((w / t * 100), 1) if t > 0 else 0.0
+                }
+
+            # Edge do Score Bucket
+            s52 = score_timing_stats[sb].get("sec52", {"total": 0, "wins": 0, "wr": 0.0})
+            s_late = [s for s in s_bucket_list if s.get("timing_sec") in (55, 56, 57)]
+            w_l = sum(1 for s in s_late if s.get("result") == "WIN")
+            t_l = sum(1 for s in s_late if s.get("result") in ("WIN", "LOSS"))
+            wr_l = round((w_l / t_l * 100), 1) if t_l > 0 else 0.0
+            timing_edge_by_score[sb] = {
+                "wr_52": s52["wr"],
+                "total_52": s52["total"],
+                "wr_late": wr_l,
+                "total_late": t_l,
+                "edge": round(wr_l - s52["wr"], 1)
+            }
+
+        # Combo Timing Audit (Etapa 5)
+        combo_keys = ['Stack+VWAP', 'Stack+Delta', 'TugOfWar', 'Iceberg', 'Trap', 'POC']
+        combo_timing_audit = {}
+        for ck in combo_keys:
+            def _matches_combo(s, key=ck):
+                reasons_str = " ".join(s.get("reasons", [])) if isinstance(s.get("reasons"), list) else ""
+                if key == 'Stack+VWAP': return 'Stack+VWAP' in reasons_str
+                if key == 'Stack+Delta': return 'Stack+Delta' in reasons_str
+                if key == 'TugOfWar': return 'Tug-of-War' in reasons_str
+                if key == 'Iceberg': return 'Iceberg' in reasons_str or 'Absorção' in reasons_str or s.get("is_iceberg_absorbed", False)
+                if key == 'Trap': return 'Trap' in reasons_str
+                if key == 'POC': return 'POC' in reasons_str or s.get("is_hybrid", False)
+                return False
+
+            c_list = [s for s in self.history if _matches_combo(s)]
+            c_timing = {}
+            for sec in (52, 53, 54, 55, 56, 57, 58):
+                s_c_sec = [s for s in c_list if s.get("timing_sec") == sec]
+                w = sum(1 for s in s_c_sec if s.get("result") == "WIN")
+                l = sum(1 for s in s_c_sec if s.get("result") == "LOSS")
+                t = w + l
+                c_timing[f"sec{sec}"] = {
+                    "total": t,
+                    "wins": w,
+                    "losses": l,
+                    "wr": round((w / t * 100), 1) if t > 0 else 0.0
+                }
+
+            c_52 = [s for s in c_list if s.get("timing_sec") == 52]
+            c_late = [s for s in c_list if s.get("timing_sec") in (55, 56, 57)]
+            w52 = sum(1 for s in c_52 if s.get("result") == "WIN")
+            t52 = sum(1 for s in c_52 if s.get("result") in ("WIN", "LOSS"))
+            wr52 = round((w52 / t52 * 100), 1) if t52 > 0 else 0.0
+            wlate = sum(1 for s in c_late if s.get("result") == "WIN")
+            tlate = sum(1 for s in c_late if s.get("result") in ("WIN", "LOSS"))
+            wrlate = round((wlate / tlate * 100), 1) if tlate > 0 else 0.0
+            c_timing["summary"] = {
+                "total": len(c_list),
+                "wr_52": wr52,
+                "total_52": t52,
+                "wr_late": wrlate,
+                "total_late": tlate,
+                "edge": round(wrlate - wr52, 1)
+            }
+            combo_timing_audit[ck] = c_timing
+
         return {
             "total": total,
             "wins": wins,
@@ -251,7 +388,12 @@ class LiveSimulationManager:
                 "noise_losses": noise_losses,
                 "directional_losses": directional_losses,
                 "noise_pct": noise_pct
-            }
+            },
+            "score_timing_stats": score_timing_stats,
+            "score_quality_audit": score_quality_audit,
+            "score_noise_audit": score_noise_audit,
+            "timing_edge_by_score": timing_edge_by_score,
+            "combo_timing_audit": combo_timing_audit
         }
 
     def get_state(self):
@@ -393,11 +535,33 @@ async def simulation_ticker_loop():
 
 
 LOGGER_PROCESS = None
+LOGGER_DRAIN = []  # tasks que esvaziam stdout/stderr do logger
+
+
+async def _drain_logger_stream(stream, prefix):
+    """Consome um pipe do logger linha a linha.
+
+    create_subprocess_exec com PIPE e sem leitor enche o buffer (~64 KB) e o
+    filho trava no write, sem erro visivel em lugar nenhum. Ler aqui tambem
+    faz a saida do logger aparecer no log do servidor.
+    """
+    try:
+        while True:
+            linha = await stream.readline()
+            if not linha:
+                break
+            texto = linha.decode("utf-8", errors="replace").rstrip()
+            if texto:
+                print(f"{prefix} {texto}")
+    except asyncio.CancelledError:
+        raise
+    except Exception as e:
+        print(f"{prefix} (leitura encerrada: {e})")
 
 
 async def signal_logger_supervisor():
     """Mantém o signal_logger.py rodando continuamente em background (POC Engine)."""
-    global LOGGER_PROCESS
+    global LOGGER_PROCESS, LOGGER_DRAIN
     import sys
     script_path = os.path.join(BASE_DIR, "signal_logger.py")
     await asyncio.sleep(2)
@@ -411,23 +575,60 @@ async def signal_logger_supervisor():
                     except Exception:
                         pass
                 print("[SUPERVISOR] 🔄 Iniciando signal_logger.py em tempo real (POC Engine)...")
+                # Fecha os leitores da instancia anterior antes de trocar de processo.
+                for tarefa in LOGGER_DRAIN:
+                    if not tarefa.done():
+                        tarefa.cancel()
                 LOGGER_PROCESS = await asyncio.create_subprocess_exec(
                     sys.executable, script_path,
                     stdout=asyncio.subprocess.PIPE,
                     stderr=asyncio.subprocess.PIPE,
-                    cwd=BASE_DIR
+                    cwd=BASE_DIR,
+                    creationflags=CREATE_NO_WINDOW,
                 )
+                LOGGER_DRAIN = [
+                    asyncio.create_task(_drain_logger_stream(LOGGER_PROCESS.stdout, "[LOGGER]")),
+                    asyncio.create_task(_drain_logger_stream(LOGGER_PROCESS.stderr, "[LOGGER ERRO]")),
+                ]
             await asyncio.sleep(10)
         except Exception as e:
             print(f"[SUPERVISOR] Erro no supervisor de POC: {e}")
             await asyncio.sleep(15)
 
 
-def log_market_message(message):
+def _tick_log_path(pair):
+    """Arquivo de ticks do par: legado para Z-CRY/IDX, um por par no resto."""
+    if pair == LEGACY_TICK_PAIR:
+        return TICK_LOG_PATH
+    bruto = str(pair or "sem_par")
+    slug = "".join(c if (c.isalnum() or c in "-_") else "_" for c in bruto).strip("_")
+    return TICK_LOG_DIR / (slug + ".jsonl")
+
+
+def _prune_recent_ticks(now_monotonic):
+    """Descarta do cache de deduplicacao as chaves ja fora da janela."""
+    if len(_recent_ticks) <= 64:
+        return
+    limite = now_monotonic - TICK_DEDUP_WINDOW
+    for chave in [c for c, gravado_em in _recent_ticks.items() if gravado_em < limite]:
+        del _recent_ticks[chave]
+
+
+def log_market_message(message, expected_pair=None):
     """
     Salva ticks com a precisao EXATA que a Binomo envia: o rate e gravado como
     veio no JSON, sem conversao para float. Diagnostico de precisao decimal sob
     demanda: VAMOD_DEBUG_TICKS=1.
+
+    Um par por vez, um arquivo por par: o par escolhido (expected_pair) ou o par
+    de referencia (TICK_PAIR) vai para o seu proprio JSONL -- o par de referencia
+    historico em data/cryptoidx_ticks.jsonl, os demais em data/ticks/<par>.jsonl.
+    Ativo de outro par no payload e descartado, entao duas series nunca se
+    misturam.
+
+    Reenvio do mesmo payload (mesmo provider_time e rate) dentro de
+    TICK_DEDUP_WINDOW e descartado, para a serie nao ganhar linha duplicada.
+    Retorna quantas linhas foram realmente gravadas.
     """
     try:
         # json.loads preserva o literal do "rate" -- nenhuma conversao aqui.
@@ -435,6 +636,12 @@ def log_market_message(message):
         assets = payload.get("data", [{}])[0].get("assets", [])
         if not assets:
             return
+
+        # Saneamento: descarta qualquer ativo que nao seja o par de referencia.
+        wanted = expected_pair or TICK_PAIR
+        assets = [a for a in assets if a.get("ric") == wanted]
+        if not assets:
+            return 0
 
         # Diagnostico de precisao: compara o literal "rate" do JSON com o valor
         # apos o parse. Custa uma regex por tick, por isso so roda com
@@ -453,12 +660,24 @@ def log_market_message(message):
                 if decimals_json != decimals_parsed:
                     print("[DEBUG TICKS] ATENCAO: precisao alterada no parse")
 
-        TICK_LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
         global LAST_MARKET_RATE
-        with TICK_LOG_PATH.open("a", encoding="utf-8") as log_file:
+        agora_mono = time.monotonic()
+        _prune_recent_ticks(agora_mono)
+        escritos = 0
+        # Ja filtrado: todos os assets sao do par escolhido neste momento.
+        caminho = _tick_log_path(wanted)
+        caminho.parent.mkdir(parents=True, exist_ok=True)
+        with caminho.open("a", encoding="utf-8") as log_file:
             for asset in assets:
+                chave = (wanted, asset.get("provider_time"), asset.get("rate"))
+                gravado_em = _recent_ticks.get(chave)
+                if gravado_em is not None and agora_mono - gravado_em <= TICK_DEDUP_WINDOW:
+                    continue
+                _recent_ticks[chave] = agora_mono
                 rate_val = asset.get("rate")
-                if rate_val is not None:
+                # Simulador e sinais usam o par de referencia: rate de outro par
+                # nao pode entrar neles.
+                if wanted == TICK_PAIR and rate_val is not None:
                     try:
                         LAST_MARKET_RATE = float(rate_val)
                         SIMULATOR.check_expirations(LAST_MARKET_RATE)
@@ -477,7 +696,8 @@ def log_market_message(message):
                 }
                 # Serializa com separadores compactos, sem espaços
                 log_file.write(json.dumps(record, ensure_ascii=True, allow_nan=False, separators=(',', ':')) + "\n")
-        return len(assets)
+                escritos += 1
+        return escritos
     except (TypeError, ValueError, OSError, IndexError, KeyError):
         return 0
 
@@ -686,12 +906,19 @@ async def proxy_to_binomo(client_ws):
         async with websockets.connect(BINOMO_WS, additional_headers=headers) as binomo_ws:
             print("[WS] Binomo conectado!")
             await client_ws.send(json.dumps({"type": "auth_ok"}))
+            # Par que a pagina assinou neste socket: os ticks vao para o arquivo
+            # desse par, e de mais nenhum. Antes do subscribe nao ha stream; com
+            # None o log usa o par de referencia (TICK_PAIR).
+            par_assinado = {"par": None}
+
             async def fwd(src, dst, label):
                 try:
                     async for msg in src:
                         print(f"[WS] {label}: {str(msg)[:80]}")
                         if label == "<-":
-                            log_market_message(msg)
+                            log_market_message(msg, expected_pair=par_assinado["par"])
+                        elif isinstance(msg, str) and msg.startswith("subscribe:"):
+                            par_assinado["par"] = msg.split(":", 1)[1].strip() or None
                         await dst.send(msg)
                 except Exception:
                     pass
@@ -777,7 +1004,7 @@ async def headless_collect(pair, token=None, device_id=None):
                         await ws.send(f"subscribe:{pair}")
                         continue
 
-                    novos = log_market_message(msg)
+                    novos = log_market_message(msg, expected_pair=pair)
                     if not novos:
                         continue
 
@@ -1032,6 +1259,7 @@ async def process_http(reader, writer):
                 is_ultra_strict = bool(payload.get("is_ultra_strict", False))
                 is_iceberg_absorbed = bool(payload.get("is_iceberg_absorbed", False))
                 timing_sec = payload.get("timing_sec")
+                pair = str(payload.get("pair", "") or "").strip()
 
                 SIMULATOR.add_simulation(
                     sig_id=sig_id,
@@ -1045,7 +1273,8 @@ async def process_http(reader, writer):
                     poc_confluences=poc_confluences,
                     is_ultra_strict=is_ultra_strict,
                     timing_sec=timing_sec,
-                    is_iceberg_absorbed=is_iceberg_absorbed
+                    is_iceberg_absorbed=is_iceberg_absorbed,
+                    pair=pair
                 )
 
                 # 2. Se a auto-execução física estiver ligada, despacha para a ponte stealth
@@ -1132,6 +1361,24 @@ async def process_http(reader, writer):
                 await send_json(writer, "500 Internal Server Error", {"error": str(e)}, cors=True)
             return
 
+        # ── API: POST /api/backtest/clear (Zera backtest_results.json) ────
+        if method == "POST" and file_path_url == "/api/backtest/clear":
+            bt_path = os.path.join(BASE_DIR, "data", "backtest_results.json")
+            empty_bt = {
+                "overall": {"wins": 0, "losses": 0, "win_rate": 0.0},
+                "by_setup": {k: {"wins": 0, "losses": 0, "win_rate": 0.0} for k in ("A", "B", "C", "D", "triple")},
+                "by_hour": {},
+                "by_day_of_week": {},
+                "signals_log": []
+            }
+            try:
+                with open(bt_path, "w", encoding="utf-8") as f:
+                    json.dump(empty_bt, f, ensure_ascii=False, indent=2)
+                await send_json(writer, "200 OK", {"ok": True, "message": "backtest zerado"}, cors=True)
+            except Exception as e:
+                await send_json(writer, "500 Internal Server Error", {"ok": False, "error": str(e)}, cors=True)
+            return
+
         # ── API: POST /api/backtest/run (roda o motor de backtest) ────────
         if method == "POST" and file_path_url == "/api/backtest/run":
             import sys
@@ -1141,7 +1388,8 @@ async def process_http(reader, writer):
                     sys.executable, engine_path,
                     stdout=asyncio.subprocess.PIPE,
                     stderr=asyncio.subprocess.PIPE,
-                    cwd=BASE_DIR
+                    cwd=BASE_DIR,
+                    creationflags=CREATE_NO_WINDOW,
                 )
                 stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=120)
                 ok_run = proc.returncode == 0
@@ -1162,6 +1410,16 @@ async def process_http(reader, writer):
             await send_json(writer, "200 OK", data, cors=True)
             return
 
+        # ── API: POST /api/poc-signals/clear (Zera histórico de POC) ──
+        if method == "POST" and file_path_url == "/api/poc-signals/clear":
+            poc_file = Path(os.path.join(BASE_DIR, "data", "sinais_hipoteticos.jsonl"))
+            try:
+                poc_file.write_text("", encoding="utf-8")
+                await send_json(writer, "200 OK", {"ok": True, "message": "historico POC resetado"}, cors=True)
+            except Exception as e:
+                await send_json(writer, "500 Internal Server Error", {"ok": False, "error": str(e)}, cors=True)
+            return
+
         # ── API: POST /api/poc-signals/run (Reprocessa histórico de POC) ──
         if method == "POST" and file_path_url == "/api/poc-signals/run":
             import sys
@@ -1171,7 +1429,8 @@ async def process_http(reader, writer):
                     sys.executable, logger_script, "--history",
                     stdout=asyncio.subprocess.PIPE,
                     stderr=asyncio.subprocess.PIPE,
-                    cwd=BASE_DIR
+                    cwd=BASE_DIR,
+                    creationflags=CREATE_NO_WINDOW,
                 )
                 stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=180)
                 ok_run = proc.returncode == 0

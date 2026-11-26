@@ -137,47 +137,211 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
             }
         }
 
-        // Converte para odList aplicando filtros ativos
-        for (let lvl of liveLevelsMap.values()) {
-            if (window.odinak_min_delta_on === 1 && Math.abs(lvl.delta) < window.odinak_min_delta) continue;
-            if (window.odinak_active_on === 1 && lvl.lastSeen > window.odinak_active_candles) continue;
-            if (lvl.totalVol > 0) {
-                odList.push(lvl);
+        // =========================================================================
+        // FASE 1: DOM independente da vela — ladder contínuo de 50 níveis
+        // Acumula por preço ao longo dos candles (uma vez por vela nova) e gera
+        // 50 níveis de preço centrados no preço atual, mesmo com volume 0.
+        // =========================================================================
+        if (!window._vamod_dom_accum) window._vamod_dom_accum = new Map();
+
+        // Identifica a vela pelo seu tempo de abertura (muda só quando a vela vira),
+        // evitando dupla contagem a cada tick/frame.
+        const candleKey = (data && data[0] && data[0].time !== undefined)
+            ? String(data[0].time)
+            : ((data && data[0] && data[0].tick && data[0].tick[0])
+                ? (data[0].tick[0].provider_time || data[0].tick[0].created_at || null)
+                : null);
+
+        // Acumula por preço de forma incremental (sem dupla contagem):
+        // armazena snapshot do candle atual e adiciona apenas o delta de cada frame.
+        if (!window._vamod_dom_current_snapshot) window._vamod_dom_current_snapshot = new Map();
+        const snap = window._vamod_dom_current_snapshot;
+
+        if (candleKey && candleKey !== window._vamod_dom_last_candle_key) {
+            // Nova vela: aplica Rolling Decay (0.55x) no acumulado antigo para eliminar volume fóssil
+            for (const [k, acc] of window._vamod_dom_accum) {
+                acc.buyVal *= 0.55;
+                acc.sellVal *= 0.55;
+                acc.totalVol *= 0.55;
+                acc.delta = acc.buyVal + acc.sellVal;
+                if (acc.totalVol < 0.5) {
+                    window._vamod_dom_accum.delete(k);
+                }
+            }
+            snap.clear();
+            window._vamod_dom_last_candle_key = candleKey;
+        }
+
+        // =========================================================================
+        // TAPE REAL-TIME 15s: Velocidade da Fita, Delta Recente e Amplitude da Vela
+        // =========================================================================
+        let tapeBuy15 = 0, tapeSell15 = 0, tapeCount15 = 0;
+        if (data && data[0] && data[0].tick && data[0].tick.length > 1) {
+            const ticks0 = data[0].tick;
+            const latestMs = Date.parse(ticks0[0].provider_time || ticks0[0].created_at || '') || Date.now();
+            const cutoffMs = latestMs - 15000;
+            const chrono15 = [];
+            for (let i = 0; i < ticks0.length; i++) {
+                const tMs = Date.parse(ticks0[i].provider_time || ticks0[i].created_at || '');
+                if (tMs && tMs < cutoffMs) break;
+                chrono15.push(+ticks0[i].close);
+            }
+            chrono15.reverse();
+            let dir15 = chrono15.length > 1 && chrono15[1] < chrono15[0] ? 'S' : 'B';
+            for (let i = 1; i < chrono15.length; i++) {
+                if (chrono15[i] > chrono15[i - 1]) dir15 = 'B';
+                else if (chrono15[i] < chrono15[i - 1]) dir15 = 'S';
+                if (dir15 === 'B') tapeBuy15++;
+                else tapeSell15++;
+                tapeCount15++;
+            }
+        }
+        const tapeTotal15 = tapeBuy15 + tapeSell15;
+        const cHighNow = (data && data[0]) ? Number(data[0].high || data[0].max || 0) : 0;
+        const cLowNow = (data && data[0]) ? Number(data[0].low || data[0].min || 0) : 0;
+        window._vamod_dom_tape = {
+            delta15s: tapeBuy15 - tapeSell15,
+            buyPct15s: tapeTotal15 > 0 ? Math.round((tapeBuy15 / tapeTotal15) * 100) : 50,
+            tapeSpeed: Number((tapeCount15 / 15).toFixed(2)),
+            ticks15s: tapeCount15,
+            candleRange: Math.max(0, cHighNow - cLowNow)
+        };
+
+        for (const [pKey, lvl] of liveLevelsMap) {
+            const prev = snap.get(pKey) || { buyVal: 0, sellVal: 0, totalVol: 0, count: 0, lastSeen: 0, isCoincident: false };
+            const dB = (lvl.buyVal || 0) - (prev.buyVal || 0);
+            const dS = (lvl.sellVal || 0) - (prev.sellVal || 0);
+            const dT = (lvl.totalVol || 0) - (prev.totalVol || 0);
+            if (dB !== 0 || dS !== 0 || dT !== 0) {
+                const acc = window._vamod_dom_accum.get(pKey) || {
+                    price: pKey, buyVal: 0, sellVal: 0, totalVol: 0, delta: 0,
+                    count: 0, lastSeen: (lvl.lastSeen !== undefined ? lvl.lastSeen : 0), isCoincident: false
+                };
+                acc.buyVal += dB;
+                acc.sellVal += dS;
+                acc.totalVol += dT;
+                acc.delta = acc.buyVal + acc.sellVal;
+                acc.count = Math.max(acc.count || 0, lvl.count || 1);
+                if (lvl.lastSeen !== undefined) acc.lastSeen = lvl.lastSeen;
+                acc.isCoincident = acc.isCoincident || !!lvl.isCoincident;
+                window._vamod_dom_accum.set(pKey, acc);
+            }
+            snap.set(pKey, {
+                buyVal: (lvl.buyVal || 0),
+                sellVal: (lvl.sellVal || 0),
+                totalVol: (lvl.totalVol || 0),
+                count: (lvl.count || 1),
+                lastSeen: (lvl.lastSeen !== undefined ? lvl.lastSeen : 0),
+                isCoincident: !!lvl.isCoincident
+            });
+        }
+
+        let currentCloseLive = 0;
+        if (data && data[0]) {
+            if (data[0].tick && data[0].tick[0] && data[0].tick[0].close !== undefined) currentCloseLive = +data[0].tick[0].close;
+            else if (data[0].close !== undefined) currentCloseLive = +data[0].close;
+            else if (data[0].open !== undefined) currentCloseLive = +data[0].open;
+        }
+        if (currentCloseLive > 0) window._vamod_dom_last_close = currentCloseLive;
+        else if (window._vamod_dom_last_close) currentCloseLive = window._vamod_dom_last_close;
+
+        // Poda entradas muito distantes do preço atual (mantém mapa enxuto)
+        if (currentCloseLive > 0 && window._vamod_dom_accum.size > 0) {
+            let stepGuess = currentCloseLive * 0.0001;
+            if (candlesdata && candlesdata[0] && candlesdata[0].length > 1) {
+                const ps = candlesdata[0].map(r => +r[0]).sort((a, b) => a - b);
+                const ds = [];
+                for (let i = 1; i < ps.length; i++) if (ps[i] - ps[i - 1] > 0) ds.push(ps[i] - ps[i - 1]);
+                ds.sort((a, b) => a - b);
+                if (ds.length) stepGuess = ds[Math.floor(ds.length / 2)] || stepGuess;
+            }
+            const maxDist = Math.max(stepGuess * 250, currentCloseLive * 0.05);
+            for (const [k] of window._vamod_dom_accum) {
+                if (Math.abs(+k - currentCloseLive) > maxDist) window._vamod_dom_accum.delete(k);
             }
         }
 
-        // 3. Ordenação & Auto-Centering (16 níveis centralizados no preço atual)
-        const TARGET_LEVELS = 16;
-        if (window.odinak_sort_delta === 1) {
-            odList.sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta));
-            if (odList.length > TARGET_LEVELS) odList.length = TARGET_LEVELS;
-        } else {
-            odList.sort((a, b) => Number(b.price) - Number(a.price));
-            if (odList.length > TARGET_LEVELS) {
-                let activePrice = (data[0] && data[0].tick && data[0].tick[0]) ? +data[0].tick[0].close : 0;
-                let bestIdx = 0;
-                let minDiff = Infinity;
-                for (let k = 0; k < odList.length; k++) {
-                    let diff = Math.abs(Number(odList[k].price) - activePrice);
-                    if (diff < minDiff) {
-                        minDiff = diff;
-                        bestIdx = k;
-                    }
-                }
-                let startIdx = Math.max(0, bestIdx - Math.floor(TARGET_LEVELS / 2));
-                if (startIdx + TARGET_LEVELS > odList.length) {
-                    startIdx = Math.max(0, odList.length - TARGET_LEVELS);
-                }
-                odList = odList.slice(startIdx, startIdx + TARGET_LEVELS);
+        // Passo de preço para o ladder contínuo (derivado dos buckets atuais ou do histórico)
+        let domStep = currentCloseLive > 0 ? currentCloseLive * 0.0001 : 1;
+        if (candlesdata && candlesdata[0] && candlesdata[0].length > 1) {
+            const ps = candlesdata[0].map(r => +r[0]).sort((a, b) => a - b);
+            const ds = [];
+            for (let i = 1; i < ps.length; i++) if (ps[i] - ps[i - 1] > 0) ds.push(ps[i] - ps[i - 1]);
+            ds.sort((a, b) => a - b);
+            if (ds.length) domStep = ds[Math.floor(ds.length / 2)] || domStep;
+        } else if (window._vamod_dom_accum.size > 1) {
+            const ps = Array.from(window._vamod_dom_accum.keys()).map(Number).sort((a, b) => a - b);
+            const ds = [];
+            for (let i = 1; i < ps.length; i++) if (ps[i] - ps[i - 1] > 0) ds.push(ps[i] - ps[i - 1]);
+            ds.sort((a, b) => a - b);
+            if (ds.length) domStep = ds[Math.floor(ds.length / 2)] || domStep;
+        }
+        if (!domStep || domStep <= 0) domStep = currentCloseLive > 0 ? currentCloseLive * 0.0001 : 1;
+
+        const fmt = window.fmtPrice ? window.fmtPrice : (v => String(v));
+        const TARGET_LEVELS = 50;
+
+        // Gera 50 níveis contínuos centrados no preço atual (mesmo com volume 0)
+        let centerPrice = currentCloseLive > 0
+            ? currentCloseLive
+            : (window._vamod_dom_accum.size > 0
+                ? (Array.from(window._vamod_dom_accum.keys()).map(Number).reduce((a, b) => a + b, 0) / window._vamod_dom_accum.size)
+                : 0);
+        let startPrice = centerPrice - Math.floor(TARGET_LEVELS / 2) * domStep;
+        const generatedKeys = [];
+        const seenKeys = new Set();
+        let guard = 0;
+        while (generatedKeys.length < TARGET_LEVELS && guard < TARGET_LEVELS * 10) {
+            guard++;
+            const p = startPrice + generatedKeys.length * domStep;
+            const key = fmt(p);
+            if (!seenKeys.has(key)) {
+                seenKeys.add(key);
+                generatedKeys.push(key);
+            } else {
+                // evita duplicata avançando meio passo
+                startPrice += domStep * 0.5;
             }
         }
+
+        odList = [];
+        for (const key of generatedKeys) {
+            const acc = window._vamod_dom_accum.get(key);
+            if (acc) {
+                odList.push({
+                    price: key,
+                    buyVal: acc.buyVal,
+                    sellVal: acc.sellVal,
+                    totalVol: acc.totalVol,
+                    delta: acc.delta,
+                    count: acc.count || 1,
+                    lastSeen: (acc.lastSeen !== undefined ? acc.lastSeen : 0),
+                    isCoincident: !!acc.isCoincident
+                });
+            } else {
+                odList.push({
+                    price: key,
+                    buyVal: 0,
+                    sellVal: 0,
+                    totalVol: 0,
+                    delta: 0,
+                    count: 0,
+                    lastSeen: 99,
+                    isCoincident: false
+                });
+            }
+        }
+
+        // Mantém ordenação por preço (maior -> menor) para render/auto-centering
+        odList.sort((a, b) => Number(b.price) - Number(a.price));
 
         // 4. Pulling & Stacking History Tracker
         if (!window._vamod_dom_hist) window._vamod_dom_hist = {};
         for (let e of odList) {
             let prev = window._vamod_dom_hist[e.price];
             if (prev !== undefined) {
-                e.deltaStack = e.totalVol - prev.vol;
+                const diffVol = Math.round(e.totalVol - prev.vol);
+                e.deltaStack = Math.abs(diffVol) >= 2 ? diffVol : 0;
             } else {
                 e.deltaStack = 0;
             }
@@ -186,8 +350,12 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
 
         // 5. Iceberg / Extreme Absorption Detection & Thin Book Shield (Item 2)
         let totalDomVol = 0;
-        for (let e of odList) totalDomVol += e.totalVol;
-        let avgLvlVol = odList.length > 0 ? (totalDomVol / odList.length) : 0;
+        let activeLevels = 0;
+        for (let e of odList) {
+            totalDomVol += e.totalVol;
+            if (e.totalVol > 0) activeLevels++;
+        }
+        let avgLvlVol = activeLevels > 0 ? (totalDomVol / activeLevels) : 0;
         const isThinBook = totalDomVol < 15;
         window._vamod_dom_liquidity = {
             totalVol: totalDomVol,
@@ -196,7 +364,23 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
         };
 
         for (let e of odList) {
-            e.isIceberg = (e.totalVol >= 12 && e.totalVol >= avgLvlVol * 2.0);
+            // Fase 2: classificação de comportamento por nível (badges)
+            // MANIP: absorção escondida (iceberg) ou alto volume com delta pequeno
+            // ACUM:  alto volume balanceado (delta ~ 0) — acumulação
+            // PROT:  defesa direcional dominante (delta forte na direção do nível)
+            const tv = e.totalVol || 0;
+            const dv = Math.abs(e.delta || 0);
+            const ratio = tv > 0 ? dv / tv : 0;
+            e.isIceberg = (tv >= 12 && tv >= avgLvlVol * 2.0 && ratio < 0.45);
+            if (e.isIceberg) {
+                e.tag = 'MANIP';
+            } else if (tv >= Math.max(8, avgLvlVol * 1.5) && ratio < 0.35) {
+                e.tag = 'ACUM';
+            } else if (tv >= Math.max(6, avgLvlVol * 0.8) && ratio >= 0.6) {
+                e.tag = 'PROT';
+            } else {
+                e.tag = null;
+            }
         }
 
         // Destaque de linhas no footprint (odinak_highlight_line)
@@ -238,7 +422,7 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
 
         // --- Renderização Visual do Painel DOM Permanente ---
         if (odList.length > 0) {
-            const ROW_H     = 20;
+            const ROW_H     = 16;
             const COL_ROW   = 18;
             const TUG_BAR_H = 14;
             const PAD_X     = 12;
@@ -493,10 +677,22 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
                 ctx.fillStyle = isBear ? '#f54343' : '#3afd60';
                 ctx.fillText(dStr, pillX + pillW / 2, textY);
 
-                // 5. FLOW / TAGS (Stack + ICE) - centralizado
+                // 5. FLOW / TAGS (Stack + ICE + badges MANIP/ACUM/PROT) - centralizado
                 ctx.textAlign = 'center';
                 const tagCenterX = panelX + PAD_X + COL_TAGS_X + COL_TAGS_W / 2;
-                if (e.isIceberg) {
+                const badgeColor = e.tag === 'MANIP' ? { bg: 'rgba(249,115,22,0.25)', fg: '#fb923c' }
+                                 : e.tag === 'ACUM'  ? { bg: 'rgba(56,189,248,0.25)', fg: '#38bdf8' }
+                                 : e.tag === 'PROT'  ? { bg: 'rgba(58,253,96,0.25)', fg: '#3afd60' }
+                                 : null;
+                if (badgeColor) {
+                    ctx.fillStyle = badgeColor.bg;
+                    ctx.beginPath();
+                    ctx.roundRect(tagCenterX - 22, rowTop + 2, 44, ROW_H - 4, 3);
+                    ctx.fill();
+                    ctx.fillStyle = badgeColor.fg;
+                    ctx.font = 'bold 8px "Segoe UI", Arial';
+                    ctx.fillText(e.tag, tagCenterX, textY);
+                } else if (e.isIceberg) {
                     ctx.fillStyle = 'rgba(245,158,11,0.25)';
                     ctx.beginPath();
                     ctx.roundRect(tagCenterX - 18, rowTop + 2, 36, ROW_H - 4, 3);
@@ -519,7 +715,9 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
             }
 
             // Preço atual linha de referência
-            const currentClose2 = data[0]?.tick?.[0]?.close;
+            const currentClose2 = (data && data[0] && data[0].tick && data[0].tick[0] && data[0].tick[0].close !== undefined)
+                ? data[0].tick[0].close
+                : ((data && data[0] && data[0].close !== undefined) ? data[0].close : window._vamod_dom_last_close);
             if (currentClose2 && odList.length >= 2) {
                 const topPrice    = parseFloat(odList[0].price);
                 const bottomPrice = parseFloat(odList[odList.length - 1].price);

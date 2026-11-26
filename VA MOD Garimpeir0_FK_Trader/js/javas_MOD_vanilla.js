@@ -773,6 +773,7 @@ const Sign = function () {
         buyErrorCount = 0,
         sub_bin,
         sub_uid,
+        binomoSubscribedPair = null,
         isCollecting = false,
         glob_hour,
         glob_min,
@@ -2582,6 +2583,7 @@ const Sign = function () {
             };
 
             websocket.onclose = function () {
+                if (currentPlatform === 'Binomo') binomoSubscribedPair = null;
                 updateWsStatus('error');
                 main.reconnectDelay = Math.min((main.reconnectDelay || 1000) * 2, 30000);
                 console.log(`Conexão fechada... Reconectando em ${main.reconnectDelay / 1000}s`);
@@ -2603,6 +2605,7 @@ const Sign = function () {
                 if (currentPlatform === 'Binomo') {
                     if (parsed.type === 'auth_ok') {
                         websocket.send('subscribe:' + pairName);
+                        binomoSubscribedPair = pairName;
                         console.log('Proxy autenticado; subscribe:' + pairName);
                         return;
                     }
@@ -2714,26 +2717,28 @@ const Sign = function () {
                 websocket.send('{"ticks_history":"' + pairName + '","style":"ticks","end":"latest","count":20,"subscribe":1,"req_id":1,"passthrough":{}}');
             }
             if (currentPlatform === 'Binomo') {
-                console.log('Binomo reconnect');
-                if (sub_bin === 'undefined') {
-                    if (websocket.readyState === WebSocket.OPEN) {
-                        websocket.close();
-                        websocket = new WebSocket(VAMOD_PROXY_WS);
-                    }
-                    websocket.onopen = function () {
-                        // Passo 1: segredo de sessão (obrigatório antes do auth)
-                        websocket.send(JSON.stringify({ type: 'session', secret: VAMOD_WS_SECRET }));
-                        // Passo 2: credenciais Binomo
-                        websocket.send(JSON.stringify({ type: 'auth', token: '', deviceId: '' }));
-                        console.log('Autenticando via proxy (reconexão)');
-                    };
+                // O proxy repassa "unsubscribe:"/"subscribe:" crus para a Binomo e
+                // nao confirma o cancelamento: reenviar subscribe no mesmo socket
+                // deixava duas assinaturas ativas e cada tick chegava em dobro.
+                // Agora a assinatura e unica por socket: mesmo par reaproveita a
+                // assinatura atual; par diferente reabre o socket do zero (com
+                // todos os handlers, inclusive o onmessage).
+                const socketAberto = websocket && websocket.readyState === WebSocket.OPEN;
+                if (socketAberto && binomoSubscribedPair === pairName) {
+                    console.log('Binomo: par ja assinado (' + pairName + '); socket mantido');
                 } else {
-                    // Usar main.data.pair se disponível, senão usar pairName
-                    const pairToUse = main.data && main.data.pair ? main.data.pair : pairName;
-                    websocket.send('unsubscribe:' + pairToUse);
-                    console.log('unsubscribe:' + pairToUse);
-                    websocket.send('subscribe:' + pairName);
-                    console.log('subscribe:' + pairName);
+                    console.log('Binomo: reabrindo socket para assinar ' + pairName);
+                    if (websocket) {
+                        // Sem handlers antigos: o onclose nao pode agendar uma
+                        // reconexao paralela enquanto o novo socket abre.
+                        websocket.onopen = null;
+                        websocket.onmessage = null;
+                        websocket.onclose = null;
+                        try { websocket.close(); } catch (e) { /* ja fechado */ }
+                    }
+                    websocket = null;
+                    sub_bin = 'undefined';
+                    main.connectWebSocket(pairName, barSize);
                 }
             }
             duplicateCount = 0;
@@ -3269,7 +3274,7 @@ const Sign = function () {
     // Adicionar versão
     let versionLink = document.createElement('a');
     let versionLabel = document.createElement('LABEL');
-    versionLabel.textContent = ' Ver 0.0.9.3 (Timing Intelligence Audit V2 OS #005C) ';
+    versionLabel.textContent = ' Ver 0.0.9.4 (Protected Entry Lab OS #006) ';
     versionLabel.style.right = '15px';
     versionLabel.style.bottom = '5px';
     versionLabel.style.position = 'absolute';

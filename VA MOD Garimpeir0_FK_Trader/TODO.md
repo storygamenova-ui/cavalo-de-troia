@@ -1,8 +1,47 @@
 # TODO VAMOD
 
-Atualizado em: 2026-11-25 (Sessão #33 -- OS #005C Timing Intelligence Audit V2)
+Atualizado em: 2026-11-25 (Sessão #34 -- OS #006 Protected Entry Engine · Shadow Mode)
 
 ## Status atual
+
+v0.0.9.4 (Protected Entry Engine — OS #006 · Shadow Mode) — Pesquisa arquitetural de PREÇO DE ENTRADA:
+1. **Zero Alteração Operacional**: `signalDirection`, `callScore`, `putScore`, `Ghost Sniper`, `AutoSniper`, `HUD`, `/api/signal` e `isEntryWindow` 100% INTOCADOS. Nenhuma ordem real é executada.
+2. **Snapshot do Sinal (`window._protectedEntryAudit`, FIFO 1000)**: Registra `signalId`, direção, score, `signalPrice`, `candleNClose`, `deltaN`, `buyPctN`, stacking, `pocContext`, `vwapSide`, combos e status do ciclo sombra.
+3. **Janela de Observação (0s a 20s da vela N+1)**: Amostragem contínua de preço, delta, buy/sell %, stacking e VWAP; série compacta de até 20 amostras por sinal.
+4. **Persistence Score (0 a 100)**: Delta +25, Stacking +25, VWAP +20, DOM +20, direção não virou +10 (fator persistiu quando alinhado em ≥ 80% das amostras).
+5. **Taxa Protegida & Entry Advantage**: CALL = menor preço observado; PUT = maior preço observado; advantage em unidades de preço e em pips.
+6. **Simulação Paralela (`resultOriginal` vs `resultProtected`)**: Mesmo fechamento da vela N+1, entradas diferentes. Nenhuma ordem é enviada.
+7. **Tax Conversion Audit (`window._taxConversionAudit`)**: `lossesTurnedWins`, `winsTurnedLosses`, `unchangedWins`, `unchangedLosses`.
+8. **Persistence Classification & Combo Stats**: `ELITE` (≥80), `FORTE` (60-79), `FRACA` (<60) e `window._protectedComboStats` (Stack+VWAP, Stack+Delta, TugOfWar, POC, Iceberg).
+9. **Dashboard PROTECTED ENTRY LAB (`backtest.html`)**: Nova aba com os 5 indicadores, checklist automático das 4 regras de aprovação e tabelas de classificação/combos/últimos sinais.
+10. **Exportador Oficial (`window.exportProtectedEntryAudit()`)**: Retorna `protectedEntryAudit`, `taxConversionAudit`, `protectedComboStats`, `persistenceStats` e `lastSignals`.
+Sintaxe validada com `node --check` e testes de fumaça do ciclo completo (snapshot → janela → persistência → simulação → conversão).
+
+---
+
+## Sessão #34 (2026-11-25) -- Ordem de Serviço #006: Protected Entry Engine (Shadow Mode) (v0.0.9.4)
+
+- [x] **Instrumentação Shadow Mode OS #006 (`js/modules/signal_hud.js`)**:
+  - Criado `window._protectedEntryAudit` (FIFO 1000) com snapshot completo do sinal original (direção, score, `signalPrice`, `deltaN`, `buyPctN`, stacking, `pocContext`, `vwapSide`, combos).
+  - Implementada janela de observação dos primeiros 20s da vela N+1 com amostragem de preço, delta, buy/sell %, stacking, VWAP e DOM.
+  - Implementado `persistenceScore` (0-100) com classificação `ELITE` / `FORTE` / `FRACA`.
+  - Implementada taxa protegida (menor preço em CALL, maior em PUT) e `entryAdvantage` em unidades de preço e em pips.
+  - Implementada simulação paralela `resultOriginal` vs `resultProtected` no fechamento da vela N+1.
+  - Criados `window._taxConversionAudit`, `window._protectedComboStats` e `window._persistenceStats`.
+  - Criado `window.exportProtectedEntryAudit()` e espelho em `localStorage` (`vamod_protected_entry_audit`) para o dashboard.
+  - Zero alterações em scores, thresholds, timing de entrada, payloads da API ou regras operacionais.
+
+- [x] **Dashboard PROTECTED ENTRY LAB (`backtest.html`)**:
+  - Nova aba `🛡️ PROTECTED ENTRY LAB (OS #006)` com Persistence Avg, Entry Advantage Avg, Loss→Win Conversion, Best Combo e Worst Combo.
+  - Checklist automático das 4 regras de aprovação (amostra ≥ 200, conversão ≥ 10%, advantage > 0.05, ELITE − FRACA ≥ 8 p.p.).
+  - Tabelas de Persistence Classification, auditoria por confluência e últimos sinais sombra (entrada real vs protegida).
+  - Botões de exportação e importação do JSON da auditoria.
+
+- [x] **Versão (`js/javas_MOD_vanilla.js`)**: label atualizado para `Ver 0.0.9.4 (Protected Entry Lab OS #006)`.
+
+---
+
+## Sessão #33 (2026-11-25) -- OS #005C Timing Intelligence Audit V2 (v0.0.9.3)
 
 v0.0.9.3 (Timing Intelligence Audit V2 OS #005C) — Isolamento matemático de Tempo vs Qualidade de Sinal no Shadow Mode:
 1. **Segmentação por Faixa de Score e Segundo (`window._scoreTimingStats`)**: Agrupamento dos sinais em `score70_79`, `score80_89`, `score90_94`, `score95_99` cruzados contra os segundos `:52` a `:58`.

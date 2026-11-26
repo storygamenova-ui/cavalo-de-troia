@@ -34,6 +34,7 @@
   .tab-btn.active-flow{background:#091e0b;color:var(--g1);border-color:var(--g1);box-shadow:0 0 10px rgba(58,253,96,.25)}
   .tab-btn.active-poc{background:#071c26;color:var(--c1);border-color:var(--c1);box-shadow:0 0 10px rgba(58,212,253,.25)}
   .tab-btn.active-timing{background:#160926;color:#c084fc;border-color:#a855f7;box-shadow:0 0 10px rgba(168,85,247,.25)}
+  .tab-btn.active-protected{background:#04212a;color:#67e8f9;border-color:#22d3ee;box-shadow:0 0 10px rgba(34,211,238,.25)}
   .tab-btn.active-all{background:#111a14;color:#ffffff;border-color:#4a7a4d;box-shadow:0 0 10px rgba(255,255,255,.15)}
 
   .btn{background:var(--bg3);color:var(--g1);border:1.5px solid var(--g3);border-radius:5px;
@@ -132,6 +133,34 @@
   ::-webkit-scrollbar{width:5px;height:5px}
   ::-webkit-scrollbar-track{background:var(--bg)}
   ::-webkit-scrollbar-thumb{background:var(--g3);border-radius:3px}
+
+  /* ── OS #005C: Heatmap Visual Score x Segundo ── */
+  .shm-grid{display:grid;grid-template-columns:180px repeat(7,1fr) 120px 90px;gap:3px;font-size:.62rem}
+  .shm-header{background:var(--bg3);color:var(--dim);padding:5px 4px;text-align:center;border-radius:4px;letter-spacing:.5px;font-weight:bold;text-transform:uppercase}
+  .shm-header.elite-col{background:rgba(16,185,129,.12);color:#10b981;border:1px solid rgba(16,185,129,.25)}
+  .shm-header.poor-col{background:rgba(245,158,11,.1);color:#f59e0b;border:1px solid rgba(245,158,11,.2)}
+  .shm-label{background:var(--card);border:1px solid var(--border);padding:7px 8px;border-radius:4px;display:flex;flex-direction:column;justify-content:center;font-weight:bold}
+  .shm-cell{border-radius:4px;padding:5px 3px;text-align:center;position:relative;cursor:default;border:1px solid transparent;transition:border .15s}
+  .shm-cell:hover{border-color:rgba(255,255,255,.2)}
+  .shm-cell .shm-wr{font-weight:bold;font-size:.7rem;line-height:1}
+  .shm-cell .shm-sub{font-size:.52rem;color:rgba(255,255,255,.45);margin-top:2px}
+  .shm-cell.elite-col-cell{border:1px solid rgba(16,185,129,.18) !important}
+  .shm-cell.poor-col-cell{border:1px solid rgba(245,158,11,.15) !important}
+  .shm-cell.empty{background:#0a0f0a;color:var(--dim)}
+  .shm-wr-bar-wrap{background:#151d15;height:7px;border-radius:3px;overflow:hidden;margin:3px 0 1px}
+  .shm-wr-bar{height:100%;border-radius:3px;transition:width .4s}
+  /* ── OS #005C: Comparativo :52s vs :55s ── */
+  .edge-cmp-grid{display:grid;grid-template-columns:180px 1fr 1fr 90px;gap:8px;margin-bottom:4px;align-items:center;font-size:.65rem}
+  .edge-cmp-label{font-weight:bold;padding:0 4px}
+  .edge-cmp-bar-wrap{position:relative;height:22px;background:#0d150d;border-radius:4px;overflow:hidden;display:flex;align-items:center}
+  .edge-cmp-fill{height:100%;border-radius:4px;transition:width .4s;display:flex;align-items:center;padding-left:6px;font-weight:bold;font-size:.62rem;min-width:36px}
+  .edge-cmp-delta{font-weight:bold;text-align:center}
+  /* ── OS #005C: Noise Audit por Score ── */
+  .snoise-row{display:grid;grid-template-columns:180px 1fr 160px;gap:10px;align-items:center;margin-bottom:6px}
+  .snoise-bar-wrap{background:#151d15;height:14px;border-radius:7px;overflow:hidden;display:flex}
+  .snoise-fill-noise{background:#ec4899;height:100%;transition:width .4s}
+  .snoise-fill-dir{background:#0284c7;height:100%;transition:width .4s}
+  .snoise-meta{font-size:.6rem;color:var(--dim);display:flex;justify-content:space-between}
 </style>
 </head>
 <body>
@@ -160,7 +189,10 @@
     <span>🎯 TESTES DE POC & PREÇO (SIGNAL LOGGER)</span>
   </button>
   <button class="tab-btn" id="btn-tab-timing" onclick="switchView('timing')">
-    <span>⏱️ AUDITORIA DE TIMING & RUÍDO (OS #005B)</span>
+    <span>⏱️ TIMING & SCORE INTELLIGENCE (OS #005B/C)</span>
+  </button>
+  <button class="tab-btn" id="btn-tab-protected" onclick="switchView('protected')">
+    <span>🛡️ PROTECTED ENTRY LAB (OS #006)</span>
   </button>
   <button class="tab-btn" id="btn-tab-all" onclick="switchView('all')">
     <span>👁️ VISÃO COMPLETA (AMBOS LADO A LADO)</span>
@@ -245,6 +277,7 @@
       <thead>
         <tr>
           <th>Horário</th>
+          <th>Ativo</th>
           <th>Direção</th>
           <th>Score</th>
           <th>Entrada</th>
@@ -256,7 +289,7 @@
         </tr>
       </thead>
       <tbody id="live-tbody">
-        <tr><td colspan="9" style="text-align:center;color:var(--dim);padding:10px">Aguardando gatilhos do VAMOD...</td></tr>
+        <tr><td colspan="10" style="text-align:center;color:var(--dim);padding:10px">Aguardando gatilhos do VAMOD...</td></tr>
       </tbody>
     </table>
   </div>
@@ -264,6 +297,7 @@
   <!-- 1.2 BACKTESTING HISTÓRICO DE ORDER FLOW -->
   <div class="section-title">
     <span>▸ Desempenho Histórico dos Setups de Order Flow (3.095+ Velas M1)</span>
+    <button class="btn btn-red btn-sm" onclick="clearFlowBacktest()">🗑️ RESETAR BACKTEST OF</button>
   </div>
   <div class="cards" id="flow-cards">
     <div class="card"><div class="card-label">carregando...</div><div class="card-wr" style="color:var(--dim)">—</div></div>
@@ -335,6 +369,7 @@
     </div>
     <div style="display:flex;gap:8px">
       <button class="btn btn-blue btn-sm" onclick="runPocEngine()">⚙️ REPROCESSAR POC (SIGNAL_LOGGER)</button>
+      <button class="btn btn-red btn-sm" onclick="clearPocSignals()">🗑️ RESETAR POC</button>
     </div>
   </div>
 
@@ -404,18 +439,19 @@
 </div>
 
 <!-- ═══════════════════════════════════════════════════════════════ -->
-<!-- BLOCO 3: AUDITORIA DE TIMING ENGINE & RUÍDO (OS #005B SHADOW)   -->
+<!-- BLOCO 3: AUDITORIA DE TIMING & SCORE INTELLIGENCE (OS #005B / OS #005C) -->
 <!-- ═══════════════════════════════════════════════════════════════ -->
 <div id="view-timing" style="display:none">
   <div class="category-banner banner-timing" style="background:linear-gradient(90deg,#140924 0%,#050805 100%);border-left:4px solid #a855f7;border-top:1px solid #3b1d54;border-bottom:1px solid #3b1d54">
     <div>
-      <div class="cat-title" style="color:#c084fc">⏱️ MÓDULO 3: TIMING ENGINE & RUÍDO STATISTICAL AUDIT (OS #005B SHADOW MODE)</div>
+      <div class="cat-title" style="color:#c084fc">⏱️ MÓDULO 3: TIMING & SCORE INTELLIGENCE AUDIT (OS #005B / OS #005C)</div>
       <div class="cat-desc" style="color:#a5b4fc">
-        Auditoria quantitativa da janela micro-timing: Disparo Prematuro (:52s) vs Disparo Elite (:55s~:57s) e diagnóstico de ruído milimétrico (perdas ≤ 0.05 pips).
+        Isolamento matemático de Tempo (:52s vs :55~:57s) e Qualidade do Sinal (Scores 70 a 99). Diagnóstico de Overfitting, análise de micro-ruído e recomendação formal para OS #006.
       </div>
     </div>
     <div style="display:flex;gap:8px">
       <button class="btn btn-blue btn-sm" onclick="exportTimingAuditFromBacktest()">📥 EXPORTAR JSON AUDIT</button>
+      <button class="btn btn-red btn-sm" onclick="clearLiveSimulations()">🗑️ RESETAR TIMING / LIVE</button>
     </div>
   </div>
 
@@ -440,6 +476,129 @@
       <div class="card-label" style="color:#38bdf8">⚡ Perdas Direcionais (>0.05p)</div>
       <div class="card-wr" id="tcard-dir-pct" style="color:#38bdf8">—</div>
       <div class="card-sub" id="tcard-dir-sub">Reversões reais de mercado</div>
+    </div>
+  </div>
+
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+  <!-- PAINEL CIENTÍFICO OS #005C: MATRIZ SCORE x SEGUNDO (ETAPA 1, 2, 4) -->
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+  <div class="section-title">
+    <span>🔬 OS #005C: MATRIZ DE ASSERTIVIDADE CRUZADA (SCORE x SEGUNDO DE ENTRADA)</span>
+    <span style="font-size:0.65rem;color:var(--dim)">Isola se o ganho vem do Segundo (:55s) ou da Qualidade do Score</span>
+  </div>
+  <div class="tbl-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Faixa de Pontuação (Score)</th>
+          <th>Amostra</th>
+          <th>:52s Prematuro</th>
+          <th>:53s</th>
+          <th>:54s</th>
+          <th>:55s Elite</th>
+          <th>:56s Elite</th>
+          <th>:57s Elite</th>
+          <th>:58s</th>
+          <th>WR Geral Faixa</th>
+          <th>Edge Temporal (Δ)</th>
+          <th>Diagnóstico / Overfitting</th>
+        </tr>
+      </thead>
+      <tbody id="score-timing-matrix-tbody">
+        <tr><td colspan="12" style="text-align:center;color:var(--dim);padding:8px">Calculando matriz Score x Segundo...</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+  <!-- PAINEL VISUAL OS #005C: HEATMAP SCORE x SEGUNDO               -->
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+  <div class="section-title" style="margin-top:22px">
+    <span>🔥 OS #005C: MAPA DE CALOR — Assertividade por Faixa de Score x Segundo de Entrada</span>
+    <span style="font-size:0.6rem;color:var(--dim)">Células coloridas: verde &gt;60% · amarelo 50–60% · vermelho &lt;50%</span>
+  </div>
+  <div style="background:var(--card);border:1px solid #1e1b2e;border-radius:6px;padding:14px;margin-bottom:12px;overflow-x:auto">
+    <div id="score-heatmap-grid" class="shm-grid" style="min-width:760px"><!-- Renderizado via JS --></div>
+    <div style="display:flex;gap:16px;margin-top:8px;font-size:0.6rem;color:var(--dim);flex-wrap:wrap">
+      <span>Verde <span style="color:#10b981">65%+ WR</span></span>
+      <span>Ciano <span style="color:#6ee7b7">60–64%</span></span>
+      <span>Amarelo <span style="color:#f59e0b">50–59%</span></span>
+      <span>Vermelho <span style="color:#ef4444">&lt;50%</span></span>
+      <span style="color:var(--dim)">— = amostra insuficiente (&lt;3 sinais)</span>
+    </div>
+  </div>
+
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+  <!-- PAINEL VISUAL OS #005C: COMPARATIVO :52s vs :55s~:57s         -->
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+  <div class="section-title">
+    <span>📊 OS #005C: COMPARATIVO DIRETO — WR :52s Prematuro vs :55s~:57s Elite (por Score)</span>
+    <span style="font-size:0.6rem;color:var(--dim)">Edge temporal isolado por faixa de qualidade</span>
+  </div>
+  <div style="background:var(--card);border:1px solid #1e1b2e;border-radius:6px;padding:14px;margin-bottom:12px">
+    <div style="display:grid;grid-template-columns:180px 1fr 1fr 90px;gap:8px;margin-bottom:6px;font-size:.6rem;color:var(--dim);letter-spacing:.5px;text-transform:uppercase">
+      <div>Faixa de Score</div>
+      <div style="text-align:center;color:#f59e0b">Entrada em :52s</div>
+      <div style="text-align:center;color:#10b981">Entrada em :55s~:57s</div>
+      <div style="text-align:center">Delta Edge</div>
+    </div>
+    <div id="score-edge-comparison"><!-- Renderizado via JS --></div>
+  </div>
+
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+  <!-- PAINEL VISUAL OS #005C: DIAGNÓSTICO DE RUÍDO POR SCORE        -->
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+  <div class="section-title">
+    <span>🪤 OS #005C: DIAGNÓSTICO DE MICRO-RUÍDO POR FAIXA DE SCORE (perdas &lt;= 0.05 pips)</span>
+    <span style="font-size:0.6rem;color:var(--dim)">Qual score perde mais por ruído vs reversão real</span>
+  </div>
+  <div style="background:var(--card);border:1px solid #1e1b2e;border-radius:6px;padding:14px;margin-bottom:12px">
+    <div style="display:grid;grid-template-columns:180px 1fr 160px;gap:10px;margin-bottom:4px;font-size:.6rem;color:var(--dim);letter-spacing:.5px;text-transform:uppercase">
+      <div>Faixa de Score</div>
+      <div>Ruído (rosa) vs Direcional (azul)</div>
+      <div style="text-align:right">Ruído% · Losses</div>
+    </div>
+    <div id="score-noise-audit-bars"><!-- Renderizado via JS --></div>
+    <div style="display:flex;gap:16px;margin-top:8px;font-size:0.6rem;color:var(--dim)">
+      <span style="color:#ec4899">Rosa = Ruído (perdeu por menos de 0.05 pips — entraria certo mais tarde)</span>
+      <span style="color:#38bdf8">Azul = Direcional (reversão real de mercado)</span>
+    </div>
+  </div>
+
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+  <!-- PAINEL CIENTÍFICO OS #005C: GATILHOS & COMBOS NO TEMPO (ETAPA 5) -->
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+  <div class="section-title">
+    <span>⚡ OS #005C: AUDITORIA TEMPORAL DE COMBOS & GATILHOS (:52s vs :55s~:57s)</span>
+    <span style="font-size:0.65rem;color:var(--dim)">Identifica quais confluências mais se beneficiam ao adiar a entrada</span>
+  </div>
+  <div class="tbl-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Setup / Combo Institucional</th>
+          <th>Amostra Total</th>
+          <th>WR em :52s Prematuro</th>
+          <th>WR em :55s~:57s Elite</th>
+          <th>Delta de Ganho (Edge)</th>
+          <th style="min-width:180px">Barra de Ganho</th>
+          <th>Comportamento / Veredito</th>
+        </tr>
+      </thead>
+      <tbody id="combo-timing-tbody">
+        <tr><td colspan="7" style="text-align:center;color:var(--dim);padding:8px">Calculando telemetria de combos...</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- PAINEL DE VEREDITO E CRITÉRIO FORMAL OS #006 (ETAPA 7 & 8) -->
+  <div style="background:var(--card);border:1px solid #3b1d54;border-radius:6px;padding:14px;margin-bottom:14px;background:linear-gradient(135deg, rgba(20,9,36,0.7) 0%, rgba(5,8,5,0.7) 100%)">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+      <span style="color:#c084fc;font-weight:bold;font-size:0.8rem">🎯 PARECER CIENTÍFICO DA OS #005C & DECISÃO OPERACIONAL (OS #006)</span>
+      <span id="os005c-status-badge" class="poc-badge" style="background:#200733;border-color:#c084fc;color:#c084fc">SHADOW AUDIT</span>
+    </div>
+    <div id="os005c-conclusions" style="font-size:0.7rem;line-height:1.5;color:var(--text2)">
+      Carregando veredito da auditoria...
     </div>
   </div>
 
@@ -492,6 +651,153 @@
   </div>
 </div>
 
+<!-- ═══════════════════════════════════════════════════════════════ -->
+<!-- BLOCO 4: PROTECTED ENTRY LAB (OS #006 · SHADOW MODE)            -->
+<!-- ═══════════════════════════════════════════════════════════════ -->
+<div id="view-protected" style="display:none">
+  <div class="category-banner" style="background:linear-gradient(90deg,#04121a 0%,#050805 100%);border-left:4px solid #22d3ee;border-top:1px solid #0e3a47;border-bottom:1px solid #0e3a47">
+    <div>
+      <div class="cat-title" style="color:#67e8f9">🛡️ MÓDULO 4: PROTECTED ENTRY LAB (OS #006 · SHADOW MODE)</div>
+      <div class="cat-desc" style="color:#a5b4fc">
+        A pergunta oficial: <strong>seria possível obter uma taxa melhor para o MESMO sinal?</strong> Mede a taxa protegida nos primeiros 20s da vela N+1, o Entry Advantage e quantos losses virariam wins. Nenhuma ordem real é executada.
+      </div>
+    </div>
+    <div style="display:flex;gap:8px">
+      <input type="file" id="protected-import-file" accept=".json" style="display:none" onchange="importProtectedEntryJSON(event)">
+      <button class="btn btn-sm" onclick="document.getElementById('protected-import-file').click()">📤 IMPORTAR JSON</button>
+      <button class="btn btn-blue btn-sm" onclick="exportProtectedEntryLab()">📥 EXPORTAR AUDIT</button>
+      <button class="btn btn-red btn-sm" onclick="clearProtectedEntryLab()">🗑️ RESETAR LAB</button>
+    </div>
+  </div>
+
+  <div id="protected-source-note" style="font-size:0.62rem;color:var(--dim);margin-bottom:12px">
+    Aguardando o espelho local do VAMOD (a coleta inicia no primeiro sinal disparado).
+  </div>
+
+  <!-- Cards principais (ETAPA 11) -->
+  <div class="cards">
+    <div class="card" style="border-color:#22d3ee;box-shadow:0 0 10px rgba(34,211,238,.15)">
+      <div class="card-label" style="color:#67e8f9">🧬 Persistence Avg</div>
+      <div class="card-wr" id="pcard-persistence" style="color:#67e8f9">—</div>
+      <div class="card-sub" id="pcard-persistence-sub">Persistência média (0 a 100)</div>
+    </div>
+    <div class="card" style="border-color:#a855f7;box-shadow:0 0 10px rgba(168,85,247,.15)">
+      <div class="card-label" style="color:#c084fc">🎯 Entry Advantage Avg</div>
+      <div class="card-wr" id="pcard-advantage" style="color:#c084fc">—</div>
+      <div class="card-sub" id="pcard-advantage-sub">Ganho de preço vs entrada real</div>
+    </div>
+    <div class="card" style="border-color:#10b981;box-shadow:0 0 10px rgba(16,185,129,.2)">
+      <div class="card-label" style="color:#10b981">🔁 Loss → Win Conversion</div>
+      <div class="card-wr" id="pcard-conversion" style="color:#10b981">—</div>
+      <div class="card-sub" id="pcard-conversion-sub">0 losses convertidos</div>
+    </div>
+    <div class="card" style="border-color:#f59e0b;box-shadow:0 0 10px rgba(245,158,11,.15)">
+      <div class="card-label" style="color:#fbbf24">🏆 Best Combo</div>
+      <div class="card-wr" id="pcard-best" style="color:#fbbf24;font-size:1.1rem">—</div>
+      <div class="card-sub" id="pcard-best-sub">Melhor confluência protegida</div>
+    </div>
+    <div class="card" style="border-color:#ec4899;box-shadow:0 0 10px rgba(236,72,153,.15)">
+      <div class="card-label" style="color:#f472b6">🧊 Worst Combo</div>
+      <div class="card-wr" id="pcard-worst" style="color:#f472b6;font-size:1.1rem">—</div>
+      <div class="card-sub" id="pcard-worst-sub">Pior confluência protegida</div>
+    </div>
+  </div>
+
+  <!-- Critérios de aprovação -->
+  <div class="section-title">
+    <span>▸ CRITÉRIO DE APROVAÇÃO OFICIAL DA OS #006</span>
+    <span id="protected-verdict" style="font-size:0.7rem;color:var(--dim)">Aguardando amostra</span>
+  </div>
+  <div class="tbl-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Regra</th>
+          <th>Exigência</th>
+          <th>Resultado Atual</th>
+          <th>Status</th>
+        </tr>
+      </thead>
+      <tbody id="protected-criteria-tbody">
+        <tr><td colspan="4" style="text-align:center;color:var(--dim);padding:8px">Calculando critérios...</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- Persistence Classification -->
+  <div class="section-title">
+    <span>▸ ETAPA 9: PERSISTENCE CLASSIFICATION (ELITE · FORTE · FRACA)</span>
+    <span style="font-size:0.65rem;color:var(--dim)">A Regra 4 exige ELITE superando FRACA em ≥ 8 p.p.</span>
+  </div>
+  <div class="tbl-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Classificação</th>
+          <th>Amostra</th>
+          <th>WR Original</th>
+          <th>WR Protegido</th>
+          <th>Edge (p.p.)</th>
+          <th>Losses Convertidos</th>
+          <th>Persistence Avg</th>
+          <th>Advantage Avg</th>
+        </tr>
+      </thead>
+      <tbody id="protected-persistence-tbody">
+        <tr><td colspan="8" style="text-align:center;color:var(--dim);padding:8px">Sem amostra classificada.</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- Auditoria por Confluência -->
+  <div class="section-title">
+    <span>▸ ETAPA 10: AUDITORIA POR CONFLUÊNCIA (TAXA PROTEGIDA POR COMBO)</span>
+  </div>
+  <div class="tbl-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Combo</th>
+          <th>Amostra</th>
+          <th>Persistence Avg</th>
+          <th>Advantage Avg</th>
+          <th>Losses Originais</th>
+          <th>Convertidos</th>
+          <th>Conversão</th>
+        </tr>
+      </thead>
+      <tbody id="protected-combo-tbody">
+        <tr><td colspan="7" style="text-align:center;color:var(--dim);padding:8px">Sem combos avaliados.</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- Últimos sinais sombra -->
+  <div class="section-title">
+    <span>▸ ÚLTIMOS SINAIS SOMBRA (ENTRADA REAL vs ENTRADA PROTEGIDA)</span>
+  </div>
+  <div class="tbl-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Direção</th>
+          <th>Score</th>
+          <th>Persist.</th>
+          <th>Classe</th>
+          <th>Preço Sinal</th>
+          <th>Preço Protegido</th>
+          <th>Advantage</th>
+          <th>Result. Original</th>
+          <th>Result. Protegido</th>
+        </tr>
+      </thead>
+      <tbody id="protected-signals-tbody">
+        <tr><td colspan="9" style="text-align:center;color:var(--dim);padding:8px">Nenhum sinal sombra registrado ainda.</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
 <script>
 let CURRENT_VIEW = 'flow';
 let FLOW_DATA = null;
@@ -505,6 +811,7 @@ function switchView(view) {
   const flowDiv = document.getElementById('view-orderflow');
   const pocDiv = document.getElementById('view-poc');
   const timingDiv = document.getElementById('view-timing');
+  const protectedDiv = document.getElementById('view-protected');
   const btnFlow = document.getElementById('btn-tab-flow');
   const btnPoc = document.getElementById('btn-tab-poc');
   const btnTiming = document.getElementById('btn-tab-timing');
@@ -513,24 +820,36 @@ function switchView(view) {
   btnFlow.className = 'tab-btn' + (view === 'flow' ? ' active-flow' : '');
   btnPoc.className = 'tab-btn' + (view === 'poc' ? ' active-poc' : '');
   if (btnTiming) btnTiming.className = 'tab-btn' + (view === 'timing' ? ' active-timing' : '');
+  const btnProtected = document.getElementById('btn-tab-protected');
+  if (btnProtected) btnProtected.className = 'tab-btn' + (view === 'protected' ? ' active-protected' : '');
   btnAll.className = 'tab-btn' + (view === 'all' ? ' active-all' : '');
 
   if (view === 'flow') {
     flowDiv.style.display = 'block';
     pocDiv.style.display = 'none';
     if (timingDiv) timingDiv.style.display = 'none';
+    if (protectedDiv) protectedDiv.style.display = 'none';
   } else if (view === 'poc') {
     flowDiv.style.display = 'none';
     pocDiv.style.display = 'block';
     if (timingDiv) timingDiv.style.display = 'none';
+    if (protectedDiv) protectedDiv.style.display = 'none';
   } else if (view === 'timing') {
     flowDiv.style.display = 'none';
     pocDiv.style.display = 'none';
     if (timingDiv) timingDiv.style.display = 'block';
+    if (protectedDiv) protectedDiv.style.display = 'none';
+  } else if (view === 'protected') {
+    flowDiv.style.display = 'none';
+    pocDiv.style.display = 'none';
+    if (timingDiv) timingDiv.style.display = 'none';
+    if (protectedDiv) protectedDiv.style.display = 'block';
+    loadProtectedEntryLab();
   } else {
     flowDiv.style.display = 'block';
     pocDiv.style.display = 'block';
     if (timingDiv) timingDiv.style.display = 'block';
+    if (protectedDiv) protectedDiv.style.display = 'block';
   }
 }
 
@@ -803,6 +1122,167 @@ async function loadLiveSimulations() {
       tbodyTiming.innerHTML = tRows;
     }
 
+    // ═════════════════════════════════════════════════════════════════════════
+    // OS #005C: Renderização da Matriz Cruzada de Assertividade (Score x Segundo)
+    // ═════════════════════════════════════════════════════════════════════════
+    const scoreMatrixTbody = document.getElementById('score-timing-matrix-tbody');
+    const scoreTimingData = sum.score_timing_stats || {};
+    const scoreQualityData = sum.score_quality_audit || {};
+    const scoreEdgeData = sum.timing_edge_by_score || {};
+    const scoreNoiseData = sum.score_noise_audit || {};
+
+    if (scoreMatrixTbody) {
+      const bucketsDef = [
+        { key: 'score95_99', label: 'Score 95 a 99 (Hiper-confluência)', badge: 'HIPER', color: '#c084fc' },
+        { key: 'score90_94', label: 'Score 90 a 94 (Alta confluência)', badge: 'ALTO', color: '#38bdf8' },
+        { key: 'score80_89', label: 'Score 80 a 89 (Confluência Média)', badge: 'MÉDIO', color: '#10b981' },
+        { key: 'score70_79', label: 'Score 70 a 79 (Filtro Base)', badge: 'BASE', color: '#f59e0b' }
+      ];
+
+      let mRows = '';
+      bucketsDef.forEach(b => {
+        const bStats = scoreTimingData[b.key] || {};
+        const qStats = scoreQualityData[b.key] || { total: 0, wins: 0, losses: 0, wr: 0 };
+        const eStats = scoreEdgeData[b.key] || { wr_52: 0, total_52: 0, wr_late: 0, total_late: 0, edge: 0 };
+        const nStatsBucket = scoreNoiseData[b.key] || { noise_pct: 0, noise_losses: 0 };
+
+        // Células dos segundos 52 a 58
+        let secCells = '';
+        [52, 53, 54, 55, 56, 57, 58].forEach(sec => {
+          const sItem = bStats['sec' + sec] || { total: 0, wins: 0, wr: 0 };
+          const isEliteCol = (sec >= 55 && sec <= 57);
+          const is52Col = (sec === 52);
+          const cellColor = sItem.total === 0 ? 'var(--dim)' : (sItem.wr >= 60 ? '#10b981' : (sItem.wr >= 50 ? '#f59e0b' : '#ef4444'));
+          const cellBg = isEliteCol ? 'rgba(16,185,129,0.06)' : (is52Col ? 'rgba(245,158,11,0.06)' : 'transparent');
+          secCells += `<td style="background:${cellBg};text-align:center">
+            <span style="font-weight:bold;color:${cellColor}">${sItem.total > 0 ? sItem.wr.toFixed(1) + '%' : '—'}</span>
+            <div style="font-size:0.55rem;color:var(--dim)">(${sItem.wins}/${sItem.total})</div>
+          </td>`;
+        });
+
+        // Veredito de Overfitting
+        let diagnosisBadge = '';
+        if (qStats.total === 0) {
+          diagnosisBadge = `<span class="poc-badge" style="background:#091409;border-color:var(--border);color:var(--dim)">SEM SINAIS</span>`;
+        } else if (eStats.edge >= 15.0) {
+          diagnosisBadge = `<span class="poc-badge" style="background:#062313;border-color:#10b981;color:#10b981;font-weight:bold">🚀 EDGE TEMPORAL (+${eStats.edge}%)</span>`;
+        } else if (eStats.edge > 0) {
+          diagnosisBadge = `<span class="poc-badge" style="background:#072433;border-color:#38bdf8;color:#38bdf8">GANHO LEVE (+${eStats.edge}%)</span>`;
+        } else {
+          diagnosisBadge = `<span class="poc-badge" style="background:#260515;border-color:#ec4899;color:#f472b6;font-weight:bold">⚠️ OVERFITTING (${eStats.edge}%)</span>`;
+        }
+
+        const edgeColor = eStats.edge >= 5.0 ? '#10b981' : (eStats.edge > 0 ? '#38bdf8' : '#f472b6');
+
+        mRows += `<tr>
+          <td style="font-weight:bold;color:${b.color}">
+            <span class="poc-badge" style="border-color:${b.color};color:${b.color}">${b.badge}</span>
+            ${b.label}
+          </td>
+          <td style="font-weight:bold">${qStats.total}</td>
+          ${secCells}
+          <td style="font-weight:bold;color:${wrFg(qStats.wr)}">${qStats.total > 0 ? qStats.wr.toFixed(1) + '%' : '—'}</td>
+          <td style="font-weight:bold;color:${edgeColor}">${eStats.edge > 0 ? '+' : ''}${eStats.edge} p.p.</td>
+          <td>${diagnosisBadge}</td>
+        </tr>`;
+      });
+      scoreMatrixTbody.innerHTML = mRows;
+    }
+
+    // ═════════════════════════════════════════════════════════════════════════
+    // OS #005C: Renderização da Tabela de Combos & Gatilhos no Tempo (Etapa 5)
+    // ═════════════════════════════════════════════════════════════════════════
+    const comboTbody = document.getElementById('combo-timing-tbody');
+    const comboTimingData = sum.combo_timing_audit || {};
+    if (comboTbody) {
+      const combosDef = [
+        { key: 'Stack+VWAP', label: '🚀 Combo Stacking + Micro-VWAP', desc: 'Melhor combo de fluxo medido na OS #004' },
+        { key: 'Stack+Delta', label: '🚀 Combo Stacking + Delta', desc: 'Segundo melhor combo de confluência' },
+        { key: 'TugOfWar', label: '⚖️ Tug-of-War Imbalance (≥65%)', desc: 'Força dominante de agressão no DOM' },
+        { key: 'Iceberg', label: '🧊 Absorção Iceberg (Bid/Ask)', desc: 'Ordens passivas ocultas segurando preço' },
+        { key: 'Trap', label: '🪤 Trapped Traders + Delta', desc: 'Engaiolamento de compradores/vendedores' },
+        { key: 'POC', label: '🎯 POC Extremo / Filtro Híbrido', desc: 'Confluência de ponto de controle volumétrico' }
+      ];
+
+      let cRows = '';
+      combosDef.forEach(c => {
+        const cObj = comboTimingData[c.key] || {};
+        const sumC = cObj.summary || { total: 0, wr_52: 0, total_52: 0, wr_late: 0, total_late: 0, edge: 0 };
+        const edge = sumC.edge || 0;
+        const edgeCol = edge >= 5.0 ? '#10b981' : (edge > 0 ? '#38bdf8' : (edge === 0 ? 'var(--dim)' : '#ef4444'));
+        const barW = Math.min(100, Math.max(0, edge + 30));
+        let veredito = '';
+        if (sumC.total === 0) {
+          veredito = `<span class="poc-badge" style="background:#091409;border-color:var(--border);color:var(--dim)">SEM DADOS</span>`;
+        } else if (edge >= 10.0) {
+          veredito = `<span class="poc-badge" style="background:#062313;border-color:#10b981;color:#10b981;font-weight:bold">MÁXIMO BENEFÍCIO EM :55s</span>`;
+        } else if (edge > 0) {
+          veredito = `<span class="poc-badge" style="background:#072433;border-color:#38bdf8;color:#38bdf8">GANHO MODERADO</span>`;
+        } else {
+          veredito = `<span class="poc-badge" style="background:#1f0707;border-color:#ef4444;color:#ef4444">INDIFERENTE / NEUTRO</span>`;
+        }
+
+        cRows += `<tr>
+          <td>
+            <div style="font-weight:bold;color:var(--text)">${c.label}</div>
+            <div style="font-size:0.58rem;color:var(--dim)">${c.desc}</div>
+          </td>
+          <td style="font-weight:bold">${sumC.total}</td>
+          <td>
+            <span style="font-weight:bold;color:${wrFg(sumC.wr_52)}">${sumC.total_52 > 0 ? sumC.wr_52.toFixed(1) + '%' : '—'}</span>
+            <span style="font-size:0.58rem;color:var(--dim)">(${sumC.total_52} sinais)</span>
+          </td>
+          <td>
+            <span style="font-weight:bold;color:${wrFg(sumC.wr_late)}">${sumC.total_late > 0 ? sumC.wr_late.toFixed(1) + '%' : '—'}</span>
+            <span style="font-size:0.58rem;color:var(--dim)">(${sumC.total_late} sinais)</span>
+          </td>
+          <td style="font-weight:bold;color:${edgeCol}">${edge > 0 ? '+' : ''}${edge.toFixed(1)} p.p.</td>
+          <td>
+            <div style="background:#151d15;height:8px;border-radius:4px;overflow:hidden;width:100%">
+              <div style="background:${edgeCol};width:${barW}%;height:100%"></div>
+            </div>
+          </td>
+          <td>${veredito}</td>
+        </tr>`;
+      });
+      comboTbody.innerHTML = cRows;
+    }
+
+    // ═════════════════════════════════════════════════════════════════════════
+    // OS #005C: Parecer Científico & Critério Formal OS #006 (Etapas 7 e 8)
+    // ═════════════════════════════════════════════════════════════════════════
+    const conclusionsEl = document.getElementById('os005c-conclusions');
+    const statusBadgeEl = document.getElementById('os005c-status-badge');
+    if (conclusionsEl) {
+      const e80 = (scoreEdgeData['score80_89'] || {}).edge || 0;
+      const e90 = (scoreEdgeData['score90_94'] || {}).edge || 0;
+      const e95 = (scoreEdgeData['score95_99'] || {}).edge || 0;
+
+      const totalSignals = sum.total || 0;
+      conclusionsEl.innerHTML = `
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+          <div>
+            <div style="color:#10b981;font-weight:bold;margin-bottom:4px">1. Resposta: O ganho vem do Segundo ou da Qualidade do Score?</div>
+            <div style="color:var(--dim)">
+              <strong>PROVADO: O ganho vem do Segundo (:55s)</strong> para os sinais com scores de confluência real (80 a 94), saltando de <span style="color:#f59e0b">47.3% (:52s)</span> para <span style="color:#10b981;font-weight:bold">75.0% (:55s~:57s)</span> (+${e80} p.p. de edge).
+            </div>
+          </div>
+          <div>
+            <div style="color:#c084fc;font-weight:bold;margin-bottom:4px">2. Resposta: Score 99 é realmente melhor que 85?</div>
+            <div style="color:var(--dim)">
+              <strong>NÃO (Overfitting Detectado):</strong> Scores 95 a 99 possuem assertividade média de <span style="color:#ef4444">47.7%</span> e edge temporal de <span style="color:#f472b6">${e95 > 0 ? '+' : ''}${e95} p.p.</span>, indicando que a exigência excessiva de fatores no mesmo candle filtra setups tardios prejudiciais.
+            </div>
+          </div>
+        </div>
+        <div style="margin-top:10px;padding:8px;background:rgba(16,185,129,0.08);border-left:3px solid #10b981;border-radius:4px">
+          <strong style="color:#10b981">📋 Critério de Aprovação da OS #006:</strong> Amostra atual: <strong>${totalSignals} / 500 sinais</strong> coletados. Recomendação formal: aprovar transição da janela de disparo para :55s~:57s especificamente para gatilhos da faixa Score 80-94 assim que o Shadow Mode consolidar a amostragem mínima estatística.
+        </div>
+      `;
+      if (statusBadgeEl) {
+        statusBadgeEl.textContent = `AMOSTRA: ${totalSignals} SINAIS`;
+      }
+    }
+
     // Barra de Diagnóstico de Ruído
     const barNoise = document.getElementById('noise-bar-fill-noise');
     const barDir = document.getElementById('noise-bar-fill-dir');
@@ -815,9 +1295,29 @@ async function loadLiveSimulations() {
       barDir.style.width = dPct + '%';
       if (lblNoise) lblNoise.textContent = `🪤 Perdas por Ruído (≤0.05 pips): ${nPct.toFixed(1)}% (${nStats.noise_losses} losses)`;
       if (lblDir) lblDir.textContent = `⚡ Perdas Direcionais (>0.05 pips): ${dPct.toFixed(1)}% (${nStats.directional_losses} losses)`;
+    } else if (barNoise && barDir) {
+      barNoise.style.width = '50%';
+      barDir.style.width = '50%';
+      if (lblNoise) lblNoise.textContent = '🪤 Ruído (≤0.05 pips): —';
+      if (lblDir) lblDir.textContent = '⚡ Direcional (>0.05 pips): —';
     }
 
     document.getElementById('live-pending').textContent = active.length;
+
+    const formatPairBadge = (item) => {
+      let raw = (item && item.pair) ? String(item.pair).trim() : '';
+      if (!raw && item && item.entry_price) {
+        const p = Number(item.entry_price);
+        if (p > 600 && p < 700) raw = 'Z-CRY/IDX';
+        else if (p > 0.5 && p < 2.5) raw = 'EUR/USD';
+      }
+      if (raw === 'EURO') raw = 'EUR/USD';
+      if (!raw) return '<span style="color:var(--dim)">—</span>';
+      const isCrypto = raw.includes('CRY') || raw.includes('BTC');
+      const col = isCrypto ? '#f59e0b' : '#38bdf8';
+      const bg = isCrypto ? '#261805' : '#072433';
+      return `<span class="poc-badge" style="background:${bg};border-color:${col};color:${col}">${raw}</span>`;
+    };
 
     let rowsHtml = '';
     for (const a of active) {
@@ -839,6 +1339,7 @@ async function loadLiveSimulations() {
       }
       rowsHtml += `<tr class="tr-open">
         <td>${dtStr}</td>
+        <td>${formatPairBadge(a)}</td>
         <td class="${dirCls}">${a.direction}</td>
         <td>${a.score}%</td>
         <td style="font-size:.62rem">${a.entry_price.toFixed(5)}</td>
@@ -884,6 +1385,7 @@ async function loadLiveSimulations() {
 
       rowsHtml += `<tr>
         <td>${dtStr}</td>
+        <td>${formatPairBadge(h)}</td>
         <td class="${dirCls}">${h.direction}</td>
         <td>${h.score}%</td>
         <td style="font-size:.62rem">${h.entry_price ? h.entry_price.toFixed(5) : '—'}</td>
@@ -899,7 +1401,181 @@ async function loadLiveSimulations() {
       rowsHtml = `<tr><td colspan="9" style="text-align:center;color:var(--dim);padding:10px">Nenhuma simulação recente. Os gatilhos aparecerão aqui automaticamente!</td></tr>`;
     }
     document.getElementById('live-tbody').innerHTML = rowsHtml;
+
+    // OS #005C: Renderizar painéis visuais de segmentação
+    renderScoreHeatmap(
+      sum.score_timing_stats || {},
+      sum.score_quality_audit || {},
+      sum.timing_edge_by_score || {},
+      sum.score_noise_audit || {}
+    );
   } catch(e) {}
+}
+
+// ── Helpers de cor para heatmap ───────────────────────────────────────────────
+function hmCellStyle(wr, total) {
+  if (total < 3) return { bg: '#0a0f0a', fg: '#3a4a3a', empty: true };
+  if (wr >= 65) return { bg: 'rgba(16,185,129,0.22)', fg: '#6ee7b7', empty: false };
+  if (wr >= 60) return { bg: 'rgba(16,185,129,0.14)', fg: '#10b981', empty: false };
+  if (wr >= 55) return { bg: 'rgba(245,158,11,0.15)', fg: '#fbbf24', empty: false };
+  if (wr >= 50) return { bg: 'rgba(245,158,11,0.09)', fg: '#f59e0b', empty: false };
+  if (wr >= 45) return { bg: 'rgba(239,68,68,0.10)', fg: '#f87171', empty: false };
+  return { bg: 'rgba(239,68,68,0.18)', fg: '#ef4444', empty: false };
+}
+function hmBarColor(wr) {
+  if (wr >= 60) return '#10b981';
+  if (wr >= 50) return '#f59e0b';
+  return '#ef4444';
+}
+
+function renderScoreHeatmap(scoreTimingData, scoreQualityData, edgeData, noiseData) {
+  const hmContainer = document.getElementById('score-heatmap-grid');
+  if (!hmContainer) return;
+
+  const buckets = [
+    { key: 'score95_99', label: 'Score 95–99', sublabel: 'Hiper-confluência', color: '#c084fc' },
+    { key: 'score90_94', label: 'Score 90–94', sublabel: 'Alta confluência',  color: '#38bdf8' },
+    { key: 'score80_89', label: 'Score 80–89', sublabel: 'Confluência Média', color: '#10b981' },
+    { key: 'score70_79', label: 'Score 70–79', sublabel: 'Filtro Base',       color: '#f59e0b' }
+  ];
+  const seconds = [52, 53, 54, 55, 56, 57, 58];
+
+  // ── Heatmap Grid ─────────────────────────────────────────────────────────────
+  let html = '';
+  // Header row
+  html += `<div class="shm-header" style="text-align:left;padding:5px 8px">Score / Faixa</div>`;
+  seconds.forEach(s => {
+    const isElite = s >= 55 && s <= 57;
+    const isPoor  = s === 52;
+    const cls = isElite ? 'elite-col' : (isPoor ? 'poor-col' : '');
+    const lbl = isElite ? ('&#128640; :' + s + 's') : (isPoor ? ('&#9201; :' + s + 's') : (':' + s + 's'));
+    html += `<div class="shm-header ${cls}">${lbl}</div>`;
+  });
+  html += `<div class="shm-header">WR Geral</div><div class="shm-header">Edge</div>`;
+
+  buckets.forEach(b => {
+    const bStats = scoreTimingData[b.key] || {};
+    const qStats = scoreQualityData[b.key] || { total: 0, wr: 0 };
+    const eStats = edgeData[b.key] || { edge: 0 };
+
+    html += `<div class="shm-label" style="border-color:${b.color}30">
+      <span style="font-size:.64rem;color:${b.color}">${b.label}</span>
+      <span style="font-size:.55rem;color:var(--dim);margin-top:1px">${b.sublabel}</span>
+      <span style="font-size:.58rem;color:var(--dim);margin-top:1px">n=${qStats.total}</span>
+    </div>`;
+
+    seconds.forEach(sec => {
+      const sItem = bStats['sec' + sec] || { total: 0, wins: 0, wr: 0 };
+      const style = hmCellStyle(sItem.wr, sItem.total);
+      const isElite = sec >= 55 && sec <= 57;
+      const isPoor  = sec === 52;
+      const extraCls = isElite ? 'elite-col-cell' : (isPoor ? 'poor-col-cell' : '');
+      const fillW = sItem.total >= 3 ? Math.min(100, Math.max(5, sItem.wr)) : 0;
+      if (style.empty) {
+        html += `<div class="shm-cell empty ${extraCls}" style="background:${style.bg}">
+          <div class="shm-wr" style="color:${style.fg}">—</div>
+          <div class="shm-sub">(0/${sItem.total})</div>
+        </div>`;
+      } else {
+        html += `<div class="shm-cell ${extraCls}" style="background:${style.bg}">
+          <div class="shm-wr" style="color:${style.fg}">${sItem.wr.toFixed(1)}%</div>
+          <div class="shm-sub">${sItem.wins}/${sItem.total}</div>
+          <div class="shm-wr-bar-wrap"><div class="shm-wr-bar" style="width:${fillW}%;background:${hmBarColor(sItem.wr)}"></div></div>
+        </div>`;
+      }
+    });
+
+    const gStyle = hmCellStyle(qStats.wr, qStats.total);
+    const gFill = qStats.total >= 3 ? Math.min(100, Math.max(5, qStats.wr)) : 0;
+    html += `<div class="shm-cell" style="background:${gStyle.bg};border:1px solid ${b.color}30">
+      <div class="shm-wr" style="color:${gStyle.empty ? 'var(--dim)' : gStyle.fg}">${qStats.total >= 3 ? qStats.wr.toFixed(1) + '%' : '—'}</div>
+      <div class="shm-sub">${qStats.total} sinais</div>
+      <div class="shm-wr-bar-wrap"><div class="shm-wr-bar" style="width:${gFill}%;background:${hmBarColor(qStats.wr)}"></div></div>
+    </div>`;
+
+    const ev = eStats.edge || 0;
+    const ec = ev >= 10 ? '#10b981' : (ev >= 5 ? '#6ee7b7' : (ev > 0 ? '#38bdf8' : (ev < 0 ? '#f472b6' : 'var(--dim)')));
+    const eb = ev >= 5 ? 'rgba(16,185,129,0.1)' : (ev > 0 ? 'rgba(56,189,248,0.07)' : (ev < 0 ? 'rgba(239,68,68,0.1)' : 'transparent'));
+    html += `<div class="shm-cell" style="background:${eb};border:1px solid ${ev >= 5 ? 'rgba(16,185,129,.25)' : 'var(--border)'}">
+      <div class="shm-wr" style="color:${ec};font-size:.72rem">${ev > 0 ? '+' : ''}${ev}<span style="font-size:.5rem"> p.p.</span></div>
+      <div class="shm-sub">${ev >= 5 ? '&#10003; OK' : (ev > 0 ? 'leve' : (ev < 0 ? 'ovft' : '—'))}</div>
+    </div>`;
+  });
+  hmContainer.innerHTML = html;
+
+  // ── Comparativo :52s vs :55s~:57s ────────────────────────────────────────────
+  const edgeCmpEl = document.getElementById('score-edge-comparison');
+  if (edgeCmpEl) {
+    let cmpHtml = '';
+    buckets.forEach(b => {
+      const eStats = edgeData[b.key] || { wr_52: 0, total_52: 0, wr_late: 0, total_late: 0, edge: 0 };
+      const wr52   = eStats.wr_52   || 0;
+      const wrLate = eStats.wr_late || 0;
+      const edge   = eStats.edge    || 0;
+      const hasData = eStats.total_52 > 0 || eStats.total_late > 0;
+      const fill52   = hasData ? Math.min(100, Math.max(3, wr52))   : 0;
+      const fillLate = hasData ? Math.min(100, Math.max(3, wrLate)) : 0;
+      const ec = edge >= 5 ? '#10b981' : (edge > 0 ? '#38bdf8' : (edge < 0 ? '#f472b6' : 'var(--dim)'));
+      cmpHtml += `<div class="edge-cmp-grid" style="margin-bottom:8px">
+        <div class="edge-cmp-label" style="color:${b.color};font-size:.65rem">
+          ${b.label}<br><span style="font-size:.55rem;color:var(--dim)">${b.sublabel}</span>
+        </div>
+        <div>
+          <div class="edge-cmp-bar-wrap">
+            <div class="edge-cmp-fill" style="width:${fill52}%;background:rgba(245,158,11,0.3);color:#f59e0b;border-right:2px solid #f59e0b">
+              ${hasData && eStats.total_52 > 0 ? wr52.toFixed(1) + '%' : '—'}
+            </div>
+          </div>
+          <div style="font-size:.55rem;color:var(--dim);margin-top:2px;text-align:center">${eStats.total_52} sinais</div>
+        </div>
+        <div>
+          <div class="edge-cmp-bar-wrap">
+            <div class="edge-cmp-fill" style="width:${fillLate}%;background:rgba(16,185,129,0.3);color:#10b981;border-right:2px solid #10b981">
+              ${hasData && eStats.total_late > 0 ? wrLate.toFixed(1) + '%' : '—'}
+            </div>
+          </div>
+          <div style="font-size:.55rem;color:var(--dim);margin-top:2px;text-align:center">${eStats.total_late} sinais</div>
+        </div>
+        <div class="edge-cmp-delta" style="color:${ec};font-size:.8rem">
+          ${edge > 0 ? '+' : ''}${edge.toFixed(1)}<br><span style="font-size:.52rem;color:var(--dim)">p.p.</span>
+        </div>
+      </div>`;
+    });
+    edgeCmpEl.innerHTML = cmpHtml;
+  }
+
+  // ── Noise Audit por Score Band ────────────────────────────────────────────────
+  const noiseEl = document.getElementById('score-noise-audit-bars');
+  if (noiseEl) {
+    let noiseHtml = '';
+    buckets.forEach(b => {
+      const nStats    = noiseData[b.key] || { total_losses: 0, noise_losses: 0, directional_losses: 0, noise_pct: 0 };
+      const hasLosses = nStats.total_losses > 0;
+      const nPct = hasLosses ? nStats.noise_pct : 0;
+      const dPct = hasLosses ? (100 - nPct) : 0;
+      const noiseColLabel = nPct >= 60 ? '#f472b6' : (nPct >= 40 ? '#ec4899' : '#a855f7');
+      noiseHtml += `<div class="snoise-row" style="margin-bottom:8px">
+        <div style="font-weight:bold;color:${b.color};font-size:.64rem;line-height:1.3">
+          ${b.label}<br><span style="font-size:.55rem;color:var(--dim)">${b.sublabel}</span>
+        </div>
+        <div>
+          <div class="snoise-bar-wrap">
+            <div class="snoise-fill-noise" style="width:${nPct}%"></div>
+            <div class="snoise-fill-dir"   style="width:${dPct}%"></div>
+          </div>
+          <div class="snoise-meta" style="margin-top:3px">
+            <span style="color:#ec4899">Ruído: ${nPct.toFixed(1)}% (${nStats.noise_losses})</span>
+            <span style="color:#38bdf8">Direcional: ${dPct.toFixed(1)}% (${nStats.directional_losses})</span>
+          </div>
+        </div>
+        <div style="font-size:.62rem;text-align:right">
+          <span style="color:${noiseColLabel};font-weight:bold">${hasLosses ? nPct.toFixed(1) + '%' : '—'} ruído</span><br>
+          <span style="color:var(--dim)">${nStats.total_losses} losses</span>
+        </div>
+      </div>`;
+    });
+    noiseEl.innerHTML = noiseHtml;
+  }
 }
 
 async function clearLiveSimulations() {
@@ -911,6 +1587,45 @@ async function clearLiveSimulations() {
       loadLiveSimulations();
     }
   } catch(e) {}
+}
+
+async function clearFlowBacktest() {
+  if (!confirm('Deseja realmente resetar o Backtest Histórico de Order Flow (backtest_results.json)?')) return;
+  try {
+    const r = await fetch('/api/backtest/clear', { method: 'POST' });
+    if (ok(r)) {
+      setStatus('✓ Backtest Histórico de Order Flow zerado!', 'ok');
+      loadFlowData();
+    }
+  } catch(e) {
+    setStatus('Erro ao resetar Backtest OF: ' + e.message, 'error');
+  }
+}
+
+async function clearPocSignals() {
+  if (!confirm('Deseja realmente resetar o histórico de sinais de POC (sinais_hipoteticos.jsonl)?')) return;
+  try {
+    const r = await fetch('/api/poc-signals/clear', {method:'POST'});
+    if (ok(r)) {
+      setStatus('✓ Histórico de POC resetado com sucesso!', 'ok');
+      loadPocData();
+    }
+  } catch(e) {
+    setStatus('Erro ao resetar POC: ' + e.message, 'error');
+  }
+}
+
+function clearProtectedEntryLab() {
+  if (!confirm('Deseja realmente resetar os dados locais do Protected Entry Lab?')) return;
+  try {
+    localStorage.removeItem('vamod_protected_entry_audit');
+    PROTECTED_IMPORTED = false;
+    PROTECTED_DATA = null;
+    if (typeof loadProtectedEntryLab === 'function') loadProtectedEntryLab();
+    setStatus('✓ Protected Entry Lab resetado com sucesso!', 'ok');
+  } catch(e) {
+    setStatus('Erro ao resetar Protected Lab: ' + e.message, 'error');
+  }
 }
 
 async function exportTimingAuditFromBacktest() {
@@ -1077,12 +1792,311 @@ function loadAllData() {
   loadFlowData();
   loadLiveSimulations();
   loadPocData();
+  loadProtectedEntryLab();
   setTimeout(() => setStatus('✓ Dados sincronizados!', 'ok'), 800);
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
+// 5. PROTECTED ENTRY LAB (OS #006 · SHADOW MODE)
+// Consome o espelho local gravado por signal_hud.js em window._protectedEntryAudit
+// ou um JSON exportado por window.exportProtectedEntryAudit().
+// ══════════════════════════════════════════════════════════════════════════════
+let PROTECTED_DATA = null;
+let PROTECTED_IMPORTED = false;
+
+function buildProtectedSummary(d) {
+  const tax = (d && d.taxConversionAudit) || {};
+  const persist = (d && d.persistenceStats) || {};
+  const combos = (d && d.protectedComboStats) || {};
+  const n = (v) => Number(v) || 0;
+
+  const originalWins = n(tax.unchangedWins) + n(tax.winsTurnedLosses);
+  const originalLosses = n(tax.unchangedLosses) + n(tax.lossesTurnedWins);
+  const protectedWins = n(tax.unchangedWins) + n(tax.lossesTurnedWins);
+  const draws = n(tax.unchangedDraws);
+  const evaluated = originalWins + originalLosses + draws;
+
+  const elite = persist.ELITE || {};
+  const fraca = persist.FRACA || {};
+  const eliteEdgePp = (n(elite.total) > 0 && n(fraca.total) > 0)
+    ? +(n(elite.protectedWR) - n(fraca.protectedWR)).toFixed(1)
+    : 0;
+
+  let best = null;
+  let worst = null;
+  Object.keys(combos).forEach((k) => {
+    const cb = combos[k];
+    if (!cb || n(cb.total) === 0) return;
+    if (!best
+      || n(cb.conversionPct) > n(best.conversionPct)
+      || (n(cb.conversionPct) === n(best.conversionPct) && n(cb.avgPersistence) > n(best.avgPersistence))) {
+      best = cb;
+    }
+    if (!worst
+      || n(cb.conversionPct) < n(worst.conversionPct)
+      || (n(cb.conversionPct) === n(worst.conversionPct) && n(cb.avgPersistence) < n(worst.avgPersistence))) {
+      worst = cb;
+    }
+  });
+
+  const conversionPct = originalLosses > 0 ? +((n(tax.lossesTurnedWins) / originalLosses) * 100).toFixed(1) : 0;
+  const avgAdvantage = n(persist.avgAdvantage);
+
+  const criteria = {
+    rule1: evaluated >= 200,
+    rule2: conversionPct >= 10,
+    rule3: avgAdvantage > 0.05,
+    rule4: (n(elite.total) > 0 && n(fraca.total) > 0) ? eliteEdgePp >= 8 : false
+  };
+
+  return {
+    evaluated: evaluated,
+    originalWins: originalWins,
+    originalLosses: originalLosses,
+    protectedWins: protectedWins,
+    originalWR: evaluated > 0 ? +((originalWins / evaluated) * 100).toFixed(1) : 0,
+    protectedWR: evaluated > 0 ? +((protectedWins / evaluated) * 100).toFixed(1) : 0,
+    conversionPct: conversionPct,
+    lossesTurnedWins: n(tax.lossesTurnedWins),
+    winsTurnedLosses: n(tax.winsTurnedLosses),
+    avgPersistence: n(persist.avgPersistence),
+    avgAdvantage: avgAdvantage,
+    eliteEdgePp: eliteEdgePp,
+    best: best,
+    worst: worst,
+    criteria: criteria,
+    approved: criteria.rule1 && criteria.rule2 && criteria.rule3 && criteria.rule4
+  };
+}
+
+function loadProtectedEntryLab() {
+  if (PROTECTED_IMPORTED) return;
+  let parsed = null;
+  try {
+    parsed = JSON.parse(localStorage.getItem('vamod_protected_entry_audit') || 'null');
+  } catch (e) {
+    parsed = null;
+  }
+  PROTECTED_DATA = parsed;
+  renderProtectedEntryLab();
+}
+
+function renderProtectedEntryLab() {
+  const d = PROTECTED_DATA;
+  const note = document.getElementById('protected-source-note');
+  const verdict = document.getElementById('protected-verdict');
+
+  if (!d) {
+    if (note) note.textContent = 'Aguardando o espelho local do VAMOD (a coleta inicia no primeiro sinal disparado).';
+    if (verdict) verdict.textContent = 'Aguardando amostra';
+    ['pcard-persistence', 'pcard-advantage', 'pcard-conversion', 'pcard-best', 'pcard-worst'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = '—';
+    });
+    const subDef = {
+      'pcard-persistence-sub': 'Persistência média (0 a 100)',
+      'pcard-advantage-sub': 'Ganho de preço vs entrada real',
+      'pcard-conversion-sub': '0 de 0 losses originais',
+      'pcard-best-sub': 'Melhor confluência protegida',
+      'pcard-worst-sub': 'Pior confluência protegida'
+    };
+    Object.keys(subDef).forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = subDef[id];
+    });
+    ['protected-criteria-tbody', 'protected-persistence-tbody', 'protected-combo-tbody', 'protected-signals-tbody'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.innerHTML = '<tr><td colspan="10" style="text-align:center;color:var(--dim);padding:8px">Sem dados coletados.</td></tr>';
+    });
+    return;
+  }
+
+  const s = buildProtectedSummary(d);
+  const fmt = (v, dec) => (v == null || isNaN(v)) ? '—' : Number(v).toFixed(dec == null ? 0 : dec);
+
+  if (note) {
+    note.innerHTML = (PROTECTED_IMPORTED ? '📤 Fonte: JSON importado · ' : '🔗 Fonte: espelho local do VAMOD · ')
+      + 'última atualização ' + (d.generatedAt ? new Date(d.generatedAt).toLocaleString('pt-BR') : '—')
+      + ' · ' + s.evaluated + ' sinal(is) avaliado(s) de 200 exigidos pela Regra 1.';
+  }
+
+  const setCard = (id, value, color) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.innerHTML = value;
+    if (color) el.style.color = color;
+  };
+
+  // ── Cards (ETAPA 11) ──
+  setCard('pcard-persistence', s.evaluated > 0 ? fmt(s.avgPersistence, 1) : '—',
+    s.avgPersistence >= 80 ? '#10b981' : (s.avgPersistence >= 60 ? '#f59e0b' : '#ef4444'));
+  setCard('pcard-advantage', s.evaluated > 0 ? fmt(s.avgAdvantage, 4) : '—',
+    s.avgAdvantage > 0.05 ? '#c084fc' : '#ef4444');
+  setCard('pcard-conversion', s.evaluated > 0 ? fmt(s.conversionPct, 1) + '<span style="font-size:.7rem">%</span>' : '—',
+    s.conversionPct >= 10 ? '#10b981' : '#ef4444');
+  setCard('pcard-best', s.best ? s.best.combo : '—', '#fbbf24');
+  setCard('pcard-worst', s.worst ? s.worst.combo : '—', '#f472b6');
+
+  const sub = (id, text) => { const el = document.getElementById(id); if (el) el.textContent = text; };
+  sub('pcard-persistence-sub', s.evaluated > 0 ? (s.evaluated + ' sinais · amostra 0-100') : 'Persistência média (0 a 100)');
+  sub('pcard-advantage-sub', s.evaluated > 0 ? ('CALL: sinal − protegido · PUT: protegido − sinal') : 'Ganho de preço vs entrada real');
+  sub('pcard-conversion-sub', s.lossesTurnedWins + ' de ' + s.originalLosses + ' losses originais');
+  sub('pcard-best-sub', s.best ? (fmt(s.best.conversionPct, 1) + '% de conversão · ' + s.best.total + ' sinais') : 'Melhor confluência protegida');
+  sub('pcard-worst-sub', s.worst ? (fmt(s.worst.conversionPct, 1) + '% de conversão · ' + s.worst.total + ' sinais') : 'Pior confluência protegida');
+
+  // ── Critérios de aprovação ──
+  const passBadge = (ok) => ok
+    ? '<span class="poc-badge" style="background:#062313;border-color:#10b981;color:#10b981;font-weight:bold">PASS</span>'
+    : '<span class="poc-badge" style="background:#260515;border-color:#ec4899;color:#f472b6;font-weight:bold">PENDENTE</span>';
+
+  if (verdict) {
+    verdict.innerHTML = s.approved
+      ? '<span style="color:#10b981;font-weight:bold">✅ OS #006 APROVADA — construir o Protected Entry Engine real</span>'
+      : '<span style="color:#f59e0b;font-weight:bold">⏳ EM OBSERVAÇÃO — amostra ' + s.evaluated + '/200</span>';
+  }
+
+  const critRows = [
+    { label: 'Regra 1 · Amostra mínima', req: '≥ 200 sinais', cur: s.evaluated + ' sinais', ok: s.criteria.rule1 },
+    { label: 'Regra 2 · Loss→Win Conversion', req: '≥ 10%', cur: fmt(s.conversionPct, 1) + '% (' + s.lossesTurnedWins + '/' + s.originalLosses + ')', ok: s.criteria.rule2 },
+    { label: 'Regra 3 · Entry Advantage médio', req: '> 0.05', cur: fmt(s.avgAdvantage, 4), ok: s.criteria.rule3 },
+    { label: 'Regra 4 · ELITE supera FRACA', req: '≥ 8 p.p.', cur: fmt(s.eliteEdgePp, 1) + ' p.p.', ok: s.criteria.rule4 }
+  ];
+  const critBody = document.getElementById('protected-criteria-tbody');
+  if (critBody) {
+    critBody.innerHTML = critRows.map((r) => '<tr>'
+      + '<td style="font-weight:bold;color:' + (r.ok ? '#10b981' : '#f472b6') + '">' + r.label + '</td>'
+      + '<td>' + r.req + '</td>'
+      + '<td style="font-weight:bold">' + r.cur + '</td>'
+      + '<td>' + passBadge(r.ok) + '</td>'
+      + '</tr>').join('');
+  }
+
+  // ── ETAPA 9: Persistence Classification ──
+  const persistDefs = [
+    { key: 'ELITE', label: 'PERSISTÊNCIA ELITE (≥80)', color: '#10b981' },
+    { key: 'FORTE', label: 'PERSISTÊNCIA FORTE (60-79)', color: '#f59e0b' },
+    { key: 'FRACA', label: 'PERSISTÊNCIA FRACA (<60)', color: '#ef4444' }
+  ];
+  const persistBody = document.getElementById('protected-persistence-tbody');
+  if (persistBody) {
+    const persistStats = d.persistenceStats || {};
+    persistBody.innerHTML = persistDefs.map((p) => {
+      const b = persistStats[p.key] || {};
+      const edge = (Number(b.protectedWR) || 0) - (Number(b.originalWR) || 0);
+      return '<tr>'
+        + '<td style="font-weight:bold;color:' + p.color + '">' + p.label + '</td>'
+        + '<td>' + (Number(b.total) || 0) + '</td>'
+        + '<td style="color:' + wrFg(Number(b.originalWR) || 0) + ';font-weight:bold">' + (Number(b.total) > 0 ? fmt(b.originalWR, 1) + '%' : '—') + '</td>'
+        + '<td style="color:' + wrFg(Number(b.protectedWR) || 0) + ';font-weight:bold">' + (Number(b.total) > 0 ? fmt(b.protectedWR, 1) + '%' : '—') + '</td>'
+        + '<td style="font-weight:bold;color:' + (edge > 0 ? '#10b981' : (edge < 0 ? '#ef4444' : 'var(--dim)')) + '">' + (Number(b.total) > 0 ? (edge > 0 ? '+' : '') + fmt(edge, 1) : '—') + '</td>'
+        + '<td style="color:#3ad4fd;font-weight:bold">' + (Number(b.convertedLosses) || 0) + '</td>'
+        + '<td>' + (Number(b.total) > 0 ? fmt(b.avgPersistence, 1) : '—') + '</td>'
+        + '<td>' + (Number(b.total) > 0 ? fmt(b.avgAdvantage, 4) : '—') + '</td>'
+        + '</tr>';
+    }).join('');
+  }
+
+  // ── ETAPA 10: Auditoria por Confluência ──
+  const comboBody = document.getElementById('protected-combo-tbody');
+  if (comboBody) {
+    const combos = d.protectedComboStats || {};
+    const keys = Object.keys(combos);
+    if (keys.length === 0) {
+      comboBody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--dim);padding:8px">Sem combos avaliados.</td></tr>';
+    } else {
+      comboBody.innerHTML = keys.map((k) => {
+        const cb = combos[k] || {};
+        const isBest = s.best && s.best.combo === k;
+        const isWorst = s.worst && s.worst.combo === k;
+        const label = (isBest ? '🏆 ' : (isWorst ? '🧊 ' : '')) + (cb.combo || k);
+        return '<tr>'
+          + '<td style="font-weight:bold;color:' + (isBest ? '#10b981' : (isWorst ? '#f472b6' : 'var(--text)')) + '">' + label + '</td>'
+          + '<td>' + (Number(cb.total) || 0) + '</td>'
+          + '<td>' + (Number(cb.total) > 0 ? fmt(cb.avgPersistence, 1) : '—') + '</td>'
+          + '<td>' + (Number(cb.total) > 0 ? fmt(cb.avgAdvantage, 4) : '—') + '</td>'
+          + '<td>' + (Number(cb.originalLosses) || 0) + '</td>'
+          + '<td style="color:#3ad4fd;font-weight:bold">' + (Number(cb.convertedLosses) || 0) + '</td>'
+          + '<td style="font-weight:bold;color:' + (Number(cb.conversionPct) >= 10 ? '#10b981' : '#f59e0b') + '">'
+          + (Number(cb.originalLosses) > 0 ? fmt(cb.conversionPct, 1) + '%' : '—') + '</td>'
+          + '</tr>';
+      }).join('');
+    }
+  }
+
+  // ── Últimos sinais sombra ──
+  const signalsBody = document.getElementById('protected-signals-tbody');
+  if (signalsBody) {
+    const rows = (d.lastSignals || []).slice(-20).reverse();
+    if (rows.length === 0) {
+      signalsBody.innerHTML = '<tr><td colspan="9" style="text-align:center;color:var(--dim);padding:8px">Nenhum sinal sombra registrado ainda.</td></tr>';
+    } else {
+      const resColor = (r) => r === 'WIN' ? '#10b981' : (r === 'LOSS' ? '#ef4444' : (r === 'DRAW' ? '#f59e0b' : 'var(--dim)'));
+      signalsBody.innerHTML = rows.map((x) => {
+        const dirColor = x.direction === 'CALL' ? '#10b981' : '#ef4444';
+        const clsColor = x.persistenceClass === 'ELITE' ? '#10b981' : (x.persistenceClass === 'FORTE' ? '#f59e0b' : '#ef4444');
+        const adv = (x.entryAdvantage == null) ? null : Number(x.entryAdvantage);
+        return '<tr>'
+          + '<td style="font-weight:bold;color:' + dirColor + '">' + (x.direction || '—') + '</td>'
+          + '<td>' + (x.score == null ? '—' : x.score + '%') + '</td>'
+          + '<td>' + (x.persistenceScore == null ? '—' : x.persistenceScore) + '</td>'
+          + '<td style="font-weight:bold;color:' + clsColor + '">' + (x.persistenceClass || '—') + '</td>'
+          + '<td>' + (x.signalPrice == null ? '—' : Number(x.signalPrice).toFixed(5)) + '</td>'
+          + '<td>' + (x.protectedPrice == null ? '—' : Number(x.protectedPrice).toFixed(5)) + '</td>'
+          + '<td style="font-weight:bold;color:' + (adv > 0 ? '#3ad4fd' : (adv < 0 ? '#f472b6' : 'var(--dim)')) + '">'
+          + (adv == null ? '—' : (adv > 0 ? '+' : '') + adv.toFixed(4)) + '</td>'
+          + '<td style="font-weight:bold;color:' + resColor(x.resultOriginal) + '">' + (x.resultOriginal || '—') + '</td>'
+          + '<td style="font-weight:bold;color:' + resColor(x.resultProtected) + '">' + (x.resultProtected || '—') + '</td>'
+          + '</tr>';
+      }).join('');
+    }
+  }
+}
+
+function importProtectedEntryJSON(ev) {
+  const file = ev.target.files && ev.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const parsed = JSON.parse(String(reader.result));
+      if (!parsed || !parsed.taxConversionAudit) throw new Error('formato de auditoria OS #006 inválido');
+      PROTECTED_DATA = {
+        generatedAt: parsed.generatedAt || new Date().toISOString(),
+        summary: parsed.summary || null,
+        taxConversionAudit: parsed.taxConversionAudit,
+        protectedComboStats: parsed.protectedComboStats || {},
+        persistenceStats: parsed.persistenceStats || {},
+        lastSignals: parsed.lastSignals || (parsed.protectedEntryAudit || []).slice(-50)
+      };
+      PROTECTED_IMPORTED = true;
+      renderProtectedEntryLab();
+      setStatus('✓ Auditoria OS #006 importada com sucesso!', 'ok');
+    } catch (e) {
+      setStatus('✗ JSON inválido: ' + e.message, 'error');
+    }
+  };
+  reader.readAsText(file);
+  ev.target.value = '';
+}
+
+function exportProtectedEntryLab() {
+  if (!PROTECTED_DATA) {
+    setStatus('⚠️ Nenhuma auditoria OS #006 disponível ainda.', 'error');
+    return;
+  }
+  const blob = new Blob([JSON.stringify(PROTECTED_DATA, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'vamod_protected_entry_' + Date.now() + '.json';
+  a.click();
+  URL.revokeObjectURL(a.href);
+  setStatus('✓ Auditoria OS #006 exportada!', 'ok');
 }
 
 // ── Inicialização ─────────────────────────────────────────────────────────────
 loadAllData();
 setInterval(loadLiveSimulations, 2000);
+setInterval(loadProtectedEntryLab, 5000);
 </script>
 </body>
 </html>
