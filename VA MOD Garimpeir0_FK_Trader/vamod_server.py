@@ -74,6 +74,7 @@ PUBLIC_FILES = {
 PUBLIC_DIRECTORIES = {"css", "js", "img"}
 LAST_SIGNAL = None  # Armazena o sinal mais recente para a ponte stealth
 LAST_MARKET_RATE = None  # Cotação em tempo real para simulação e forward testing
+LAST_MARKET_RATES = {}  # Cotação em tempo real por par (EURO, Z-CRY/IDX, etc.)
 SIMULATIONS_FILE = os.path.join(BASE_DIR, "data", "live_simulations.json")
 
 
@@ -151,7 +152,8 @@ class LiveSimulationManager:
         for sim in self.active_simulations:
             if now_ts >= sim["expiry_timestamp"]:
                 entry = sim["entry_price"]
-                exit_p = float(current_rate)
+                sim_pair = sim.get("pair") or ""
+                exit_p = float(LAST_MARKET_RATES.get(sim_pair, current_rate))
                 sim["exit_price"] = exit_p
                 sim["closed_at"] = now_ts
                 sim["status"] = "CLOSED"
@@ -677,9 +679,12 @@ def log_market_message(message, expected_pair=None):
                 rate_val = asset.get("rate")
                 # Simulador e sinais usam o par de referencia: rate de outro par
                 # nao pode entrar neles.
-                if wanted == TICK_PAIR and rate_val is not None:
+                if rate_val is not None:
                     try:
-                        LAST_MARKET_RATE = float(rate_val)
+                        r_f = float(rate_val)
+                        if wanted:
+                            LAST_MARKET_RATES[wanted] = r_f
+                        LAST_MARKET_RATE = r_f
                         SIMULATOR.check_expirations(LAST_MARKET_RATE)
                     except (ValueError, TypeError):
                         pass

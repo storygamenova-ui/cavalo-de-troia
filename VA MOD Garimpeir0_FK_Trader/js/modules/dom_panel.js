@@ -1,11 +1,148 @@
 /**
  * VA MOD Garimpeiro FK Trader - Módulo DOM Panel (Cyber Terminal 2026)
  * Responsável pela renderização do Ladder DOM 3 colunas, barra Tug-of-War,
- * auto-centering, pulling & stacking, e detecção de Icebergs.
+ * Snap-to-Grid estável, Tape 15s, Depth Bars, POC e Configurações in-DOM.
  */
+
+function _getDomConfig() {
+    if (window._vamod_dom_cfg) return window._vamod_dom_cfg;
+    const defaults = {
+        levels: 50,
+        decay: 0.55,
+        icebergMin: 12,
+        showDepthBars: true,
+        showTape15s: true,
+        showPocMarker: true
+    };
+    try {
+        const saved = JSON.parse(localStorage.getItem('vamod_dom_config') || 'null');
+        window._vamod_dom_cfg = Object.assign({}, defaults, saved || {});
+    } catch (e) {
+        window._vamod_dom_cfg = defaults;
+    }
+    return window._vamod_dom_cfg;
+}
+
+function _saveDomConfig(cfg) {
+    window._vamod_dom_cfg = cfg;
+    try {
+        localStorage.setItem('vamod_dom_config', JSON.stringify(cfg));
+    } catch (e) {}
+}
+
+function _toggleDomSettingsModal(anchorX, anchorY) {
+    let modal = document.getElementById('vamod-dom-settings-modal');
+    if (modal) {
+        modal.remove();
+        return;
+    }
+    const cfg = _getDomConfig();
+    modal = document.createElement('div');
+    modal.id = 'vamod-dom-settings-modal';
+    modal.style.cssText = `
+        position: fixed;
+        right: 22px;
+        top: ${Math.max(50, Math.min(window.innerHeight - 320, (anchorY || 70) + 12))}px;
+        width: 265px;
+        background: rgba(6, 10, 24, 0.97);
+        border: 1px solid #38bdf8;
+        border-radius: 8px;
+        padding: 12px 14px;
+        color: #e2e8f0;
+        font-family: "Segoe UI", Arial, sans-serif;
+        font-size: 12px;
+        z-index: 99999;
+        box-shadow: 0 0 22px rgba(56, 189, 248, 0.35);
+    `;
+    modal.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;border-bottom:1px solid rgba(56,189,248,0.25);padding-bottom:6px">
+            <strong style="color:#38bdf8;font-size:12px">⚙️ CONFIGURAÇÃO DO DOM</strong>
+            <span id="vdom-cfg-close" style="cursor:pointer;color:#94a3b8;font-weight:bold;padding:0 4px">✕</span>
+        </div>
+        <div style="margin-bottom:8px;display:flex;justify-content:space-between;align-items:center">
+            <label>Níveis do Ladder:</label>
+            <select id="vdom-cfg-levels" style="background:#0f172a;color:#e2e8f0;border:1px solid #334155;border-radius:4px;padding:2px 6px">
+                <option value="25" ${cfg.levels == 25 ? 'selected' : ''}>25</option>
+                <option value="35" ${cfg.levels == 35 ? 'selected' : ''}>35</option>
+                <option value="50" ${cfg.levels == 50 ? 'selected' : ''}>50</option>
+            </select>
+        </div>
+        <div style="margin-bottom:8px;display:flex;justify-content:space-between;align-items:center">
+            <label>Decaimento/Vela:</label>
+            <select id="vdom-cfg-decay" style="background:#0f172a;color:#e2e8f0;border:1px solid #334155;border-radius:4px;padding:2px 6px">
+                <option value="0" ${cfg.decay == 0 ? 'selected' : ''}>0.00 (Só Vela Atual)</option>
+                <option value="0.35" ${cfg.decay == 0.35 ? 'selected' : ''}>0.35 (Rápido)</option>
+                <option value="0.55" ${cfg.decay == 0.55 ? 'selected' : ''}>0.55 (Padrão)</option>
+                <option value="0.8" ${cfg.decay == 0.8 ? 'selected' : ''}>0.80 (Lento)</option>
+            </select>
+        </div>
+        <div style="margin-bottom:10px;display:flex;justify-content:space-between;align-items:center">
+            <label>Mín. Iceberg:</label>
+            <select id="vdom-cfg-ice" style="background:#0f172a;color:#e2e8f0;border:1px solid #334155;border-radius:4px;padding:2px 6px">
+                <option value="8" ${cfg.icebergMin == 8 ? 'selected' : ''}>8 ctrs</option>
+                <option value="12" ${cfg.icebergMin == 12 ? 'selected' : ''}>12 ctrs</option>
+                <option value="20" ${cfg.icebergMin == 20 ? 'selected' : ''}>20 ctrs</option>
+            </select>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:6px;margin-bottom:10px;font-size:11px">
+            <label style="cursor:pointer;display:flex;align-items:center;gap:6px">
+                <input type="checkbox" id="vdom-cfg-bars" ${cfg.showDepthBars ? 'checked' : ''}> Barras de Liquidez BID/ASK
+            </label>
+            <label style="cursor:pointer;display:flex;align-items:center;gap:6px">
+                <input type="checkbox" id="vdom-cfg-tape" ${cfg.showTape15s ? 'checked' : ''}> Barra Tape 15s (Velocidade/Delta)
+            </label>
+            <label style="cursor:pointer;display:flex;align-items:center;gap:6px">
+                <input type="checkbox" id="vdom-cfg-poc" ${cfg.showPocMarker ? 'checked' : ''}> Destacar POC da Vela no DOM
+            </label>
+        </div>
+        <button id="vdom-cfg-reset" style="width:100%;padding:6px;background:rgba(239,68,68,0.18);border:1px solid #ef4444;color:#f87171;border-radius:4px;cursor:pointer;font-weight:bold;font-size:11px">
+            🗑️ ZERAR ACUMULADO DO DOM
+        </button>
+    `;
+    document.body.appendChild(modal);
+
+    const sync = () => {
+        const next = {
+            levels: Number(document.getElementById('vdom-cfg-levels').value) || 50,
+            decay: Number(document.getElementById('vdom-cfg-decay').value),
+            icebergMin: Number(document.getElementById('vdom-cfg-ice').value) || 12,
+            showDepthBars: document.getElementById('vdom-cfg-bars').checked,
+            showTape15s: document.getElementById('vdom-cfg-tape').checked,
+            showPocMarker: document.getElementById('vdom-cfg-poc').checked
+        };
+        _saveDomConfig(next);
+    };
+    ['vdom-cfg-levels', 'vdom-cfg-decay', 'vdom-cfg-ice', 'vdom-cfg-bars', 'vdom-cfg-tape', 'vdom-cfg-poc'].forEach(id => {
+        document.getElementById(id).addEventListener('change', sync);
+    });
+    document.getElementById('vdom-cfg-close').addEventListener('click', () => modal.remove());
+    document.getElementById('vdom-cfg-reset').addEventListener('click', () => {
+        if (window._vamod_dom_accum) window._vamod_dom_accum.clear();
+        if (window._vamod_dom_current_snapshot) window._vamod_dom_current_snapshot.clear();
+        window._vamod_dom_hist = {};
+        window._vamod_dom_step = null;
+        modal.remove();
+    });
+}
 
 function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data, obrez, candleHeightPct) {
     let odList = [];
+    const domCfg = _getDomConfig();
+    if (canvas && !canvas._vamodDomClickBound) {
+        canvas._vamodDomClickBound = true;
+        canvas.addEventListener('click', (ev) => {
+            const box = window._vamod_dom_gear_box;
+            if (!box) return;
+            const rect = canvas.getBoundingClientRect();
+            const scaleX = canvas.width / (rect.width || 1);
+            const scaleY = canvas.height / (rect.height || 1);
+            const cx = (ev.clientX - rect.left) * scaleX;
+            const cy = (ev.clientY - rect.top) * scaleY;
+            if (cx >= box.x && cx <= box.x + box.w && cy >= box.y && cy <= box.y + box.h) {
+                _toggleDomSettingsModal(ev.clientX, ev.clientY);
+            }
+        });
+    }
     try {
         // =========================================================================
         // MOTOR PRIMÁRIO DO DOM: TAPE & ORDER FLOW DA BARRA ATUAL (data[0].tick)
@@ -158,14 +295,19 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
         const snap = window._vamod_dom_current_snapshot;
 
         if (candleKey && candleKey !== window._vamod_dom_last_candle_key) {
-            // Nova vela: aplica Rolling Decay (0.55x) no acumulado antigo para eliminar volume fóssil
-            for (const [k, acc] of window._vamod_dom_accum) {
-                acc.buyVal *= 0.55;
-                acc.sellVal *= 0.55;
-                acc.totalVol *= 0.55;
-                acc.delta = acc.buyVal + acc.sellVal;
-                if (acc.totalVol < 0.5) {
-                    window._vamod_dom_accum.delete(k);
+            // Nova vela: aplica Rolling Decay configurado (inteiro, sem decimais quebrados)
+            const decayF = (typeof domCfg.decay === 'number' && !isNaN(domCfg.decay)) ? domCfg.decay : 0.55;
+            if (decayF <= 0) {
+                window._vamod_dom_accum.clear();
+            } else {
+                for (const [k, acc] of window._vamod_dom_accum) {
+                    acc.buyVal = Math.round(acc.buyVal * decayF);
+                    acc.sellVal = Math.round(acc.sellVal * decayF);
+                    acc.totalVol = Math.abs(acc.buyVal) + Math.abs(acc.sellVal);
+                    acc.delta = acc.buyVal + acc.sellVal;
+                    if (acc.totalVol < 1) {
+                        window._vamod_dom_accum.delete(k);
+                    }
                 }
             }
             snap.clear();
@@ -261,32 +403,39 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
             }
         }
 
-        // Passo de preço para o ladder contínuo (derivado dos buckets atuais ou do histórico)
-        let domStep = currentCloseLive > 0 ? currentCloseLive * 0.0001 : 1;
+        // Passo de preço estável (evita pisca-pisca de mudança de escala a cada tick)
+        let rawStep = currentCloseLive > 0 ? currentCloseLive * 0.0001 : 1;
         if (candlesdata && candlesdata[0] && candlesdata[0].length > 1) {
             const ps = candlesdata[0].map(r => +r[0]).sort((a, b) => a - b);
             const ds = [];
             for (let i = 1; i < ps.length; i++) if (ps[i] - ps[i - 1] > 0) ds.push(ps[i] - ps[i - 1]);
             ds.sort((a, b) => a - b);
-            if (ds.length) domStep = ds[Math.floor(ds.length / 2)] || domStep;
+            if (ds.length) rawStep = ds[Math.floor(ds.length / 2)] || rawStep;
         } else if (window._vamod_dom_accum.size > 1) {
             const ps = Array.from(window._vamod_dom_accum.keys()).map(Number).sort((a, b) => a - b);
             const ds = [];
             for (let i = 1; i < ps.length; i++) if (ps[i] - ps[i - 1] > 0) ds.push(ps[i] - ps[i - 1]);
             ds.sort((a, b) => a - b);
-            if (ds.length) domStep = ds[Math.floor(ds.length / 2)] || domStep;
+            if (ds.length) rawStep = ds[Math.floor(ds.length / 2)] || rawStep;
         }
-        if (!domStep || domStep <= 0) domStep = currentCloseLive > 0 ? currentCloseLive * 0.0001 : 1;
+        if (!rawStep || rawStep <= 0) rawStep = currentCloseLive > 0 ? currentCloseLive * 0.0001 : 1;
+
+        // Trava o domStep na sessão do ativo (só recalcula se trocar de ativo ou variar >35%)
+        if (!window._vamod_dom_step || Math.abs(rawStep - window._vamod_dom_step) / window._vamod_dom_step > 0.35) {
+            window._vamod_dom_step = rawStep;
+        }
+        const domStep = window._vamod_dom_step;
 
         const fmt = window.fmtPrice ? window.fmtPrice : (v => String(v));
-        const TARGET_LEVELS = 50;
+        const TARGET_LEVELS = domCfg.levels || 50;
 
-        // Gera 50 níveis contínuos centrados no preço atual (mesmo com volume 0)
-        let centerPrice = currentCloseLive > 0
+        // Snap-to-Grid fixo: preços permanecem imóveis na escada enquanto o ponteiro ► desliza
+        let rawCenter = currentCloseLive > 0
             ? currentCloseLive
             : (window._vamod_dom_accum.size > 0
                 ? (Array.from(window._vamod_dom_accum.keys()).map(Number).reduce((a, b) => a + b, 0) / window._vamod_dom_accum.size)
                 : 0);
+        let centerPrice = Math.round(rawCenter / domStep) * domStep;
         let startPrice = centerPrice - Math.floor(TARGET_LEVELS / 2) * domStep;
         const generatedKeys = [];
         const seenKeys = new Set();
@@ -299,35 +448,52 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
                 seenKeys.add(key);
                 generatedKeys.push(key);
             } else {
-                // evita duplicata avançando meio passo
                 startPrice += domStep * 0.5;
             }
         }
 
+        // Mapeia acumulado ao grid fixo por proximidade (<= 0.55 * domStep) para nunca perder volume ao dar snap
+        const gridAccum = [];
+        for (const [ak, av] of window._vamod_dom_accum) {
+            gridAccum.push({ num: Number(ak), acc: av });
+        }
+
         odList = [];
         for (const key of generatedKeys) {
-            const acc = window._vamod_dom_accum.get(key);
-            if (acc) {
+            const exact = window._vamod_dom_accum.get(key);
+            if (exact) {
                 odList.push({
                     price: key,
-                    buyVal: acc.buyVal,
-                    sellVal: acc.sellVal,
-                    totalVol: acc.totalVol,
-                    delta: acc.delta,
-                    count: acc.count || 1,
-                    lastSeen: (acc.lastSeen !== undefined ? acc.lastSeen : 0),
-                    isCoincident: !!acc.isCoincident
+                    buyVal: exact.buyVal,
+                    sellVal: exact.sellVal,
+                    totalVol: exact.totalVol,
+                    delta: exact.delta,
+                    count: exact.count || 1,
+                    lastSeen: (exact.lastSeen !== undefined ? exact.lastSeen : 0),
+                    isCoincident: !!exact.isCoincident
                 });
             } else {
+                const kNum = Number(key);
+                let bSum = 0, sSum = 0, tSum = 0, cMax = 0, lMin = 99, coinc = false;
+                for (let g = 0; g < gridAccum.length; g++) {
+                    if (Math.abs(gridAccum[g].num - kNum) <= domStep * 0.52) {
+                        bSum += gridAccum[g].acc.buyVal || 0;
+                        sSum += gridAccum[g].acc.sellVal || 0;
+                        tSum += gridAccum[g].acc.totalVol || 0;
+                        cMax = Math.max(cMax, gridAccum[g].acc.count || 1);
+                        lMin = Math.min(lMin, gridAccum[g].acc.lastSeen || 0);
+                        coinc = coinc || !!gridAccum[g].acc.isCoincident;
+                    }
+                }
                 odList.push({
                     price: key,
-                    buyVal: 0,
-                    sellVal: 0,
-                    totalVol: 0,
-                    delta: 0,
-                    count: 0,
-                    lastSeen: 99,
-                    isCoincident: false
+                    buyVal: Math.round(bSum),
+                    sellVal: Math.round(sSum),
+                    totalVol: Math.round(tSum),
+                    delta: Math.round(bSum + sSum),
+                    count: cMax,
+                    lastSeen: tSum > 0 ? lMin : 99,
+                    isCoincident: coinc
                 });
             }
         }
@@ -335,25 +501,43 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
         // Mantém ordenação por preço (maior -> menor) para render/auto-centering
         odList.sort((a, b) => Number(b.price) - Number(a.price));
 
-        // 4. Pulling & Stacking History Tracker
+        // 4. Pulling & Stacking History Tracker com TTL de 2 segundos (elimina pisca-pisca de 1 frame)
         if (!window._vamod_dom_hist) window._vamod_dom_hist = {};
+        const nowStackMs = Date.now();
         for (let e of odList) {
             let prev = window._vamod_dom_hist[e.price];
             if (prev !== undefined) {
                 const diffVol = Math.round(e.totalVol - prev.vol);
-                e.deltaStack = Math.abs(diffVol) >= 2 ? diffVol : 0;
+                if (Math.abs(diffVol) >= 2) {
+                    e.deltaStack = diffVol;
+                    window._vamod_dom_hist[e.price] = { vol: e.totalVol, time: nowStackMs, holdVal: diffVol, holdUntil: nowStackMs + 2000 };
+                } else if (prev.holdUntil && nowStackMs < prev.holdUntil) {
+                    e.deltaStack = prev.holdVal || 0;
+                    window._vamod_dom_hist[e.price].vol = e.totalVol;
+                } else {
+                    e.deltaStack = 0;
+                    window._vamod_dom_hist[e.price] = { vol: e.totalVol, time: nowStackMs, holdVal: 0, holdUntil: 0 };
+                }
             } else {
                 e.deltaStack = 0;
+                window._vamod_dom_hist[e.price] = { vol: e.totalVol, time: nowStackMs, holdVal: 0, holdUntil: 0 };
             }
-            window._vamod_dom_hist[e.price] = { vol: e.totalVol, time: Date.now() };
         }
 
         // 5. Iceberg / Extreme Absorption Detection & Thin Book Shield (Item 2)
         let totalDomVol = 0;
         let activeLevels = 0;
+        let maxSideVol = 1;
+        let pocDomPrice = null;
+        let pocDomMaxVol = 0;
         for (let e of odList) {
             totalDomVol += e.totalVol;
             if (e.totalVol > 0) activeLevels++;
+            maxSideVol = Math.max(maxSideVol, Math.abs(e.buyVal || 0), Math.abs(e.sellVal || 0));
+            if (e.totalVol > pocDomMaxVol) {
+                pocDomMaxVol = e.totalVol;
+                pocDomPrice = e.price;
+            }
         }
         let avgLvlVol = activeLevels > 0 ? (totalDomVol / activeLevels) : 0;
         const isThinBook = totalDomVol < 15;
@@ -363,15 +547,13 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
             status: isThinBook ? 'THIN' : 'HEALTHY'
         };
 
+        const minIce = domCfg.icebergMin || 12;
         for (let e of odList) {
-            // Fase 2: classificação de comportamento por nível (badges)
-            // MANIP: absorção escondida (iceberg) ou alto volume com delta pequeno
-            // ACUM:  alto volume balanceado (delta ~ 0) — acumulação
-            // PROT:  defesa direcional dominante (delta forte na direção do nível)
             const tv = e.totalVol || 0;
             const dv = Math.abs(e.delta || 0);
             const ratio = tv > 0 ? dv / tv : 0;
-            e.isIceberg = (tv >= 12 && tv >= avgLvlVol * 2.0 && ratio < 0.45);
+            e.isIceberg = (tv >= minIce && tv >= avgLvlVol * 2.0 && ratio < 0.45);
+            e.isPoc = (domCfg.showPocMarker && pocDomPrice !== null && e.price === pocDomPrice && tv > 0);
             if (e.isIceberg) {
                 e.tag = 'MANIP';
             } else if (tv >= Math.max(8, avgLvlVol * 1.5) && ratio < 0.35) {
@@ -469,7 +651,9 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
 
             const hdrY = panelY0 + PAD_TOP;
             const tugY = hdrY + HEADER;
-            const sepY = tugY + TUG_BAR_H + 6;
+            const tapeBarH = domCfg.showTape15s ? 16 : 0;
+            const tapeY = tugY + TUG_BAR_H + 4;
+            const sepY = tugY + TUG_BAR_H + 6 + tapeBarH;
             const headerBottomY = sepY + COL_ROW + 2;
             const dataY0 = headerBottomY + 3;
             const panelH = (dataY0 + odList.length * ROW_H + 8) - panelY0;
@@ -514,19 +698,36 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
             ctx.textAlign = 'left';
             ctx.fillText('DOM  •  ORDER FLOW LADDER', panelX + PAD_X + 16, hdrY + 11);
 
-            const cumDelta = odList.reduce((acc, e) => acc + e.delta, 0);
+            const cumDelta = Math.round(odList.reduce((acc, e) => acc + e.delta, 0));
             const trendStr = (cumDelta > 0 ? '▲ +' : '▼ ') + cumDelta;
             const trendColor = cumDelta > 0 ? '#3afd60' : '#f54343';
+
+            // Botão ⚙️ de Configuração dentro do cabeçalho do DOM
+            const gearX = panelX + PANEL_W - PAD_X - 16;
+            const gearY = hdrY + 1;
+            window._vamod_dom_gear_box = { x: gearX - 4, y: gearY - 2, w: 22, h: 18 };
+            ctx.fillStyle = 'rgba(56,189,248,0.14)';
+            ctx.beginPath();
+            ctx.roundRect(gearX - 2, gearY, 18, 14, 3);
+            ctx.fill();
+            ctx.strokeStyle = 'rgba(56,189,248,0.5)';
+            ctx.lineWidth = 1;
+            ctx.stroke();
+            ctx.font = '10px "Segoe UI", Arial';
+            ctx.fillStyle = '#38bdf8';
+            ctx.textAlign = 'center';
+            ctx.fillText('⚙', gearX + 7, hdrY + 11);
+
             ctx.font = 'bold 10px monospace';
             ctx.fillStyle = trendColor;
             ctx.textAlign = 'right';
-            ctx.fillText(trendStr, panelX + PANEL_W - PAD_X - 4, hdrY + 11);
+            ctx.fillText(trendStr, gearX - 8, hdrY + 11);
 
             // Indicador Thin Book Shield (💧 Vácuo / 🌊 Líquido)
             if (isThinBook) {
                 ctx.font = 'bold 8.5px "Segoe UI", Arial';
                 ctx.fillStyle = '#f59e0b';
-                ctx.fillText(`💧 ${totalDomVol} ctrs`, panelX + PANEL_W - PAD_X - 42, hdrY + 11);
+                ctx.fillText(`💧 ${Math.round(totalDomVol)} ctrs`, gearX - 52, hdrY + 11);
             }
             ctx.textAlign = 'left';
 
@@ -556,6 +757,30 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
             ctx.textAlign = 'right';
             ctx.fillText(sellText, panelX + PAD_X + tugBarW - 6, tugY + TUG_BAR_H - 3);
             ctx.textAlign = 'left';
+
+            // Barra TAPE 15s (Velocidade da Fita + Delta Recente)
+            if (domCfg.showTape15s && window._vamod_dom_tape) {
+                const tp = window._vamod_dom_tape;
+                const tpBull = tp.delta15s >= 0;
+                ctx.fillStyle = 'rgba(15,23,42,0.85)';
+                ctx.beginPath();
+                ctx.roundRect(panelX + PAD_X, tapeY, tugBarW, 13, 3);
+                ctx.fill();
+                ctx.strokeStyle = tpBull ? 'rgba(58,253,96,0.35)' : 'rgba(245,67,67,0.35)';
+                ctx.lineWidth = 1;
+                ctx.stroke();
+
+                ctx.font = 'bold 9px monospace';
+                ctx.fillStyle = tpBull ? '#3afd60' : '#f54343';
+                ctx.textAlign = 'left';
+                const d15Str = (tp.delta15s > 0 ? '+' : '') + tp.delta15s;
+                ctx.fillText(`TAPE 15s: ${tp.buyPct15s}% (${d15Str})`, panelX + PAD_X + 6, tapeY + 10);
+
+                ctx.fillStyle = '#38bdf8';
+                ctx.textAlign = 'right';
+                ctx.fillText(`⚡ ${tp.tapeSpeed.toFixed(1)} t/s`, panelX + PAD_X + tugBarW - 6, tapeY + 10);
+                ctx.textAlign = 'left';
+            }
 
             ctx.strokeStyle = 'rgba(99,179,237,0.22)';
             ctx.lineWidth = 1;
@@ -630,8 +855,19 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
                     ctx.strokeRect(panelX + 2, rowTop, PANEL_W - 4, ROW_H);
                 }
 
-                // 1. BID (BUY) - alinhado à direita (em direção ao preço)
-                const bVal = Math.abs(e.buyVal || 0);
+                if (e.isPoc && !isCurrentLevel) {
+                    ctx.strokeStyle = 'rgba(168,85,247,0.9)';
+                    ctx.lineWidth = 1;
+                    ctx.strokeRect(panelX + 2, rowTop, PANEL_W - 4, ROW_H);
+                }
+
+                // 1. BID (BUY) - barra horizontal de liquidez + número inteiro alinhado à direita
+                const bVal = Math.round(Math.abs(e.buyVal || 0));
+                if (domCfg.showDepthBars && bVal > 0) {
+                    const bBarW = Math.min(COL_BID_W - 4, Math.max(3, Math.round((bVal / maxSideVol) * (COL_BID_W - 4))));
+                    ctx.fillStyle = 'rgba(58,253,96,0.16)';
+                    ctx.fillRect(panelX + PAD_X + COL_BID_X + COL_BID_W - bBarW - 2, rowTop + 2, bBarW, ROW_H - 4);
+                }
                 ctx.font = isCurrentLevel ? 'bold 11px monospace' : DATA_FONT;
                 if (bVal > 0) {
                     ctx.fillStyle = '#3afd60';
@@ -643,14 +879,19 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
                     ctx.fillText('-', panelX + PAD_X + COL_BID_X + COL_BID_W / 2, textY);
                 }
 
-                // 2. PREÇO - centralizado
+                // 2. PREÇO - centralizado (destaque roxo se for POC)
                 ctx.textAlign = 'center';
-                ctx.fillStyle = isCurrentLevel ? '#38bdf8' : '#e2e8f0';
-                ctx.font = isCurrentLevel ? 'bold 11px monospace' : DATA_FONT;
+                ctx.fillStyle = isCurrentLevel ? '#38bdf8' : (e.isPoc ? '#c084fc' : '#e2e8f0');
+                ctx.font = (isCurrentLevel || e.isPoc) ? 'bold 11px monospace' : DATA_FONT;
                 ctx.fillText(e.price.slice(obrez), panelX + PAD_X + COL_PRICE_X + COL_PRICE_W / 2, textY);
 
-                // 3. ASK (SELL) - alinhado à esquerda (a partir do preço)
-                const sVal = Math.abs(e.sellVal || 0);
+                // 3. ASK (SELL) - barra horizontal de liquidez + número inteiro alinhado à esquerda
+                const sVal = Math.round(Math.abs(e.sellVal || 0));
+                if (domCfg.showDepthBars && sVal > 0) {
+                    const sBarW = Math.min(COL_ASK_W - 4, Math.max(3, Math.round((sVal / maxSideVol) * (COL_ASK_W - 4))));
+                    ctx.fillStyle = 'rgba(245,67,67,0.16)';
+                    ctx.fillRect(panelX + PAD_X + COL_ASK_X + 2, rowTop + 2, sBarW, ROW_H - 4);
+                }
                 ctx.font = isCurrentLevel ? 'bold 11px monospace' : DATA_FONT;
                 if (sVal > 0) {
                     ctx.fillStyle = '#f54343';
@@ -662,9 +903,10 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
                     ctx.fillText('-', panelX + PAD_X + COL_ASK_X + COL_ASK_W / 2, textY);
                 }
 
-                // 4. DELTA - pill badge centralizado
-                const isBear = e.delta < 0;
-                const dStr = (e.delta > 0 ? '+' : '') + e.delta;
+                // 4. DELTA - pill badge centralizado (sempre inteiro)
+                const dInt = Math.round(e.delta || 0);
+                const isBear = dInt < 0;
+                const dStr = (dInt > 0 ? '+' : '') + dInt;
                 ctx.font = 'bold 10px monospace';
                 const dMeasW = ctx.measureText(dStr).width + 10;
                 const pillW = Math.max(dMeasW, 36);
