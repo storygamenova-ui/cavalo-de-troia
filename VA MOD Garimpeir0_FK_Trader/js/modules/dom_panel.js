@@ -419,6 +419,9 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
                 }
             }
             snap.clear();
+            if (window._vamod_dom_imb_memory) {
+                window._vamod_dom_imb_memory.clear();
+            }
             window._vamod_dom_last_candle_key = candleKey;
         }
 
@@ -787,6 +790,30 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
                 const dnB = (i < odList.length - 1) ? Math.round(Math.abs(odList[i + 1].buyVal || 0)) : 0;
                 odList[i].buyImb = (curB >= 4 && curB >= Math.max(1, upS) * 3);
                 odList[i].sellImb = (curS >= 4 && curS >= Math.max(1, dnB) * 3);
+            }
+        }
+
+        // Memória de Persistência de Agregação e Imbalance da Vela
+        if (!window._vamod_dom_imb_memory) window._vamod_dom_imb_memory = new Map();
+        const imbMem = window._vamod_dom_imb_memory;
+        const liveClose = (data && data[0] && data[0].tick && data[0].tick[0]) ? +data[0].tick[0].close : 0;
+
+        for (let i = 0; i < odList.length; i++) {
+            const item = odList[i];
+            const pNum = Number(item.price);
+            const existing = imbMem.get(item.price);
+
+            // Reseta se o preço atual voltou exatamente e consumiu o nível
+            if (existing && liveClose > 0 && domStep > 0 && Math.abs(liveClose - pNum) <= domStep * 0.45) {
+                imbMem.delete(item.price);
+            } else {
+                if (item.buyImb && item.deltaStack > 0) {
+                    const prevVal = existing && existing.isBuy ? existing.val : 0;
+                    imbMem.set(item.price, { isBuy: true, val: Math.max(prevVal, Math.round(item.deltaStack)) });
+                } else if (item.sellImb && item.deltaStack > 0) {
+                    const prevVal = existing && existing.isSell ? existing.val : 0;
+                    imbMem.set(item.price, { isSell: true, val: Math.max(prevVal, Math.round(item.deltaStack)) });
+                }
             }
         }
 
@@ -1328,12 +1355,15 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
                     ctx.fillStyle = e.buyImb ? 'rgba(56, 189, 248, 0.42)' : 'rgba(14, 165, 233, 0.22)';
                     ctx.fillRect(panelX + PAD_X + COL_BID_X + COL_BID_W - bBarW - 2, rowTop + 2, bBarW, ROW_H - 4);
                 }
-                ctx.font = (isCurrentLevel || e.buyImb) ? 'bold 11px monospace' : DATA_FONT;
+                const bMem = imbMem.get(e.price);
+                const hasBuyImb = e.buyImb || (bMem && bMem.isBuy);
+                ctx.font = (isCurrentLevel || hasBuyImb) ? 'bold 11px monospace' : DATA_FONT;
                 if (bVal > 0) {
-                    ctx.fillStyle = e.buyImb ? '#facc15' : '#38bdf8';
+                    ctx.fillStyle = hasBuyImb ? '#facc15' : '#38bdf8';
                     ctx.textAlign = 'right';
-                    const bStackStr = (e.buyImb && e.deltaStack > 0) ? `+${Math.round(e.deltaStack)} ` : '';
-                    const bText = (e.buyImb ? `⚡${bStackStr}` : '') + String(bVal);
+                    const bStackNum = (bMem && bMem.val) ? bMem.val : (e.deltaStack > 0 ? Math.round(e.deltaStack) : 0);
+                    const bStackStr = bStackNum > 0 ? `+${bStackNum} ` : '';
+                    const bText = (hasBuyImb ? `⚡${bStackStr}` : '') + String(bVal);
                     ctx.fillText(bText, panelX + PAD_X + COL_BID_X + COL_BID_W - 4, textY);
                 } else {
                     ctx.fillStyle = 'rgba(148,163,184,0.25)';
@@ -1392,12 +1422,15 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
                     ctx.fillStyle = e.sellImb ? 'rgba(239, 68, 68, 0.42)' : 'rgba(239, 68, 68, 0.22)';
                     ctx.fillRect(panelX + PAD_X + COL_ASK_X + 2, rowTop + 2, sBarW, ROW_H - 4);
                 }
-                ctx.font = (isCurrentLevel || e.sellImb) ? 'bold 11px monospace' : DATA_FONT;
+                const sMem = imbMem.get(e.price);
+                const hasSellImb = e.sellImb || (sMem && sMem.isSell);
+                ctx.font = (isCurrentLevel || hasSellImb) ? 'bold 11px monospace' : DATA_FONT;
                 if (sVal > 0) {
-                    ctx.fillStyle = e.sellImb ? '#fb923c' : '#ef4444';
+                    ctx.fillStyle = hasSellImb ? '#fb923c' : '#ef4444';
                     ctx.textAlign = 'left';
-                    const sStackStr = (e.sellImb && e.deltaStack > 0) ? `+${Math.round(e.deltaStack)}` : '';
-                    const sText = String(sVal) + (e.sellImb ? ` ⚡${sStackStr}` : '');
+                    const sStackNum = (sMem && sMem.val) ? sMem.val : (e.deltaStack > 0 ? Math.round(e.deltaStack) : 0);
+                    const sStackStr = sStackNum > 0 ? `+${sStackNum}` : '';
+                    const sText = String(sVal) + (hasSellImb ? ` ⚡${sStackStr}` : '');
                     ctx.fillText(sText, panelX + PAD_X + COL_ASK_X + 4, textY);
                 } else {
                     ctx.fillStyle = 'rgba(148,163,184,0.25)';

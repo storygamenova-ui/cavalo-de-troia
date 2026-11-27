@@ -96,7 +96,7 @@ Especialmente desenvolvida para estratégias de expiração em M1 / Retração:
 ### 2ª Coluna: `BID` (Profundidade de Compra)
 * **O que mostra:** Contratos executados no lado da compra agredindo a fila compradora.
 * **Cor:** Azul institucional (`#38bdf8`) com barra horizontal proporcional.
-* **Alerta `⚡` (Imbalance Diagonal + Valor Agregado):** Se o número estiver em dourado com um raio `⚡`, indica desequilíbrio comprador 3x empurrando para cima. Se houver ordens sendo agregadas/adicionadas à fila compradora naquele instante, o volume adicionado aparece colado no raio (ex: `⚡+25 14`), permitindo leitura instantânea sem poluir outras colunas!
+* **Alerta `⚡` (Imbalance Diagonal + Memória de Agregação da Vela):** Se o número estiver em dourado com um raio `⚡`, indica desequilíbrio comprador 3x empurrando para cima. Se houver ordens agregadas/adicionadas à fila compradora, o volume adicionado aparece colado no raio (ex: `⚡+25 14`) e **permanece fixo durante toda a vela atual**. Ele só é resetado quando o preço voltar lá e consumir aquele nível (Trade Through) ou quando virar a vela M1!
 
 ---
 
@@ -125,7 +125,7 @@ Especialmente desenvolvida para estratégias de expiração em M1 / Retração:
 ### 4ª Coluna: `ASK` (Profundidade de Venda)
 * **O que mostra:** Contratos executados no lado da venda agredindo a fila vendedora.
 * **Cor:** Vermelho tijolo (`#ef4444`) com barra horizontal proporcional.
-* **Alerta `⚡` (Imbalance Diagonal + Valor Agregado):** Se o número estiver em laranja com um raio `⚡`, indica agressão vendedora massiva 3x empurrando para baixo. Se houver ordens agregadas à fila vendedora, o valor aparece colado ao lado do raio (ex: `6 ⚡+4` ou `25 ⚡+59`), mantendo a coluna `+ / -` desobstruída e sem sobreposições!
+* **Alerta `⚡` (Imbalance Diagonal + Memória de Agregação da Vela):** Se o número estiver em laranja com um raio `⚡`, indica agressão vendedora massiva 3x empurrando para baixo. Se houver ordens agregadas à fila vendedora, o valor aparece colado ao lado do raio (ex: `6 ⚡+4` ou `25 ⚡+59`) e **permanece estável e visível na vela M1**, permitindo que você tome a decisão com calma. Ele só zera ao retestar o nível ou na virada de vela!
 
 ---
 
