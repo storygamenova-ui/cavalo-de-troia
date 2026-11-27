@@ -765,7 +765,12 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
             e.isVah = (domCfg.showValueArea !== false && sessionVahNum !== null && Math.abs(pNum - sessionVahNum) <= domStep * 0.52);
             e.isVal = (domCfg.showValueArea !== false && sessionValNum !== null && Math.abs(pNum - sessionValNum) <= domStep * 0.52);
 
-            e.isIceberg = (tv >= minIce && tv >= avgLvlVol * 2.0 && ratio < 0.45);
+            const prevTv = (i > 0) ? (odList[i - 1].totalVol || 0) : 0;
+            const nextTv = (i < odList.length - 1) ? (odList[i + 1].totalVol || 0) : 0;
+            const neighborAvg = (prevTv + nextTv) / 2;
+            const isIsolatedWall = (tv >= Math.max(minIce * 1.8, avgLvlVol * 3.2) && tv >= neighborAvg * 1.5 && ratio < 0.35);
+            const isActiveTrap = (tv >= minIce && ratio < 0.25 && ((e.recent5Buy + e.recent5Sell) >= 5 || Math.abs(e.deltaStack || 0) >= 15));
+            e.isIceberg = (isIsolatedWall || isActiveTrap);
             e.isPoc = (domCfg.showPocMarker && pocDomPrice !== null && e.price === pocDomPrice && tv > 0);
             if (e.isIceberg) {
                 const isAbove = pNum > liveClose;
