@@ -138,16 +138,23 @@ Esta é a coluna mais avançada do Jigsaw para detectar **truques e intenções*
 
 ---
 
-### 6ª Coluna: `DELTA` (Saldo Líquido & Alertas Institucionais)
-Mostra quem venceu a batalha em cada preço (Compras menos Vendas):
+### 6ª Coluna: `DELTA` (Saldo Líquido Puro & Ininterrupto)
+Mostra quem venceu a batalha em cada preço (Compras menos Vendas), sem nunca ocultar os números:
 * **Barra Verde com `+X`:** Saldo líquido comprador. Ex: `+10` significa que houve 10 compras a mais do que vendas.
 * **Barra Vermelha com `-X`:** Saldo líquido vendedor. Ex: `-4` significa que houve 4 vendas a mais do que compras.
-* **Traço Cinza `-`:** Delta zero (nenhum contrato ou empate exato). Sem badges falsos.
-* **Badges Especiais de Inteligência Artificial:**
-  - **`MANIP` (Laranja):** Detecção de **Iceberg / Manipulação**. Um player institucional escondeu uma ordem enorme neste nível para travar o mercado.
-  - **`ABS` (Rosa):** Detecção de **Absorção Ativa**. Muitas agressões bateram neste preço nos últimos 5 segundos, mas o preço não conseguiu passar dele. Excelente ponto de exaustão e reversão!
-  - **`ACUM` (Azul):** Zona de acumulação de contratos institucionais.
-  - **`PROT` (Verde):** Zona onde uma posição compradora/vendedora está sendo fortemente defendida.
+* **Traço Cinza `-`:** Delta zero (nenhum contrato ou empate exato).
+* **Visibilidade 100%:** O valor do Delta permanece sempre visível, mesmo durante eventos institucionais extremos.
+
+---
+
+### 7ª Coluna: `EVENT` (Central de Inteligência Institucional)
+Coluna dedicada para exibir o que os grandes players estão aprontando em tempo real:
+* **`ABS` (Rosa Neon):** **Absorção Ativa**. Muitas agressões bateram neste nível nos últimos 5 segundos, mas o preço foi absorvido e não conseguiu romper. Excelente ponto de exaustão e reversão!
+* **`MANIP` (Dourado):** **Manipulação / Iceberg**. Player institucional escondeu uma ordem gigante para travar o lote ou induzir o varejo.
+* **`⚡ICE` (Âmbar):** **Iceberg Detectado**. Lote oculto sendo renovado passivamente.
+* **`ACUM` (Azul):** **Acumulação Institucional**. Zona com forte posicionamento de lotes.
+* **`PROT` (Verde):** **Defesa de Posição**. Região com proteção agressiva de preço.
+* **Traço `·`:** Nenhum evento anormal naquele nível.
 
 ---
 

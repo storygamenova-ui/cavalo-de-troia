@@ -26,7 +26,8 @@ function _getDomConfig() {
         showCvdSparkline: true,
         priceCutDigits: 0,
         showSweepMarkers: true,
-        showLvnGaps: true
+        showLvnGaps: true,
+        showEventCol: true
     };
     try {
         const saved = JSON.parse(localStorage.getItem('vamod_dom_config') || 'null');
@@ -148,6 +149,9 @@ function _toggleDomSettingsModal(anchorX, anchorY) {
                 <input type="checkbox" id="vdom-cfg-lvn" ${cfg.showLvnGaps !== false ? 'checked' : ''}> Vácuo de Liquidez (Micro-FVG / GAP)
             </label>
             <label style="cursor:pointer;display:flex;align-items:center;gap:6px">
+                <input type="checkbox" id="vdom-cfg-eventcol" ${cfg.showEventCol !== false ? 'checked' : ''}> Coluna de Eventos (EVENT / ABS / MANIP)
+            </label>
+            <label style="cursor:pointer;display:flex;align-items:center;gap:6px">
                 <input type="checkbox" id="vdom-cfg-timing" ${cfg.showTimingBar !== false ? 'checked' : ''}> Régua de Timing :55s (Janela de Ouro)
             </label>
             <label style="cursor:pointer;display:flex;align-items:center;gap:6px">
@@ -183,6 +187,7 @@ function _toggleDomSettingsModal(anchorX, anchorY) {
             showOhlMarkers: document.getElementById('vdom-cfg-ohl').checked,
             showSweepMarkers: document.getElementById('vdom-cfg-sweep').checked,
             showLvnGaps: document.getElementById('vdom-cfg-lvn').checked,
+            showEventCol: document.getElementById('vdom-cfg-eventcol').checked,
             showTimingBar: document.getElementById('vdom-cfg-timing').checked,
             showInsideMarket: document.getElementById('vdom-cfg-inside').checked,
             showAlertGlow: document.getElementById('vdom-cfg-glow').checked,
@@ -193,7 +198,7 @@ function _toggleDomSettingsModal(anchorX, anchorY) {
     };
     ['vdom-cfg-levels', 'vdom-cfg-decay', 'vdom-cfg-ice', 'vdom-cfg-bars', 'vdom-cfg-deltabars', 'vdom-cfg-tape', 'vdom-cfg-poc',
      'vdom-cfg-lock', 'vdom-cfg-va', 'vdom-cfg-prints', 'vdom-cfg-imb', 'vdom-cfg-heat', 'vdom-cfg-ohl',
-     'vdom-cfg-timing', 'vdom-cfg-inside', 'vdom-cfg-glow', 'vdom-cfg-cvd', 'vdom-cfg-cut', 'vdom-cfg-sweep', 'vdom-cfg-lvn'].forEach(id => {
+     'vdom-cfg-timing', 'vdom-cfg-inside', 'vdom-cfg-glow', 'vdom-cfg-cvd', 'vdom-cfg-cut', 'vdom-cfg-sweep', 'vdom-cfg-lvn', 'vdom-cfg-eventcol'].forEach(id => {
         document.getElementById(id).addEventListener('change', sync);
     });
     document.getElementById('vdom-cfg-close').addEventListener('click', () => modal.remove());
@@ -911,7 +916,9 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
             const COL_PRICE_W = Math.max(maxPriceW + 10, 46);
             const COL_ASK_W   = 50;
             const COL_STACK_W = 42;
-            const COL_DELTA_W = 48;
+            const COL_DELTA_W = 44;
+            const hasEventCol = domCfg.showEventCol !== false;
+            const COL_EVENT_W = hasEventCol ? 48 : 0;
 
             const COL_VOL_X   = 0;
             const COL_BID_X   = COL_VOL_X + COL_VOL_W + GAP;
@@ -919,8 +926,9 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
             const COL_ASK_X   = COL_PRICE_X + COL_PRICE_W + GAP;
             const COL_STACK_X = COL_ASK_X + COL_ASK_W + GAP;
             const COL_DELTA_X = COL_STACK_X + COL_STACK_W + GAP;
+            const COL_EVENT_X = COL_DELTA_X + COL_DELTA_W + (hasEventCol ? GAP : 0);
 
-            const PANEL_W = PAD_X * 2 + COL_DELTA_X + COL_DELTA_W;
+            const PANEL_W = PAD_X * 2 + (hasEventCol ? (COL_EVENT_X + COL_EVENT_W) : (COL_DELTA_X + COL_DELTA_W));
             const panelX  = Math.max(8, canvas.width - PANEL_W - 14);
             window._vamod_dom_panel_x = panelX;
             const panelY0 = 46;
@@ -1149,6 +1157,9 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
             ctx.fillText('ASK',   panelX + PAD_X + COL_ASK_X + COL_ASK_W / 2, colLabelY);
             ctx.fillText('+ / -', panelX + PAD_X + COL_STACK_X + COL_STACK_W / 2, colLabelY);
             ctx.fillText('DELTA', panelX + PAD_X + COL_DELTA_X + COL_DELTA_W / 2, colLabelY);
+            if (hasEventCol) {
+                ctx.fillText('EVENT', panelX + PAD_X + COL_EVENT_X + COL_EVENT_W / 2, colLabelY);
+            }
             ctx.textAlign = 'left';
 
             ctx.strokeStyle = 'rgba(99,179,237,0.22)';
@@ -1414,54 +1425,62 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
                     ctx.fillText('·', panelX + PAD_X + COL_STACK_X + COL_STACK_W / 2, textY);
                 }
 
-                // 6. DELTA / TAGS (Saldo Líquido / Alertas Institucionais Jigsaw)
+                // 6. DELTA (Saldo Líquido Sempre Visível e Limpo)
                 ctx.textAlign = 'center';
                 const deltaCellX = panelX + PAD_X + COL_DELTA_X;
-                if (e.tag) {
-                    const badgeColor = e.tag === 'MANIP' ? { bg: 'rgba(249,115,22,0.28)', fg: '#fb923c' }
-                                     : e.tag === 'ABS'   ? { bg: 'rgba(236,72,153,0.32)', fg: '#f472b6' }
-                                     : e.tag === 'ACUM'  ? { bg: 'rgba(56,189,248,0.28)', fg: '#38bdf8' }
-                                     : { bg: 'rgba(58,253,96,0.28)', fg: '#3afd60' };
-                    ctx.fillStyle = badgeColor.bg;
-                    ctx.beginPath();
-                    ctx.roundRect(deltaCellX + 2, rowTop + 2, COL_DELTA_W - 4, ROW_H - 4, 3);
-                    ctx.fill();
-                    ctx.fillStyle = badgeColor.fg;
-                    ctx.font = 'bold 8px "Segoe UI", Arial';
-                    ctx.fillText(e.tag, deltaCellX + COL_DELTA_W / 2, textY);
-                } else if (e.isIceberg) {
-                    ctx.fillStyle = 'rgba(245,158,11,0.28)';
-                    ctx.beginPath();
-                    ctx.roundRect(deltaCellX + 2, rowTop + 2, COL_DELTA_W - 4, ROW_H - 4, 3);
-                    ctx.fill();
-                    ctx.fillStyle = '#fbbf24';
-                    ctx.font = 'bold 8px "Segoe UI", Arial';
-                    ctx.fillText('⚡ICE', deltaCellX + COL_DELTA_W / 2, textY);
+                const dInt = Math.round(e.delta || 0);
+                if (dInt !== 0) {
+                    const isBear = dInt < 0;
+                    const dStr = (dInt > 0 ? '+' : '') + dInt;
+                    const absD = Math.abs(dInt);
+                    const barScale = domCfg.showDeltaBars !== false
+                        ? Math.min(COL_DELTA_W - 4, Math.max(6, Math.round((absD / maxDeltaVol) * (COL_DELTA_W - 4))))
+                        : COL_DELTA_W - 4;
+
+                    // Barra colorida de delta proporcional
+                    ctx.fillStyle = isBear ? 'rgba(239, 68, 68, 0.35)' : 'rgba(34, 197, 94, 0.35)';
+                    ctx.fillRect(deltaCellX + 2, rowTop + 2, barScale, ROW_H - 4);
+                    ctx.strokeStyle = isBear ? 'rgba(239, 68, 68, 0.65)' : 'rgba(34, 197, 94, 0.65)';
+                    ctx.lineWidth = 1;
+                    ctx.strokeRect(deltaCellX + 2, rowTop + 2, barScale, ROW_H - 4);
+
+                    // Numeração sobre o valor do delta centralizada
+                    ctx.fillStyle = isBear ? '#ff6b6b' : '#4ade80';
+                    ctx.font = 'bold 9.5px monospace';
+                    ctx.fillText(dStr, deltaCellX + COL_DELTA_W / 2, textY);
                 } else {
-                    const dInt = Math.round(e.delta || 0);
-                    if (dInt !== 0) {
-                        const isBear = dInt < 0;
-                        const dStr = (dInt > 0 ? '+' : '') + dInt;
-                        const absD = Math.abs(dInt);
-                        const barScale = domCfg.showDeltaBars !== false
-                            ? Math.min(COL_DELTA_W - 4, Math.max(6, Math.round((absD / maxDeltaVol) * (COL_DELTA_W - 4))))
-                            : COL_DELTA_W - 4;
+                    ctx.fillStyle = 'rgba(148, 163, 184, 0.25)';
+                    ctx.font = DATA_FONT;
+                    ctx.fillText('-', deltaCellX + COL_DELTA_W / 2, textY);
+                }
 
-                        // Barra colorida de delta proporcional
-                        ctx.fillStyle = isBear ? 'rgba(239, 68, 68, 0.35)' : 'rgba(34, 197, 94, 0.35)';
-                        ctx.fillRect(deltaCellX + 2, rowTop + 2, barScale, ROW_H - 4);
-                        ctx.strokeStyle = isBear ? 'rgba(239, 68, 68, 0.65)' : 'rgba(34, 197, 94, 0.65)';
-                        ctx.lineWidth = 1;
-                        ctx.strokeRect(deltaCellX + 2, rowTop + 2, barScale, ROW_H - 4);
-
-                        // Numeração sobre o valor do delta centralizada
-                        ctx.fillStyle = isBear ? '#ff6b6b' : '#4ade80';
-                        ctx.font = 'bold 9.5px monospace';
-                        ctx.fillText(dStr, deltaCellX + COL_DELTA_W / 2, textY);
+                // 7. EVENT (Coluna Dedicada para Alertas e Ações Institucionais)
+                if (hasEventCol) {
+                    const eventCellX = panelX + PAD_X + COL_EVENT_X;
+                    if (e.tag) {
+                        const badgeColor = e.tag === 'MANIP' ? { bg: 'rgba(249,115,22,0.28)', fg: '#fb923c' }
+                                         : e.tag === 'ABS'   ? { bg: 'rgba(236,72,153,0.32)', fg: '#f472b6' }
+                                         : e.tag === 'ACUM'  ? { bg: 'rgba(56,189,248,0.28)', fg: '#38bdf8' }
+                                         : { bg: 'rgba(58,253,96,0.28)', fg: '#3afd60' };
+                        ctx.fillStyle = badgeColor.bg;
+                        ctx.beginPath();
+                        ctx.roundRect(eventCellX + 2, rowTop + 2, COL_EVENT_W - 4, ROW_H - 4, 3);
+                        ctx.fill();
+                        ctx.fillStyle = badgeColor.fg;
+                        ctx.font = 'bold 8px "Segoe UI", Arial';
+                        ctx.fillText(e.tag, eventCellX + COL_EVENT_W / 2, textY);
+                    } else if (e.isIceberg) {
+                        ctx.fillStyle = 'rgba(245,158,11,0.28)';
+                        ctx.beginPath();
+                        ctx.roundRect(eventCellX + 2, rowTop + 2, COL_EVENT_W - 4, ROW_H - 4, 3);
+                        ctx.fill();
+                        ctx.fillStyle = '#fbbf24';
+                        ctx.font = 'bold 8px "Segoe UI", Arial';
+                        ctx.fillText('⚡ICE', eventCellX + COL_EVENT_W / 2, textY);
                     } else {
-                        ctx.fillStyle = 'rgba(148, 163, 184, 0.25)';
-                        ctx.font = DATA_FONT;
-                        ctx.fillText('-', deltaCellX + COL_DELTA_W / 2, textY);
+                        ctx.fillStyle = 'rgba(148, 163, 184, 0.2)';
+                        ctx.font = '9px monospace';
+                        ctx.fillText('·', eventCellX + COL_EVENT_W / 2, textY);
                     }
                 }
                 ctx.textAlign = 'left';
