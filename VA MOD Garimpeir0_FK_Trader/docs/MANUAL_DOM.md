@@ -150,7 +150,8 @@ Mostra quem venceu a batalha em cada preço (Compras menos Vendas), sem nunca oc
 ### 7ª Coluna: `EVENT` (Central de Inteligência Institucional)
 Coluna dedicada para exibir o que os grandes players estão aprontando em tempo real:
 * **`ABS` (Rosa Neon):** **Absorção Ativa**. Muitas agressões bateram neste nível nos últimos 5 segundos, mas o preço foi absorvido e não conseguiu romper. Excelente ponto de exaustão e reversão!
-* **`MANIP` (Dourado):** **Manipulação / Iceberg**. Player institucional escondeu uma ordem gigante para travar o lote ou induzir o varejo.
+* **`MANIP▲` (Verde Esmeralda):** **Manipulação Compradora / Chão Oculto**. Iceberg institucional posicionado abaixo do preço para absorver vendas e impulsionar o mercado para cima (suporte oculto).
+* **`MANIP▼` (Vermelho Vivo):** **Manipulação Vendedora / Teto Oculto**. Iceberg institucional posicionado acima do preço para travar altas e empurrar o mercado para baixo (resistência oculta).
 * **`⚡ICE` (Âmbar):** **Iceberg Detectado**. Lote oculto sendo renovado passivamente.
 * **`ACUM` (Azul):** **Acumulação Institucional**. Zona com forte posicionamento de lotes.
 * **`PROT` (Verde):** **Defesa de Posição**. Região com proteção agressiva de preço.

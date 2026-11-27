@@ -743,6 +743,7 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
         }
 
         const minIce = domCfg.icebergMin || 12;
+        const liveClose = (data && data[0] && data[0].tick && data[0].tick[0]) ? +data[0].tick[0].close : 0;
         for (let i = 0; i < odList.length; i++) {
             const e = odList[i];
             const tv = e.totalVol || 0;
@@ -767,7 +768,15 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
             e.isIceberg = (tv >= minIce && tv >= avgLvlVol * 2.0 && ratio < 0.45);
             e.isPoc = (domCfg.showPocMarker && pocDomPrice !== null && e.price === pocDomPrice && tv > 0);
             if (e.isIceberg) {
-                e.tag = 'MANIP';
+                const isAbove = pNum > liveClose;
+                const isBelow = pNum < liveClose;
+                if (isAbove) {
+                    e.tag = 'MANIP▼'; // Teto oculto / Resistência vendedora
+                } else if (isBelow) {
+                    e.tag = 'MANIP▲'; // Chão oculto / Suporte comprador
+                } else {
+                    e.tag = (e.buyVal >= e.sellVal) ? 'MANIP▲' : 'MANIP▼';
+                }
             } else if (e.isAbs) {
                 e.tag = 'ABS';
             } else if (tv >= Math.max(8, avgLvlVol * 1.5) && ratio < 0.35) {
@@ -794,7 +803,6 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
         // Memória de Persistência de Agregação e Imbalance da Vela
         if (!window._vamod_dom_imb_memory) window._vamod_dom_imb_memory = new Map();
         const imbMem = window._vamod_dom_imb_memory;
-        const liveClose = (data && data[0] && data[0].tick && data[0].tick[0]) ? +data[0].tick[0].close : 0;
 
         for (let i = 0; i < odList.length; i++) {
             const item = odList[i];
@@ -1255,11 +1263,12 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
                     ctx.strokeRect(panelX + 2, rowTop, PANEL_W - 4, ROW_H);
 
                     // Alerta Glow pulsante em Absorção (ABS) ou Iceberg (MANIP) no preço atual
-                    if (domCfg.showAlertGlow !== false && (e.tag === 'ABS' || e.tag === 'MANIP')) {
+                    if (domCfg.showAlertGlow !== false && (e.tag === 'ABS' || (e.tag && e.tag.startsWith('MANIP')))) {
                         ctx.save();
-                        ctx.shadowColor = e.tag === 'ABS' ? '#ec4899' : '#f59e0b';
+                        const isManipBuy = e.tag === 'MANIP▲';
+                        ctx.shadowColor = e.tag === 'ABS' ? '#ec4899' : (isManipBuy ? '#22c55e' : '#ef4444');
                         ctx.shadowBlur = 14;
-                        ctx.strokeStyle = e.tag === 'ABS' ? '#f472b6' : '#fbbf24';
+                        ctx.strokeStyle = e.tag === 'ABS' ? '#f472b6' : (isManipBuy ? '#4ade80' : '#f87171');
                         ctx.lineWidth = 2;
                         ctx.strokeRect(panelX + 2, rowTop, PANEL_W - 4, ROW_H);
                         ctx.restore();
@@ -1496,9 +1505,11 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
                 if (hasEventCol) {
                     const eventCellX = panelX + PAD_X + COL_EVENT_X;
                     if (e.tag) {
-                        const badgeColor = e.tag === 'MANIP' ? { bg: 'rgba(249,115,22,0.28)', fg: '#fb923c' }
-                                         : e.tag === 'ABS'   ? { bg: 'rgba(236,72,153,0.32)', fg: '#f472b6' }
-                                         : e.tag === 'ACUM'  ? { bg: 'rgba(56,189,248,0.28)', fg: '#38bdf8' }
+                        const badgeColor = e.tag === 'MANIP▲' ? { bg: 'rgba(34,197,94,0.28)', fg: '#4ade80' }
+                                         : e.tag === 'MANIP▼' ? { bg: 'rgba(239,68,68,0.28)', fg: '#f87171' }
+                                         : e.tag === 'MANIP'  ? { bg: 'rgba(249,115,22,0.28)', fg: '#fb923c' }
+                                         : e.tag === 'ABS'    ? { bg: 'rgba(236,72,153,0.32)', fg: '#f472b6' }
+                                         : e.tag === 'ACUM'   ? { bg: 'rgba(56,189,248,0.28)', fg: '#38bdf8' }
                                          : { bg: 'rgba(58,253,96,0.28)', fg: '#3afd60' };
                         ctx.fillStyle = badgeColor.bg;
                         ctx.beginPath();
