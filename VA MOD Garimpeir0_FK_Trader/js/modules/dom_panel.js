@@ -910,12 +910,12 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
             }
             ctx.restore();
 
-            const GAP         = 5;
+            const GAP         = 6;
             const COL_VOL_W   = 44;
-            const COL_BID_W   = 50;
+            const COL_BID_W   = 54;
             const COL_PRICE_W = Math.max(maxPriceW + 10, 46);
-            const COL_ASK_W   = 50;
-            const COL_STACK_W = 42;
+            const COL_ASK_W   = 54;
+            const COL_STACK_W = 38;
             const COL_DELTA_W = 44;
             const hasEventCol = domCfg.showEventCol !== false;
             const COL_EVENT_W = hasEventCol ? 48 : 0;
@@ -1332,7 +1332,9 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
                 if (bVal > 0) {
                     ctx.fillStyle = e.buyImb ? '#facc15' : '#38bdf8';
                     ctx.textAlign = 'right';
-                    ctx.fillText((e.buyImb ? '⚡' : '') + String(bVal), panelX + PAD_X + COL_BID_X + COL_BID_W - 6, textY);
+                    const bStackStr = (e.buyImb && e.deltaStack > 0) ? `+${Math.round(e.deltaStack)} ` : '';
+                    const bText = (e.buyImb ? `⚡${bStackStr}` : '') + String(bVal);
+                    ctx.fillText(bText, panelX + PAD_X + COL_BID_X + COL_BID_W - 4, textY);
                 } else {
                     ctx.fillStyle = 'rgba(148,163,184,0.25)';
                     ctx.textAlign = 'center';
@@ -1394,7 +1396,9 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
                 if (sVal > 0) {
                     ctx.fillStyle = e.sellImb ? '#fb923c' : '#ef4444';
                     ctx.textAlign = 'left';
-                    ctx.fillText(String(sVal) + (e.sellImb ? '⚡' : ''), panelX + PAD_X + COL_ASK_X + 6, textY);
+                    const sStackStr = (e.sellImb && e.deltaStack > 0) ? `+${Math.round(e.deltaStack)}` : '';
+                    const sText = String(sVal) + (e.sellImb ? ` ⚡${sStackStr}` : '');
+                    ctx.fillText(sText, panelX + PAD_X + COL_ASK_X + 4, textY);
                 } else {
                     ctx.fillStyle = 'rgba(148,163,184,0.25)';
                     ctx.textAlign = 'center';

@@ -96,7 +96,7 @@ Especialmente desenvolvida para estratégias de expiração em M1 / Retração:
 ### 2ª Coluna: `BID` (Profundidade de Compra)
 * **O que mostra:** Contratos executados no lado da compra agredindo a fila compradora.
 * **Cor:** Azul institucional (`#38bdf8`) com barra horizontal proporcional.
-* **Alerta `⚡` (Imbalance Diagonal):** Se o número estiver em dourado com um raio `⚡`, significa que o volume de compra neste nível é **pelo menos 3 vezes maior** do que a venda do nível diagonal acima. Isso indica forte desequilíbrio comprador empurrando o preço para cima!
+* **Alerta `⚡` (Imbalance Diagonal + Valor Agregado):** Se o número estiver em dourado com um raio `⚡`, indica desequilíbrio comprador 3x empurrando para cima. Se houver ordens sendo agregadas/adicionadas à fila compradora naquele instante, o volume adicionado aparece colado no raio (ex: `⚡+25 14`), permitindo leitura instantânea sem poluir outras colunas!
 
 ---
 
@@ -125,7 +125,7 @@ Especialmente desenvolvida para estratégias de expiração em M1 / Retração:
 ### 4ª Coluna: `ASK` (Profundidade de Venda)
 * **O que mostra:** Contratos executados no lado da venda agredindo a fila vendedora.
 * **Cor:** Vermelho tijolo (`#ef4444`) com barra horizontal proporcional.
-* **Alerta `⚡` (Imbalance Diagonal):** Se o número estiver em laranja com um raio `⚡`, significa que o volume de venda é **pelo menos 3 vezes maior** do que a compra do nível diagonal abaixo. Indica agressão vendedora massiva empurrando para baixo!
+* **Alerta `⚡` (Imbalance Diagonal + Valor Agregado):** Se o número estiver em laranja com um raio `⚡`, indica agressão vendedora massiva 3x empurrando para baixo. Se houver ordens agregadas à fila vendedora, o valor aparece colado ao lado do raio (ex: `6 ⚡+4` ou `25 ⚡+59`), mantendo a coluna `+ / -` desobstruída e sem sobreposições!
 
 ---
 
