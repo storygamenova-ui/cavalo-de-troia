@@ -419,9 +419,7 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
                 }
             }
             snap.clear();
-            if (window._vamod_dom_imb_memory) {
-                window._vamod_dom_imb_memory.clear();
-            }
+            // Mantém a memória de taxas institucionais intacta entre as velas M1
             window._vamod_dom_last_candle_key = candleKey;
         }
 
@@ -805,6 +803,9 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
 
             // Reseta se o preço atual voltou exatamente e consumiu o nível
             if (existing && liveClose > 0 && domStep > 0 && Math.abs(liveClose - pNum) <= domStep * 0.45) {
+                imbMem.delete(item.price);
+            } else if (existing && item.deltaStack <= -4) {
+                // Cancelamento de ordens (Pulling expressivo pelo player)
                 imbMem.delete(item.price);
             } else {
                 if (item.buyImb && item.deltaStack > 0) {
