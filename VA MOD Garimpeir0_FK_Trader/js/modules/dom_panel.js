@@ -24,7 +24,9 @@ function _getDomConfig() {
         showInsideMarket: true,
         showAlertGlow: true,
         showCvdSparkline: true,
-        priceCutDigits: 0
+        priceCutDigits: 0,
+        showSweepMarkers: true,
+        showLvnGaps: true
     };
     try {
         const saved = JSON.parse(localStorage.getItem('vamod_dom_config') || 'null');
@@ -140,6 +142,12 @@ function _toggleDomSettingsModal(anchorX, anchorY) {
                 <input type="checkbox" id="vdom-cfg-ohl" ${cfg.showOhlMarkers !== false ? 'checked' : ''}> Marcadores O / H / L da Vela
             </label>
             <label style="cursor:pointer;display:flex;align-items:center;gap:6px">
+                <input type="checkbox" id="vdom-cfg-sweep" ${cfg.showSweepMarkers !== false ? 'checked' : ''}> Marcadores Sweep (PH / PL / SWP)
+            </label>
+            <label style="cursor:pointer;display:flex;align-items:center;gap:6px">
+                <input type="checkbox" id="vdom-cfg-lvn" ${cfg.showLvnGaps !== false ? 'checked' : ''}> Vácuo de Liquidez (Micro-FVG / GAP)
+            </label>
+            <label style="cursor:pointer;display:flex;align-items:center;gap:6px">
                 <input type="checkbox" id="vdom-cfg-timing" ${cfg.showTimingBar !== false ? 'checked' : ''}> Régua de Timing :55s (Janela de Ouro)
             </label>
             <label style="cursor:pointer;display:flex;align-items:center;gap:6px">
@@ -173,6 +181,8 @@ function _toggleDomSettingsModal(anchorX, anchorY) {
             showImbalance: document.getElementById('vdom-cfg-imb').checked,
             showHeatmap: document.getElementById('vdom-cfg-heat').checked,
             showOhlMarkers: document.getElementById('vdom-cfg-ohl').checked,
+            showSweepMarkers: document.getElementById('vdom-cfg-sweep').checked,
+            showLvnGaps: document.getElementById('vdom-cfg-lvn').checked,
             showTimingBar: document.getElementById('vdom-cfg-timing').checked,
             showInsideMarket: document.getElementById('vdom-cfg-inside').checked,
             showAlertGlow: document.getElementById('vdom-cfg-glow').checked,
@@ -183,7 +193,7 @@ function _toggleDomSettingsModal(anchorX, anchorY) {
     };
     ['vdom-cfg-levels', 'vdom-cfg-decay', 'vdom-cfg-ice', 'vdom-cfg-bars', 'vdom-cfg-deltabars', 'vdom-cfg-tape', 'vdom-cfg-poc',
      'vdom-cfg-lock', 'vdom-cfg-va', 'vdom-cfg-prints', 'vdom-cfg-imb', 'vdom-cfg-heat', 'vdom-cfg-ohl',
-     'vdom-cfg-timing', 'vdom-cfg-inside', 'vdom-cfg-glow', 'vdom-cfg-cvd', 'vdom-cfg-cut'].forEach(id => {
+     'vdom-cfg-timing', 'vdom-cfg-inside', 'vdom-cfg-glow', 'vdom-cfg-cvd', 'vdom-cfg-cut', 'vdom-cfg-sweep', 'vdom-cfg-lvn'].forEach(id => {
         document.getElementById(id).addEventListener('change', sync);
     });
     document.getElementById('vdom-cfg-close').addEventListener('click', () => modal.remove());
@@ -775,6 +785,25 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
             }
         }
 
+        // Cálculo de Vácuo de Liquidez (LVN / Micro-FVG)
+        if (domCfg.showLvnGaps !== false && odList.length >= 5) {
+            for (let i = 1; i < odList.length - 1; i++) {
+                const curV = Math.round(odList[i].totalVol || 0);
+                if (curV <= 1) {
+                    let hasHighAbove = false, hasHighBelow = false;
+                    for (let up = Math.max(0, i - 3); up < i; up++) {
+                        if (Math.round(odList[up].totalVol || 0) >= 6) { hasHighAbove = true; break; }
+                    }
+                    for (let dn = i + 1; dn <= Math.min(odList.length - 1, i + 3); dn++) {
+                        if (Math.round(odList[dn].totalVol || 0) >= 6) { hasHighBelow = true; break; }
+                    }
+                    odList[i].isLvnGap = (hasHighAbove && hasHighBelow);
+                } else {
+                    odList[i].isLvnGap = false;
+                }
+            }
+        }
+
         // Inside Market (Melhor Bid vs Melhor Ask) & Spread
         let bestBidIdx = -1, bestAskIdx = -1;
         for (let i = 0; i < odList.length; i++) {
@@ -1003,8 +1032,9 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
             // Indicador Thin Book Shield + Spread
             let metaHeaderX = clrX - ctx.measureText(trendStr).width - 14;
             if (spreadLabel && domCfg.showInsideMarket !== false) {
+                const spdVal = parseFloat(spreadLabel.replace(/[^0-9.]/g, '')) || 0;
                 ctx.font = 'bold 8.5px monospace';
-                ctx.fillStyle = '#38bdf8';
+                ctx.fillStyle = spdVal > 2.5 ? '#f87171' : '#38bdf8';
                 ctx.textAlign = 'right';
                 ctx.fillText(spreadLabel, metaHeaderX, hdrY + 11);
                 metaHeaderX -= ctx.measureText(spreadLabel).width + 8;
@@ -1146,6 +1176,8 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
             const candleOpenPrice = (data && data[0]) ? Number(data[0].open || 0) : 0;
             const candleHighPrice = (data && data[0]) ? Number(data[0].high || data[0].max || 0) : 0;
             const candleLowPrice  = (data && data[0]) ? Number(data[0].low || data[0].min || 0) : 0;
+            const prevHighPrice   = (data && data[1]) ? Number(data[1].high || data[1].max || 0) : 0;
+            const prevLowPrice    = (data && data[1]) ? Number(data[1].low || data[1].min || 0) : 0;
 
             for (let idx = 0; idx < odList.length; idx++) {
                 const e  = odList[idx];
@@ -1258,6 +1290,16 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
                     ctx.font = '9.5px monospace';
                     ctx.textAlign = 'right';
                     ctx.fillText(String(totV), panelX + PAD_X + COL_VOL_X + COL_VOL_W - 2, textY);
+                } else if (e.isLvnGap && domCfg.showLvnGaps !== false) {
+                    ctx.fillStyle = 'rgba(245, 158, 11, 0.15)';
+                    ctx.fillRect(panelX + PAD_X + COL_VOL_X + 2, rowTop + 2, COL_VOL_W - 4, ROW_H - 4);
+                    ctx.strokeStyle = 'rgba(245, 158, 11, 0.45)';
+                    ctx.lineWidth = 1;
+                    ctx.strokeRect(panelX + PAD_X + COL_VOL_X + 2, rowTop + 2, COL_VOL_W - 4, ROW_H - 4);
+                    ctx.fillStyle = '#f59e0b';
+                    ctx.font = 'bold 8px monospace';
+                    ctx.textAlign = 'center';
+                    ctx.fillText('GAP', panelX + PAD_X + COL_VOL_X + COL_VOL_W / 2, textY);
                 } else if (totV > 0) {
                     ctx.fillStyle = e.isSessionPoc ? '#c084fc' : '#94a3b8';
                     ctx.textAlign = 'right';
@@ -1304,15 +1346,23 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
                     ctx.fillText(_fmtDomPrice(e.price), priceCellX + COL_PRICE_W / 2, textY);
                 }
 
-                // Marcadores O / H / L da vela atual na borda direita da coluna PREÇO
-                if (domCfg.showOhlMarkers !== false && domStep > 0) {
+                // Marcadores O / H / L da vela atual na borda direita da coluna PREÇO + Sweep (PH/PL/SWP)
+                if (domStep > 0) {
                     let ohlTag = null, ohlColor = '#94a3b8';
-                    if (candleHighPrice > 0 && Math.abs(pNum - candleHighPrice) <= domStep * 0.52) {
+                    if (domCfg.showOhlMarkers !== false && candleHighPrice > 0 && Math.abs(pNum - candleHighPrice) <= domStep * 0.52) {
                         ohlTag = 'H'; ohlColor = '#3afd60';
-                    } else if (candleLowPrice > 0 && Math.abs(pNum - candleLowPrice) <= domStep * 0.52) {
+                    } else if (domCfg.showOhlMarkers !== false && candleLowPrice > 0 && Math.abs(pNum - candleLowPrice) <= domStep * 0.52) {
                         ohlTag = 'L'; ohlColor = '#f54343';
-                    } else if (candleOpenPrice > 0 && Math.abs(pNum - candleOpenPrice) <= domStep * 0.52) {
+                    } else if (domCfg.showOhlMarkers !== false && candleOpenPrice > 0 && Math.abs(pNum - candleOpenPrice) <= domStep * 0.52) {
                         ohlTag = 'O'; ohlColor = '#facc15';
+                    } else if (domCfg.showSweepMarkers !== false && prevHighPrice > 0 && Math.abs(pNum - prevHighPrice) <= domStep * 0.52) {
+                        const isSwept = candleHighPrice > prevHighPrice;
+                        ohlTag = isSwept ? 'SWP▲' : 'PH';
+                        ohlColor = isSwept ? '#f59e0b' : '#38bdf8';
+                    } else if (domCfg.showSweepMarkers !== false && prevLowPrice > 0 && Math.abs(pNum - prevLowPrice) <= domStep * 0.52) {
+                        const isSwept = candleLowPrice < prevLowPrice && candleLowPrice > 0;
+                        ohlTag = isSwept ? 'SWP▼' : 'PL';
+                        ohlColor = isSwept ? '#ec4899' : '#a855f7';
                     }
                     if (ohlTag) {
                         ctx.fillStyle = ohlColor;

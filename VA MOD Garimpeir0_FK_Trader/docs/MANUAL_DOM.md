@@ -89,6 +89,7 @@ Especialmente desenvolvida para estratégias de expiração em M1 / Retração:
 * **Tags Especiais:**
   - **`VAH` (Value Area High):** O preço mais alto que faz parte dos 70% de todo o volume negociado na sessão. Funciona como uma forte resistência institucional.
   - **`VAL` (Value Area Low):** O preço mais baixo da área de valor. Funciona como um forte suporte institucional.
+  - **`GAP` (Vácuo de Liquidez / Micro-FVG / LVN):** Caixa âmbar destacando níveis de baixíssimo volume (`VOL <= 1`) espremidos entre nós de alto volume (`VOL >= 6`). O preço atravessa esses vazios com extrema velocidade e sem atrito!
 
 ---
 
@@ -110,10 +111,14 @@ Especialmente desenvolvida para estratégias de expiração em M1 / Retração:
   - Quando há **`ABS` (Absorção)** ativa no preço atual, a linha inteira emite um brilho pulsante magenta/rosa (`#f43f5e`).
   - Quando há **`MANIP` (Manipulação/Iceberg)** no preço atual, a linha emite um brilho pulsante âmbar/dourado (`#f59e0b`).
 * **Linha Roxa / POC:** O nível de preço que mais teve volume na vela atual ganha uma borda roxa brilhante (**POC - Point of Control**).
-* **Marcadores `O`, `H`, `L` (no canto direito do preço):**
+* **Marcadores de Estrutura e Liquidez (no canto direito do preço):**
   - **`O` (Amarelo):** Preço de **Abertura** (Open) da vela atual. Mostra exatamente onde a vela virou de cor.
   - **`H` (Verde):** Preço da **Máxima** (High) da vela atual.
   - **`L` (Vermelho):** Preço da **Mínima** (Low) da vela atual.
+  - **`PH` (Azul Claro):** **Previous High** — Máxima da vela anterior M1.
+  - **`PL` (Roxo Claro):** **Previous Low** — Mínima da vela anterior M1.
+  - **`SWP▲` (Dourado):** **Liquidity Sweep na Máxima** — A vela atual rompeu a máxima da vela anterior (`H > PH`), capturando os stops de compra dos varejistas (Stop Hunt).
+  - **`SWP▼` (Rosa Neon):** **Liquidity Sweep na Mínima** — A vela atual rompeu a mínima da vela anterior (`L < PL`), capturando os stops de venda dos varejistas (Stop Hunt).
 
 ---
 
