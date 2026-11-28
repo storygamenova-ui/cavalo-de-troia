@@ -87,6 +87,7 @@ let extreme_on;
 let extreme_ratio = 2;
 let extreme_levels = 3; // quantos níveis a partir do extremo considerar para absorção
 let vwap_on;
+let of_layer_on = 0; // Order Flow Intelligence Layer: Tail/LVN/POC Migration
 
 // Odinak avançado
 let odinak_min_delta_on = 0;
@@ -457,6 +458,7 @@ function Menu() {
     va_on = handleCheckbox('va_on', v => { va_on = v; });
     extreme_on = handleCheckbox('extreme_on', v => { extreme_on = v; });
     vwap_on = handleCheckbox('vwap_on', v => { vwap_on = v; });
+    of_layer_on = handleCheckbox('of_layer_on', v => { of_layer_on = v; });
 
     // Footprint — vol spike ratio
     bindOnce(document.getElementById('vol_spike_ratio'), 'change', function () {
@@ -2092,7 +2094,7 @@ const Sign = function () {
                 // Complementa Absorção (muito vol + retorno): aqui é pouco vol + retorno.
                 // Pavio é geométrico — não depende do tick-rule, alta confiabilidade.
                 // =========================================================================
-                if (length === 0 && qnticks >= 3) {
+                if (of_layer_on === 1 && length === 0 && qnticks >= 3) {
                     const _tn  = window._vamod_norm;
                     const _amp = Math.abs(Number(candleHigh) - Number(candleLow));
                     if (_amp > 0 && _tn) {
@@ -2596,9 +2598,9 @@ const Sign = function () {
                 }
             }
 
-            // all_cd_info populado sempre que details=1 OU vwap_on=1
+            // all_cd_info populado sempre que details=1 OU vwap_on=1 OU of_layer_on=1
             // (desacoplado do bloco de desenho do footprint)
-            if (details === 1 || vwap_on === 1) {
+            if (details === 1 || vwap_on === 1 || of_layer_on === 1) {
                 let poc_y = (candleRowHeight * max_p_find) + ((canvas.height / 2) - ((candleRowHeight * qnticks) / 2)) + (candleRowHeight / 2);
                 let candle_x = colX + (candleWidth / 2);
                 let highPrice = parseFloat(candlesdata[i][0][0]);
@@ -2703,7 +2705,7 @@ const Sign = function () {
         // Mitigado automaticamente quando uma barra futura negocia no nível.
         // Renderiza linha tracejada por coluna de barra (Y-sistema do footprint).
         // =========================================================================
-        {
+        if (of_layer_on === 1) {
             const LVN_VOL_THRESHOLD = 0.25; // vol < 25% da média interna = candidato LVN
             const _lvnNorm = window._vamod_norm;
 
@@ -2829,7 +2831,7 @@ const Sign = function () {
         // Requer all_cd_info com close/open/pocPrice/highPrice/lowPrice.
         // Usa _vamod_norm.binSize como limiar de migração real (evita ruído de bin).
         // =========================================================================
-        if (all_cd_info.length >= 3 && window._vamod_norm) {
+        if (of_layer_on === 1 && all_cd_info.length >= 3 && window._vamod_norm) {
             const _pn      = window._vamod_norm;
             const halfBin  = _pn.binSize * 0.5;
             const nBars    = Math.min(all_cd_info.length - 2, 5); // analisa até 5 barras
