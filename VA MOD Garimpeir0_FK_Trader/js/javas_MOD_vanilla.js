@@ -881,6 +881,27 @@ const Sign = function () {
         }
         // ─────────────────────────────────────────────────────────────────────────
 
+        // === LABEL ADAPTATIVO ===
+        // Quando rowHeight < 8px (muitos níveis), renderizar texto em TODOS causa colisão.
+        // Estratégia: exibir só os 10 mais volumosos + POC + close level.
+        // Quando rowHeight >= 8px, exibir todos normalmente.
+        const _MIN_LABEL_H = 8;
+        const _labelSet = new Set();
+        if (rowHeight < _MIN_LABEL_H) {
+            // top 10 por volume
+            Array.from({ length: dataLength }, (_, k) => k)
+                .sort((a, b) => priceData[b][1] - priceData[a][1])
+                .slice(0, 10)
+                .forEach(k => _labelSet.add(k));
+            // close level (sempre visível)
+            const _closeStr = fmtPrice(Number(main.data.data[0] && main.data.data[0].close ? main.data.data[0].close : 0));
+            for (let _k = 0; _k < dataLength; _k++) {
+                if (priceData[_k][0] === _closeStr) { _labelSet.add(_k); break; }
+            }
+        } else {
+            for (let _k = 0; _k < dataLength; _k++) _labelSet.add(_k);
+        }
+
         for (index = 0; index < dataLength; index++) {
             testgorizont = priceData[index][0].split('.')[1];
 
@@ -967,13 +988,15 @@ const Sign = function () {
             const barEndX = (barWidth / volumeScale) * volumeBarWidth;
             const priceAbs = fmtPrice(priceData[index][0]);
             const dStr  = (delta >= 0 ? '+' : '') + delta;
-            ctx.fillStyle = delta > 0
-                ? 'rgba(58,253,96,0.75)'
-                : delta < 0
-                    ? 'rgba(245,67,67,0.75)'
-                    : 'rgba(255,255,255,0.55)';
-            ctx.font = '9px Verdana';
-            ctx.fillText(priceData[index][1] + ' ' + dStr + '  ' + priceAbs, barEndX + 4, rowHeight * index + rowHeight * 0.72);
+            if (_labelSet.has(index)) {
+                ctx.fillStyle = delta > 0
+                    ? 'rgba(58,253,96,0.75)'
+                    : delta < 0
+                        ? 'rgba(245,67,67,0.75)'
+                        : 'rgba(255,255,255,0.55)';
+                ctx.font = '9px Verdana';
+                ctx.fillText(priceData[index][1] + ' ' + dStr + '  ' + priceAbs, barEndX + 4, rowHeight * index + rowHeight * 0.72);
+            }
 
             if (priceData[index][0] === fmtPrice(Number(main.data.data[0].close))) {
                 cena_gist = (rowHeight * index);
