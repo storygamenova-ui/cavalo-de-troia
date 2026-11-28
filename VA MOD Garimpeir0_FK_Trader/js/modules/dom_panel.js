@@ -831,6 +831,47 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
             }
         }
 
+        // Stacked Imbalance Detector (3+ imbalances consecutivos na mesma direção)
+        // Inclui imbalances ativos da memória (imbMem) + os do frame atual
+        if (domCfg.showImbalance !== false) {
+            let runDir = null, runCount = 0, runStart = -1;
+            for (let i = 0; i < odList.length; i++) {
+                const mem = imbMem.get(odList[i].price);
+                const isBuy  = odList[i].buyImb  || (mem && mem.isBuy);
+                const isSell = odList[i].sellImb || (mem && mem.isSell);
+                const curDir = isBuy ? 'B' : (isSell ? 'S' : null);
+                if (curDir && curDir === runDir) {
+                    runCount++;
+                } else {
+                    // fecha run anterior se atingiu threshold
+                    if (runCount >= 3 && runStart >= 0) {
+                        for (let j = runStart; j < i; j++) {
+                            if (runDir === 'B') odList[j].stackedBuy  = true;
+                            else                odList[j].stackedSell = true;
+                        }
+                    }
+                    runDir   = curDir;
+                    runCount = curDir ? 1 : 0;
+                    runStart = curDir ? i : -1;
+                }
+            }
+            // fecha run que termina no fim da lista
+            if (runCount >= 3 && runStart >= 0) {
+                for (let j = runStart; j < odList.length; j++) {
+                    if (runDir === 'B') odList[j].stackedBuy  = true;
+                    else                odList[j].stackedSell = true;
+                }
+            }
+            // aplica tag STK nos níveis sem tag mais forte
+            for (let i = 0; i < odList.length; i++) {
+                if (odList[i].stackedBuy && !odList[i].tag) {
+                    odList[i].tag = 'STK▲';
+                } else if (odList[i].stackedSell && !odList[i].tag) {
+                    odList[i].tag = 'STK▼';
+                }
+            }
+        }
+
         // Cálculo de Vácuo de Liquidez (LVN / Micro-FVG)
         if (domCfg.showLvnGaps !== false && odList.length >= 5) {
             for (let i = 1; i < odList.length - 1; i++) {
@@ -954,7 +995,7 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
             const GAP         = 6;
             const COL_VOL_W   = 44;
             const COL_BID_W   = 54;
-            const COL_PRICE_W = Math.max(maxPriceW + 10, 46);
+            const COL_PRICE_W = Math.max(maxPriceW + 24, 58);
             const COL_ASK_W   = 54;
             const COL_STACK_W = 38;
             const COL_DELTA_W = 44;
@@ -1396,12 +1437,12 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
                     ctx.textAlign = 'center';
                     ctx.fillStyle = '#060a18';
                     ctx.font = 'bold 11px monospace';
-                    ctx.fillText(_fmtDomPrice(e.price), priceCellX + COL_PRICE_W / 2, textY);
+                    ctx.fillText(_fmtDomPrice(e.price), priceCellX + (COL_PRICE_W - 10) / 2, textY);
                 } else {
                     ctx.textAlign = 'center';
                     ctx.fillStyle = e.isPoc ? '#c084fc' : (e.isSessionPoc ? '#a855f7' : '#e2e8f0');
                     ctx.font = (e.isPoc || e.isSessionPoc) ? 'bold 11px monospace' : DATA_FONT;
-                    ctx.fillText(_fmtDomPrice(e.price), priceCellX + COL_PRICE_W / 2, textY);
+                    ctx.fillText(_fmtDomPrice(e.price), priceCellX + (COL_PRICE_W - 10) / 2, textY);
                 }
 
                 // Marcadores O / H / L da vela atual na borda direita da coluna PREÇO + Sweep (PH/PL/SWP)
@@ -1515,6 +1556,8 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
                                          : e.tag === 'MANIP'  ? { bg: 'rgba(249,115,22,0.28)', fg: '#fb923c' }
                                          : e.tag === 'ABS'    ? { bg: 'rgba(236,72,153,0.32)', fg: '#f472b6' }
                                          : e.tag === 'ACUM'   ? { bg: 'rgba(56,189,248,0.28)', fg: '#38bdf8' }
+                                         : e.tag === 'STK▲'   ? { bg: 'rgba(45,212,191,0.28)', fg: '#2dd4bf' }
+                                         : e.tag === 'STK▼'   ? { bg: 'rgba(251,146,60,0.28)', fg: '#fb923c' }
                                          : { bg: 'rgba(58,253,96,0.28)', fg: '#3afd60' };
                         ctx.fillStyle = badgeColor.bg;
                         ctx.beginPath();
