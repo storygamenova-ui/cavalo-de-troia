@@ -1021,7 +1021,9 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
             const tapeY = tugY + TUG_BAR_H + 4;
             const timingBarH = domCfg.showTimingBar !== false ? 15 : 0;
             const timingY = tapeY + tapeBarH + (tapeBarH > 0 ? 3 : 0);
-            const sepY = tugY + TUG_BAR_H + 6 + tapeBarH + timingBarH;
+            const confluenceBarH = 20;
+            const confluenceY = timingY + timingBarH + (timingBarH > 0 ? 3 : 0);
+            const sepY = tugY + TUG_BAR_H + 6 + tapeBarH + timingBarH + confluenceBarH + 3;
             const headerBottomY = sepY + COL_ROW + 2;
             const dataY0 = headerBottomY + 3;
             const sparkH = domCfg.showCvdSparkline !== false ? 18 : 0;
@@ -1188,6 +1190,106 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
                 ctx.textAlign = 'left';
             }
 
+            // === CONFLUENCE ENGINE — Veredito CALL / PUT / NEUTRO / ESTICADO ===
+            // Cruza: TAPE 15s · CVD 60s · VA Position · Eventos Ativos (MANIP/ABS/STK/SWP)
+            {
+                const cfLtp      = currentCloseLive;
+                const cfPrevHigh = (data && data[1]) ? Number(data[1].high || data[1].max || 0) : 0;
+                const cfPrevLow  = (data && data[1]) ? Number(data[1].low  || data[1].min  || 0) : 0;
+                const cfCandHigh = (data && data[0]) ? Number(data[0].high || data[0].max || 0) : 0;
+                const cfCandLow  = (data && data[0]) ? Number(data[0].low  || data[0].min  || 0) : 0;
+
+                if (cfLtp > 0 && domStep > 0) {
+                    let cfScore = 0;
+                    const cfSigs = []; // { s: label, c: cor }
+
+                    // 1. TAPE 15s — velocidade e direção do fluxo recente
+                    const cfTp = window._vamod_dom_tape;
+                    if (cfTp) {
+                        if      (cfTp.buyPct15s >= 68) { cfScore += 2; cfSigs.push({ s: 'TAPE↑', c: '#3afd60' }); }
+                        else if (cfTp.buyPct15s >= 55) { cfScore += 1; cfSigs.push({ s: 'tape↑', c: '#86efac' }); }
+                        else if (cfTp.buyPct15s <= 32) { cfScore -= 2; cfSigs.push({ s: 'TAPE↓', c: '#f54343' }); }
+                        else if (cfTp.buyPct15s <= 45) { cfScore -= 1; cfSigs.push({ s: 'tape↓', c: '#fca5a5' }); }
+                    }
+
+                    // 2. CVD 60s — tendência acumulada recente (últimos 5 pontos)
+                    const cfCvdH = window._vamod_dom_cvd_history;
+                    if (cfCvdH && cfCvdH.length >= 6) {
+                        const cfCvdDelta = cfCvdH[cfCvdH.length - 1] - cfCvdH[cfCvdH.length - 6];
+                        if      (cfCvdDelta >  3) { cfScore += 1; cfSigs.push({ s: 'CVD↑', c: '#3afd60' }); }
+                        else if (cfCvdDelta < -3) { cfScore -= 1; cfSigs.push({ s: 'CVD↓', c: '#f54343' }); }
+                    }
+
+                    // 3. VA Position — posição do preço vs Value Area da sessão
+                    let cfIsAboveVah = false, cfIsBelowVal = false;
+                    let cfLevAboveVah = 0, cfLevBelowVal = 0;
+                    if (sessionVahNum !== null && sessionValNum !== null) {
+                        if (cfLtp > sessionVahNum + domStep * 0.5) {
+                            cfIsAboveVah   = true;
+                            cfLevAboveVah  = Math.round((cfLtp - sessionVahNum) / domStep);
+                            cfScore -= 1;
+                            cfSigs.push({ s: '↑VAH', c: '#f59e0b' });
+                        } else if (cfLtp < sessionValNum - domStep * 0.5) {
+                            cfIsBelowVal  = true;
+                            cfLevBelowVal = Math.round((sessionValNum - cfLtp) / domStep);
+                            cfScore += 1;
+                            cfSigs.push({ s: '↓VAL', c: '#f59e0b' });
+                        } else if (Math.abs(cfLtp - sessionVahNum) <= domStep * 1.5) {
+                            cfScore -= 1; cfSigs.push({ s: '~VAH', c: '#fbbf24' });
+                        } else if (Math.abs(cfLtp - sessionValNum) <= domStep * 1.5) {
+                            cfScore += 1; cfSigs.push({ s: '~VAL', c: '#38bdf8' });
+                        }
+                    }
+
+                    // 4. Sweep markers — armadilha = sinal de reversão
+                    if (cfPrevHigh > 0 && cfCandHigh > cfPrevHigh && Math.abs(cfLtp - cfPrevHigh) <= domStep * 4) {
+                        cfScore -= 2; cfSigs.push({ s: 'SWP▲', c: '#f59e0b' }); // trap de alta → PUT
+                    } else if (cfPrevLow > 0 && cfCandLow > 0 && cfCandLow < cfPrevLow && Math.abs(cfLtp - cfPrevLow) <= domStep * 4) {
+                        cfScore += 2; cfSigs.push({ s: 'SWP▼', c: '#ec4899' }); // trap de baixa → CALL
+                    }
+
+                    // 5. Eventos institucionais ativos próximos ao LTP (≤4.5 níveis)
+                    let cfManipFloor = false, cfManipCeil = false;
+                    let cfAbsFloor   = false, cfAbsCeil   = false;
+                    let cfStkBull    = false, cfStkBear   = false;
+                    for (let _i = 0; _i < odList.length; _i++) {
+                        const _e = odList[_i];
+                        const _pN = Number(_e.price);
+                        if (Math.abs(_pN - cfLtp) > domStep * 4.5) continue;
+                        if (_e.tag === 'MANIP▲')                       cfManipFloor = true;
+                        if (_e.tag === 'MANIP▼')                       cfManipCeil  = true;
+                        if (_e.tag === 'ABS' && _pN < cfLtp)           cfAbsFloor   = true;
+                        if (_e.tag === 'ABS' && _pN > cfLtp)           cfAbsCeil    = true;
+                        if (_e.tag === 'STK▲' || _e.stackedBuy)       cfStkBull    = true;
+                        if (_e.tag === 'STK▼' || _e.stackedSell)      cfStkBear    = true;
+                    }
+                    if (cfManipFloor) { cfScore += 2; cfSigs.push({ s: 'MAN▲', c: '#4ade80' }); }
+                    if (cfManipCeil)  { cfScore -= 2; cfSigs.push({ s: 'MAN▼', c: '#f87171' }); }
+                    if (cfAbsFloor)   { cfScore += 1; cfSigs.push({ s: 'ABS↑', c: '#f472b6' }); }
+                    if (cfAbsCeil)    { cfScore -= 1; cfSigs.push({ s: 'ABS↓', c: '#f472b6' }); }
+                    if (cfStkBull)    { cfScore += 2; cfSigs.push({ s: 'STK▲', c: '#2dd4bf' }); }
+                    if (cfStkBear)    { cfScore -= 2; cfSigs.push({ s: 'STK▼', c: '#fb923c' }); }
+
+                    // 6. Exhaustion — preço esticado fora da VA com evento institucional segurando extremo
+                    const cfExhausted =
+                        (cfIsAboveVah && cfLevAboveVah >= 5 && (cfManipCeil || cfAbsCeil)) ||
+                        (cfIsBelowVal && cfLevBelowVal >= 5 && (cfManipFloor || cfAbsFloor));
+
+                    // Veredito final
+                    let cfVerdict, cfVColor, cfVBg;
+                    if (cfExhausted) {
+                        cfVerdict = 'ESTICADO'; cfVColor = '#f59e0b'; cfVBg = 'rgba(245,158,11,0.20)';
+                    } else if (cfScore >= 4) {
+                        cfVerdict = 'CALL';     cfVColor = '#3afd60'; cfVBg = 'rgba(58,253,96,0.16)';
+                    } else if (cfScore <= -4) {
+                        cfVerdict = 'PUT';      cfVColor = '#f54343'; cfVBg = 'rgba(245,67,67,0.16)';
+                    } else {
+                        cfVerdict = 'NEUTRO';   cfVColor = '#facc15'; cfVBg = 'rgba(250,204,21,0.10)';
+                    }
+                    window._vamod_confluence = { verdict: cfVerdict, score: cfScore, color: cfVColor, bg: cfVBg, signals: cfSigs };
+                }
+            }
+
             // Barra de Timing de Entrada (:50s - :57s Janela de Ouro)
             if (domCfg.showTimingBar !== false) {
                 const nowSec = new Date().getSeconds();
@@ -1215,6 +1317,46 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
                     ctx.fillStyle = '#94a3b8';
                     const leftSec = nowSec < 50 ? 50 - nowSec : 60 - nowSec + 50;
                     ctx.fillText(`⏱️ TEMPO: :${nowSec < 10 ? '0' : ''}${nowSec}s (Entrada em ${leftSec}s)`, panelX + PAD_X + tugBarW / 2, timingY + 9);
+                }
+                ctx.textAlign = 'left';
+            }
+
+            // Barra de Confluência — Veredito CALL / PUT / NEUTRO / ESTICADO
+            if (window._vamod_confluence) {
+                const cf = window._vamod_confluence;
+                ctx.fillStyle = cf.bg;
+                ctx.beginPath();
+                ctx.roundRect(panelX + PAD_X, confluenceY, tugBarW, confluenceBarH - 2, 3);
+                ctx.fill();
+                ctx.strokeStyle = cf.color;
+                ctx.lineWidth = 1.5;
+                ctx.stroke();
+
+                // Ícone + veredito principal
+                const cfIcon = cf.verdict === 'CALL' ? '🟢' : cf.verdict === 'PUT' ? '🔴'
+                             : cf.verdict === 'ESTICADO' ? '🟠' : '🟡';
+                ctx.font = 'bold 10px "Segoe UI", Arial';
+                ctx.fillStyle = cf.color;
+                ctx.textAlign = 'left';
+                ctx.fillText(`${cfIcon} ${cf.verdict}`, panelX + PAD_X + 5, confluenceY + 13);
+
+                // Score numérico
+                const cfScoreStr = (cf.score > 0 ? '+' : '') + cf.score;
+                ctx.font = 'bold 9px monospace';
+                ctx.fillStyle = cf.color;
+                ctx.textAlign = 'left';
+                ctx.fillText(cfScoreStr, panelX + PAD_X + 70, confluenceY + 13);
+
+                // Sinais individuais à direita (do mais importante ao menos)
+                let cfSigX = panelX + PAD_X + tugBarW - 4;
+                ctx.font = 'bold 7.5px monospace';
+                for (let si = cf.signals.length - 1; si >= 0; si--) {
+                    const sw = ctx.measureText(cf.signals[si].s).width;
+                    if (cfSigX - sw < panelX + PAD_X + 95) break;
+                    ctx.fillStyle = cf.signals[si].c;
+                    ctx.textAlign = 'right';
+                    ctx.fillText(cf.signals[si].s, cfSigX, confluenceY + 13);
+                    cfSigX -= sw + 5;
                 }
                 ctx.textAlign = 'left';
             }
