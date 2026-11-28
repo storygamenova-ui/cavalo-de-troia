@@ -837,8 +837,9 @@ const Sign = function () {
         let maxLength = 0, minLength = 0;
 
         for (index = 0; index < dataLength; index++) {
-            if (priceData[index][0].length > maxLength) maxLength = priceData[index][0].length;
-            if (priceData[index][0].length < maxLength) minLength = priceData[index][0].length;
+            const len = priceData[index][0].length;
+            if (len > maxLength) maxLength = len;
+            if (!minLength || len < minLength) minLength = len;
         }
 
         let vertikal, vertik, temp, temp_2;
@@ -909,7 +910,7 @@ const Sign = function () {
                         ctx.lineTo((canvas.width / 2), (rowHeight * index + rowHeight / 2));
                         ctx.stroke();
                         if (Number(priceData[index][0]) > Number(main.data.data[0].close)) ctx.fillStyle = 'rgba(210, 59, 59, 1)';
-                        ctx.fillStyle = '#fff';
+                        else ctx.fillStyle = '#fff';
                         ctx.font = ur_gist + 'px Verdana';
                         ctx.fillText(testgorizont, ((canvas.width / 2) + 100) - (priceData[index][0].length * 8), (rowHeight * index) + rowHeight / 2 + 5);
                     }
@@ -972,7 +973,7 @@ const Sign = function () {
             ctx.font = '9px Verdana';
             ctx.fillText(priceData[index][1] + ' ' + dStr + '  ' + priceAbs, barEndX + 4, rowHeight * index + rowHeight * 0.72);
 
-            if (priceData[index][0] === main.data.data[0].close) {
+            if (priceData[index][0] === fmtPrice(Number(main.data.data[0].close))) {
                 cena_gist = (rowHeight * index);
                 ctx.beginPath();
                 ctx.strokeStyle = '#49bde8';
@@ -1168,6 +1169,82 @@ const Sign = function () {
         }
     };
 
+    // =========================================================================
+    // === VAMOD NORMALIZATION LAYER — ATR-BIN + VOLUME RELATIVO ===
+    // Fundação para Tail/Excess, LVN, POC Migration e demais detectores.
+    // NOTA: upTicks/downTicks são tick-rule proxy (uptick/downtick), NÃO
+    // agressão real de bid/ask. Acurácia estimada 72-78%; cai em laterais.
+    // =========================================================================
+    function computeVamodNorm(data, candleVols) {
+        // 1. precision — derivado do close atual, congelado por barra
+        const closeVal = data[0] && data[0].tick && data[0].tick[0] ? data[0].tick[0].close : 1;
+        const closeStr = String(closeVal);
+        const dotIdx = closeStr.indexOf('.');
+        const precision = dotIdx >= 0 ? closeStr.length - dotIdx - 1 : 0;
+        const scale = Math.pow(10, Math.min(precision, 15)); // cap 15 — evita overflow em crypto
+
+        // 2. ATR10 — somente barras fechadas (i=1 a 10), close anterior = data[i+1]
+        const trValues = [];
+        for (let i = 1; i <= 10 && i + 1 < data.length; i++) {
+            if (data[i].high === undefined || data[i].low === undefined) continue;
+            const prevClose = data[i + 1] ? data[i + 1].close || (data[i + 1].tick && data[i + 1].tick[0] ? data[i + 1].tick[0].close : data[i].close) : data[i].close;
+            const tr = Math.max(
+                data[i].high - data[i].low,
+                Math.abs(data[i].high - prevClose),
+                Math.abs(data[i].low  - prevClose)
+            );
+            if (tr > 0) trValues.push(tr);
+        }
+        const atr10 = trValues.length > 0
+            ? trValues.reduce((a, b) => a + b, 0) / trValues.length
+            : closeVal * 0.001; // fallback: 0.1% do preço
+
+        // 3. tickMinRes via P20 — evita que micro-tick único defina binSize
+        const diffs = [];
+        for (let i = 1; i < Math.min(21, data.length); i++) {
+            const ticks = data[i] && data[i].tick ? data[i].tick : [];
+            for (let t = 1; t < ticks.length; t++) {
+                const d = Math.abs(ticks[t].close - ticks[t - 1].close);
+                if (d > 0) diffs.push(d);
+            }
+        }
+        const sortedDiffs = diffs.slice().sort((a, b) => a - b);
+        const p20idx = Math.floor(sortedDiffs.length * 0.20);
+        const p20 = sortedDiffs.length > 0 ? sortedDiffs[p20idx] : 0;
+        const tickMinRes = Math.max(p20, atr10 * 0.0025); // piso relativo: 0,25% do ATR
+
+        // 4. binSize — congelado (não usa barra viva); arredondado para múltiplo de tickMinRes
+        const rawBin = atr10 / 4;
+        const binSizeRaw = Math.max(rawBin, tickMinRes);
+        // trabalha em inteiros escalados para evitar erro de ponto flutuante
+        const binSizeScaled = Math.max(1, Math.round(binSizeRaw * scale));
+        const binSize = binSizeScaled / scale; // valor real do bin
+
+        // 5. volMA20 e minVolume — somente barras fechadas, mínimo 5 amostras
+        const volsLast20 = candleVols.slice(1, 21);
+        const nVols = volsLast20.length;
+        if (nVols < 5) {
+            return {
+                precision, scale, atr10, tickMinRes, binSize, binSizeScaled,
+                volMA20: candleVols[0] || 1, minVolume: 1,
+                volumeRelativoOK: false, USE_TICK_CARRY: false
+            };
+        }
+        const volMA20 = volsLast20.reduce((a, b) => a + b, 0) / nVols;
+        const volStd20 = Math.sqrt(
+            volsLast20.map(v => (v - volMA20) ** 2).reduce((a, b) => a + b, 0) / nVols
+        );
+        const minVolume = Math.max(volMA20 * 0.25, 1); // piso proporcional ≈ P25
+
+        return {
+            precision, scale, atr10, tickMinRes,
+            binSize, binSizeScaled,
+            volMA20, volStd20, minVolume,
+            volumeRelativoOK: true,
+            USE_TICK_CARRY: false // v1: carry desativado; habilitar após A/B nos snapshots
+        };
+    }
+
     this.drawHorizontalVolume = function (data) {
         if (window.location.hostname.length !== currentHostname.length) return;
 
@@ -1227,7 +1304,7 @@ const Sign = function () {
                 for (let i = dataticks - 1; i >= 0; i--) {
                     let rawPrice = data[j].tick[i].close;
                     let bucketKey = fmtPrice(rawPrice);
-                    if (!convertedData[bucketKey]) convertedData[bucketKey] = { total: 0, buy: 0, sell: 0 };
+                    if (!convertedData[bucketKey]) convertedData[bucketKey] = { total: 0, buy: 0, sell: 0, up: 0, down: 0, neutral: 0 };
 
                     let isBuyTrade = true;
                     if (prevTickPrice !== null) {
@@ -1237,6 +1314,13 @@ const Sign = function () {
                     } else {
                         isBuyTrade = rawPrice >= (data[j].open !== undefined ? data[j].open : rawPrice);
                         lastTradeDir = isBuyTrade ? 'buy' : 'sell';
+                    }
+
+                    // tick-rule proxy (NÃO é agressão real — uptick/downtick por movimento)
+                    if (prevTickPrice !== null) {
+                        if (rawPrice > prevTickPrice)      convertedData[bucketKey].up++;
+                        else if (rawPrice < prevTickPrice) convertedData[bucketKey].down++;
+                        else                               convertedData[bucketKey].neutral++;
                     }
                     prevTickPrice = rawPrice;
 
@@ -1257,7 +1341,7 @@ const Sign = function () {
                     let rawPrice = data[j].tick[i].close;
                     let bucketNum = parseFloat((Math.round(rawPrice / bucketSize) * bucketSize).toFixed(decimalPlaces));
                     let bucketKey = fmtPrice(bucketNum);
-                    if (!convertedData[bucketKey]) convertedData[bucketKey] = { total: 0, buy: 0, sell: 0 };
+                    if (!convertedData[bucketKey]) convertedData[bucketKey] = { total: 0, buy: 0, sell: 0, up: 0, down: 0, neutral: 0 };
 
                     let isBuyTrade = true;
                     if (prevTickPrice !== null) {
@@ -1267,6 +1351,13 @@ const Sign = function () {
                     } else {
                         isBuyTrade = rawPrice >= (data[j].open !== undefined ? data[j].open : rawPrice);
                         lastTradeDir = isBuyTrade ? 'buy' : 'sell';
+                    }
+
+                    // tick-rule proxy (NÃO é agressão real — uptick/downtick por movimento)
+                    if (prevTickPrice !== null) {
+                        if (rawPrice > prevTickPrice)      convertedData[bucketKey].up++;
+                        else if (rawPrice < prevTickPrice) convertedData[bucketKey].down++;
+                        else                               convertedData[bucketKey].neutral++;
                     }
                     prevTickPrice = rawPrice;
 
@@ -1279,13 +1370,32 @@ const Sign = function () {
             rateandpoc = [];
             for (const p in convertedData) {
                 const b = convertedData[p];
-                rateandpoc.push([p, b.total, b.buy, b.sell]);
+                // [0]=preço [1]=total [2]=buy [3]=sell [4]=up [5]=down [6]=neutral
+                rateandpoc.push([p, b.total, b.buy, b.sell, b.up || 0, b.down || 0, b.neutral || 0]);
             }
 
             // Ordenação nativa O(n log n) — substitui selection sort O(n²)
             rapconverted = rateandpoc
                 .filter(item => Number(item[0]) > 0)
                 .sort((a, b) => Number(b[0]) - Number(a[0]));
+
+            // deltaScore [7] e volRelativo [8] por nível — usa norm se disponível
+            {
+                const _n = window._vamod_norm;
+                const _denom = _n && _n.volumeRelativoOK ? Math.max(_n.volMA20, _n.minVolume) : null;
+                for (let _r = 0; _r < rapconverted.length; _r++) {
+                    const _total = rapconverted[_r][1];
+                    const _up    = rapconverted[_r][4];
+                    const _down  = rapconverted[_r][5];
+                    const _dt    = _up - _down;
+                    const _dpct  = _total > 0 ? (_dt / _total) * 100 : 0;
+                    // [7] deltaScore: simétrico, combina magnitude + proporção + log de volume
+                    rapconverted[_r][7] = Math.sign(_dt) * Math.abs(_dpct) * Math.log1p(_total);
+                    // [8] volRelativo: ticks deste nível vs média histórica de ticks por barra
+                    rapconverted[_r][8] = _denom ? _total / _denom : 1;
+                }
+            }
+
             candlesdata.push(rapconverted);
             
             // DEBUG: primeira barra — log de diagnóstico do footprint
@@ -1337,6 +1447,9 @@ const Sign = function () {
             candleVols[i] = vol;
         }
         let avgVol = qntcandles > 0 ? candleVols.reduce((a, b) => a + b, 0) / qntcandles : 0;
+
+        // === NORMALIZAÇÃO: computa uma vez, persiste globalmente para os detectores ===
+        window._vamod_norm = computeVamodNorm(data, candleVols);
 
         for (let i = 0; i < qntcandles; i++) {
             // P3: 'teste = []' era variável órfã nunca lida — removida
@@ -1627,7 +1740,7 @@ const Sign = function () {
 
                 const colW = Math.max(26, candleWidth - 3);
                 const cellY = canvas.height - (candleRowHeight * (qnticks - length));
-                const cellH = Math.max(12, candleRowHeight - 1);
+                const cellH = Math.max(0.5, candleRowHeight - 1);
 
                 // Largura do Tijolo Bid x Ask e do Mini Perfil Lateral acoplado à direita
                 const hasSideProfile = (footprintSideProfile && details === 1 && footprintStyle === 'dual_tile' && colW >= 36);
@@ -1968,6 +2081,88 @@ const Sign = function () {
                                 ctx.font = 'bold 9px Verdana';
                                 ctx.fillStyle = '#ffaa44';
                                 ctx.fillText('AGR', cx - 10, hitArea.hp + hitArea.hh + 34);
+                            }
+                        }
+                    }
+                }
+
+                // =========================================================================
+                // [TAIL/EXCESS DETECTOR - Pilar 4]
+                // Rejeição de extremo com POUCO volume + pavio geométrico confirmado.
+                // Complementa Absorção (muito vol + retorno): aqui é pouco vol + retorno.
+                // Pavio é geométrico — não depende do tick-rule, alta confiabilidade.
+                // =========================================================================
+                if (length === 0 && qnticks >= 3) {
+                    const _tn  = window._vamod_norm;
+                    const _amp = Math.abs(Number(candleHigh) - Number(candleLow));
+                    if (_amp > 0 && _tn) {
+                        const barTotalTicks = candleVols[i] || 0;
+                        const barVolRel = _tn.volumeRelativoOK
+                            ? barTotalTicks / Math.max(_tn.volMA20, _tn.minVolume)
+                            : 1;
+
+                        // só processa barras com liquidez mínima (50% da média histórica)
+                        if (barVolRel >= 0.5) {
+                            const _high  = Number(candleHigh);
+                            const _low   = Number(candleLow);
+                            const _open  = openPrices[i];
+                            const _close = candleClose;
+                            const bodyTop = Math.max(_open, _close);
+                            const bodyBot = Math.min(_open, _close);
+                            const wickTop = _high - bodyTop;   // pavio de topo
+                            const wickBot = bodyBot - _low;    // pavio de fundo
+                            const wickThreshold = _amp * 0.30; // pavio mínimo: 30% da amplitude
+                            const volThreshold  = 0.15;        // vol extremo máximo: 15% do total da barra
+
+                            // vol dos 2 níveis do topo (preços mais altos — índices 0 e 1)
+                            const topN = Math.min(2, qnticks);
+                            let topVol = 0;
+                            for (let _n = 0; _n < topN; _n++) topVol += candlesdata[i][_n][1];
+                            const topVolPct = barTotalTicks > 0 ? topVol / barTotalTicks : 1;
+                            // deltaScore do nível mais alto (índice 7, negativo = mais downTicks)
+                            const topDeltaScore = (candlesdata[i][0][7] !== undefined) ? candlesdata[i][0][7] : 0;
+
+                            // vol dos 2 níveis do fundo (preços mais baixos — últimos índices)
+                            const botN = Math.min(2, qnticks);
+                            let botVol = 0;
+                            for (let _n = 0; _n < botN; _n++) botVol += candlesdata[i][qnticks - 1 - _n][1];
+                            const botVolPct = barTotalTicks > 0 ? botVol / barTotalTicks : 1;
+                            // deltaScore do nível mais baixo (positivo = mais upTicks)
+                            const botDeltaScore = (candlesdata[i][qnticks - 1][7] !== undefined) ? candlesdata[i][qnticks - 1][7] : 0;
+
+                            const _cx = colX + candleWidth / 2;
+
+                            // TAIL DE TOPO: pavio alto + pouco vol no topo + delta negativo no nível de topo
+                            const isTopTail = wickTop >= wickThreshold
+                                && topVolPct <= volThreshold
+                                && topDeltaScore < 0;
+
+                            // TAIL DE FUNDO: pavio baixo + pouco vol no fundo + delta positivo no nível de fundo
+                            const isBotTail = wickBot >= wickThreshold
+                                && botVolPct <= volThreshold
+                                && botDeltaScore > 0;
+
+                            if (isTopTail) {
+                                // cinza-prata — distinto de ABS (vermelho/verde) e AGR (laranja)
+                                ctx.fillStyle = 'rgba(180, 190, 210, 0.92)';
+                                ctx.font = 'bolder 16px Verdana';
+                                ctx.textAlign = 'center';
+                                ctx.fillText('\u25bc', _cx, hitArea.hp - 8);
+                                ctx.font = 'bold 8px "Segoe UI", Verdana';
+                                ctx.fillStyle = '#c8d4e8';
+                                ctx.fillText('TAIL\u2191', _cx, hitArea.hp - 22);
+                                ctx.textAlign = 'left';
+                            }
+
+                            if (isBotTail) {
+                                ctx.fillStyle = 'rgba(180, 215, 195, 0.92)';
+                                ctx.font = 'bolder 16px Verdana';
+                                ctx.textAlign = 'center';
+                                ctx.fillText('\u25b2', _cx, hitArea.hp + hitArea.hh + 18);
+                                ctx.font = 'bold 8px "Segoe UI", Verdana';
+                                ctx.fillStyle = '#c8e8d4';
+                                ctx.fillText('TAIL\u2193', _cx, hitArea.hp + hitArea.hh + 30);
+                                ctx.textAlign = 'left';
                             }
                         }
                     }
@@ -2416,6 +2611,8 @@ const Sign = function () {
                     vremya_size: vremya_size,
                     buy: buymaxall,
                     sell: sellmaxall,
+                    close: candleClose,
+                    open: openPrices[i],
                     isBullish: candleClose > openPrices[i],
                     isBearish: candleClose < openPrices[i],
                     pocY: poc_y,
@@ -2497,6 +2694,240 @@ const Sign = function () {
             // Setas grandes centrais e Press5 — taxa em tempo real (vela atual i===0)
             if (Strelki_On === 1 && i === 0) {
                 renderCentralIndicators(ctx, canvas, data, candleClose, color_text, strelki_procent, rash_up, rash_down, po_up);
+            }
+        }
+
+        // =========================================================================
+        // [LVN — LOW VOLUME NODES COM MITIGAÇÃO AUTOMÁTICA]
+        // Níveis com volume abaixo do limiar interno da barra = zonas de atração.
+        // Mitigado automaticamente quando uma barra futura negocia no nível.
+        // Renderiza linha tracejada por coluna de barra (Y-sistema do footprint).
+        // =========================================================================
+        {
+            const LVN_VOL_THRESHOLD = 0.25; // vol < 25% da média interna = candidato LVN
+            const _lvnNorm = window._vamod_norm;
+
+            if (_lvnNorm) {
+                const _lvnMap = new Map(); // key = binIndex inteiro, val = objeto LVN
+
+                // 1. DETECÇÃO — somente barras fechadas (i >= 1), excluindo extremos de barra
+                for (let i = 1; i < qntcandles; i++) {
+                    const qnt = candlesdata[i].length;
+                    if (qnt < 3) continue;
+                    const barAvg = (candleVols[i] || 0) / qnt;
+                    if (barAvg < 1) continue;
+
+                    for (let len = 1; len < qnt - 1; len++) { // pula nível 0 e nível qnt-1 (extremos)
+                        const lvlVol = candlesdata[i][len][1];
+                        if (lvlVol > barAvg * LVN_VOL_THRESHOLD) continue;
+
+                        // confirma: pelo menos um nível adjacente está acima da média
+                        // (nó realmente fino entre regiões densas)
+                        const adjUp   = candlesdata[i][len - 1][1];
+                        const adjDown = candlesdata[i][len + 1][1];
+                        if (adjUp < barAvg && adjDown < barAvg) continue;
+
+                        const lvnPrice = Number(candlesdata[i][len][0]);
+                        const binKey   = Math.floor(
+                            Math.round(lvnPrice * _lvnNorm.scale) / _lvnNorm.binSizeScaled
+                        );
+
+                        // 2. MITIGAÇÃO — se barra mais nova (j < i) negociou no nível, descarta
+                        let isMitigated = false;
+                        for (let j = 0; j < i && !isMitigated; j++) {
+                            const qntJ = candlesdata[j].length;
+                            for (let lenJ = 0; lenJ < qntJ; lenJ++) {
+                                if (Math.abs(Number(candlesdata[j][lenJ][0]) - lvnPrice) <= _lvnNorm.binSize * 0.5
+                                    && candlesdata[j][lenJ][1] > 0) {
+                                    isMitigated = true;
+                                    break;
+                                }
+                            }
+                        }
+
+                        if (!isMitigated && !_lvnMap.has(binKey)) {
+                            _lvnMap.set(binKey, {
+                                price:      lvnPrice,
+                                barI:       i,
+                                volPct:     lvlVol / barAvg,
+                                deltaScore: candlesdata[i][len][7] !== undefined ? candlesdata[i][len][7] : 0
+                            });
+                        }
+                    }
+                }
+
+                // 3. RENDERIZAÇÃO — linha tracejada por coluna, Y calculado no sistema do footprint
+                if (_lvnMap.size > 0) {
+                    ctx.save();
+                    ctx.setLineDash([3, 4]);
+                    ctx.lineWidth = 1;
+                    ctx.font = 'bold 7px "Segoe UI", Verdana';
+
+                    for (const [, lvn] of _lvnMap) {
+                        const lvnP = lvn.price;
+
+                        // cor baseada no deltaScore: bias comprador/vendedor/neutro
+                        const lvnColor = lvn.deltaScore > 0
+                            ? 'rgba(100, 220, 160, 0.55)'   // verde suave — comprador
+                            : (lvn.deltaScore < 0
+                                ? 'rgba(220, 100, 100, 0.55)' // vermelho suave — vendedor
+                                : 'rgba(255, 210, 80, 0.50)'); // âmbar — neutro
+
+                        ctx.strokeStyle = lvnColor;
+
+                        for (let i = 0; i < qntcandles; i++) {
+                            const qnt = candlesdata[i].length;
+                            if (qnt < 2) continue;
+                            const barHighP = Number(candlesdata[i][0][0]);
+                            const barLowP  = Number(candlesdata[i][qnt - 1][0]);
+                            if (lvnP < barLowP || lvnP > barHighP) continue;
+
+                            // Y no sistema do footprint desta barra
+                            const cRH    = (canvas.height * (candleHeightPct / 100)) / qnt;
+                            const colXi  = candleRight - (i + 1) * candleWidth;
+                            const pRange = barHighP - barLowP;
+                            const lvnY   = pRange > 0
+                                ? canvas.height - ((lvnP - barLowP) / pRange) * (cRH * qnt)
+                                : canvas.height - (cRH * qnt) / 2;
+
+                            ctx.beginPath();
+                            ctx.moveTo(colXi, lvnY);
+                            ctx.lineTo(colXi + candleWidth - 2, lvnY);
+                            ctx.stroke();
+                        }
+
+                        // label na barra mais recente (i=0) se LVN está no range visível
+                        const qnt0 = candlesdata[0] ? candlesdata[0].length : 0;
+                        if (qnt0 > 1) {
+                            const bHigh0 = Number(candlesdata[0][0][0]);
+                            const bLow0  = Number(candlesdata[0][qnt0 - 1][0]);
+                            if (lvnP >= bLow0 && lvnP <= bHigh0) {
+                                const cRH0   = (canvas.height * (candleHeightPct / 100)) / qnt0;
+                                const pRng0  = bHigh0 - bLow0;
+                                const lvnY0  = pRng0 > 0
+                                    ? canvas.height - ((lvnP - bLow0) / pRng0) * (cRH0 * qnt0)
+                                    : canvas.height - (cRH0 * qnt0) / 2;
+                                const lx0 = candleRight - 1 * candleWidth;
+                                ctx.setLineDash([]);
+                                ctx.fillStyle = lvnColor.replace('0.5', '0.85').replace('0.55', '0.90');
+                                ctx.fillText('LVN', lx0 + candleWidth + 2, lvnY0 + 3);
+                                ctx.setLineDash([3, 4]);
+                            }
+                        }
+                    }
+
+                    ctx.setLineDash([]);
+                    ctx.lineWidth = 1;
+                    ctx.restore();
+                }
+            }
+        }
+
+        // =========================================================================
+        // [POC MIGRATION — CONTEXTUAL (3 CASOS)]
+        // Classifica o comportamento do POC entre barras consecutivas.
+        // Requer all_cd_info com close/open/pocPrice/highPrice/lowPrice.
+        // Usa _vamod_norm.binSize como limiar de migração real (evita ruído de bin).
+        // =========================================================================
+        if (all_cd_info.length >= 3 && window._vamod_norm) {
+            const _pn      = window._vamod_norm;
+            const halfBin  = _pn.binSize * 0.5;
+            const nBars    = Math.min(all_cd_info.length - 2, 5); // analisa até 5 barras
+
+            for (let i = 0; i < nBars; i++) {
+                const cd0 = all_cd_info[i];       // barra atual (ou recente)
+                const cd1 = all_cd_info[i + 1];   // barra anterior
+                const cd2 = all_cd_info[i + 2];   // barra anterior a anterior
+
+                if (!cd0.pocPrice || !cd1.pocPrice || !cd2.pocPrice) continue;
+                const amp0 = cd0.highPrice - cd0.lowPrice;
+                const amp1 = cd1.highPrice - cd1.lowPrice;
+                const amp2 = cd2.highPrice - cd2.lowPrice;
+                if (amp0 <= 0) continue;
+
+                // posição relativa do POC na barra: 0 = fundo, 1 = topo
+                const pocRelPos0 = (cd0.pocPrice - cd0.lowPrice) / amp0;
+
+                // migração real = diferença > halfBin (evita alternância por ruído)
+                const poc01Up     = cd0.pocPrice > cd1.pocPrice + halfBin;
+                const poc01Down   = cd0.pocPrice < cd1.pocPrice - halfBin;
+                const poc01Static = Math.abs(cd0.pocPrice - cd1.pocPrice) <= halfBin;
+                const poc12Up     = cd1.pocPrice > cd2.pocPrice + halfBin;
+                const poc12Down   = cd1.pocPrice < cd2.pocPrice - halfBin;
+                const poc12Static = Math.abs(cd1.pocPrice - cd2.pocPrice) <= halfBin;
+
+                // =====================================================================
+                // CASO A — COMPRADORES PRESOS NO TOPO
+                // POC no terço superior da barra + close abaixo do POC + vela vermelha
+                // + POC estava subindo → compradores aceitaram preços altos e estão presos
+                // Interpretação: favorece CONTINUAÇÃO DE QUEDA
+                // =====================================================================
+                const isTrappedBuyers = pocRelPos0 > 0.67
+                    && cd0.close < cd0.pocPrice
+                    && cd0.isBearish
+                    && poc01Up;
+
+                // =====================================================================
+                // CASO B — MERCADO ACEITANDO PREÇOS MAIS ALTOS (tendência confirmada)
+                // POC subiu 2 barras consecutivas (além do ruído) + close acima do POC
+                // Interpretação: compradores em controle real, não distribuição
+                // =====================================================================
+                const isAcceptingUp = poc01Up && poc12Up
+                    && cd0.close > cd0.pocPrice;
+
+                // =====================================================================
+                // CASO B negativo — MERCADO ACEITANDO PREÇOS MAIS BAIXOS
+                // POC caiu 2 barras consecutivas + close abaixo do POC
+                // =====================================================================
+                const isAcceptingDown = poc01Down && poc12Down
+                    && cd0.close < cd0.pocPrice;
+
+                // =====================================================================
+                // CASO C — CONSOLIDAÇÃO
+                // POC estático por 3 barras (0+1+2) + range contraindo consecutivamente
+                // Interpretação: aguardar expansão de range + volumeRelativo > 1.5
+                // =====================================================================
+                const isConsolidating = poc01Static && poc12Static
+                    && amp0 < amp1 && amp1 < amp2;
+
+                // --- RENDER ---
+                const _x  = cd0.candleX;
+                const _y  = cd0.y;
+                const _vt = cd0.vremya_size || 10;
+                const _yBase = _y - (_vt * 10.5); // posição acima do bloco de sumário existente
+
+                ctx.save();
+                ctx.textAlign = 'center';
+                ctx.font = 'bold 8px "Segoe UI", Verdana';
+
+                if (isTrappedBuyers) {
+                    // âmbar — alerta de armadilha, continuação de queda provável
+                    ctx.fillStyle = 'rgba(255, 180, 0, 0.90)';
+                    ctx.fillRect(_x - 18, _yBase - 11, 36, 13);
+                    ctx.fillStyle = '#1a1200';
+                    ctx.fillText('🔒BUY', _x, _yBase);
+                } else if (isAcceptingUp) {
+                    // ciano — tendência compradora confirmada
+                    ctx.fillStyle = 'rgba(0, 230, 200, 0.85)';
+                    ctx.fillRect(_x - 20, _yBase - 11, 40, 13);
+                    ctx.fillStyle = '#001a18';
+                    ctx.fillText('\u2191CONF', _x, _yBase);
+                } else if (isAcceptingDown) {
+                    // vermelho-neon — tendência vendedora confirmada
+                    ctx.fillStyle = 'rgba(255, 60, 60, 0.85)';
+                    ctx.fillRect(_x - 20, _yBase - 11, 40, 13);
+                    ctx.fillStyle = '#1a0000';
+                    ctx.fillText('\u2193CONF', _x, _yBase);
+                } else if (isConsolidating) {
+                    // branco translúcido — consolidação, sem direção definida
+                    ctx.fillStyle = 'rgba(220, 225, 235, 0.70)';
+                    ctx.fillRect(_x - 18, _yBase - 11, 36, 13);
+                    ctx.fillStyle = '#0d0f14';
+                    ctx.fillText('CONS', _x, _yBase);
+                }
+
+                ctx.textAlign = 'left';
+                ctx.restore();
             }
         }
 
@@ -2984,14 +3415,17 @@ const Sign = function () {
 
                 if (tLevels === 0) {
                     // === MODO EXATO: TICK REAL SEM BUCKETS ===
+                    let lastDirProfile = 'buy';
                     for (let k = 0; k < allPrices.length; k++) {
                         let p = allPrices[k];
                         let key = fmtPrice(p);
                         if (!buckets[key]) buckets[key] = { total: 0, buy: 0, sell: 0 };
                         buckets[key].total++;
-                        if (k > 0) {
-                            if (p > allPrices[k - 1])      buckets[key].buy++;
-                            else if (p < allPrices[k - 1]) buckets[key].sell++;
+                        if (k < allPrices.length - 1) {
+                            // allPrices vai do mais novo para o mais antigo: k+1 é o tick anterior
+                            if (p > allPrices[k + 1])      { buckets[key].buy++;  lastDirProfile = 'buy'; }
+                            else if (p < allPrices[k + 1]) { buckets[key].sell++; lastDirProfile = 'sell'; }
+                            else { if (lastDirProfile === 'buy') buckets[key].buy++; else buckets[key].sell++; } // Lee-Ready carry
                         }
                     }
                 } else {
@@ -3005,15 +3439,18 @@ const Sign = function () {
                     const bsExp = parseInt(bSize.toExponential().split('e')[1] || '0');
                     const dp    = Math.max(0, -bsExp + 1);
 
+                    let lastDirProfileB = 'buy';
                     for (let k = 0; k < allPrices.length; k++) {
                         let p   = allPrices[k];
                         let bn  = parseFloat((Math.round(p / bSize) * bSize).toFixed(dp));
                         let key = fmtPrice(bn);
                         if (!buckets[key]) buckets[key] = { total: 0, buy: 0, sell: 0 };
                         buckets[key].total++;
-                        if (k > 0) {
-                            if (p > allPrices[k - 1])      buckets[key].buy++;
-                            else if (p < allPrices[k - 1]) buckets[key].sell++;
+                        if (k < allPrices.length - 1) {
+                            // allPrices vai do mais novo para o mais antigo: k+1 é o tick anterior
+                            if (p > allPrices[k + 1])      { buckets[key].buy++;  lastDirProfileB = 'buy'; }
+                            else if (p < allPrices[k + 1]) { buckets[key].sell++; lastDirProfileB = 'sell'; }
+                            else { if (lastDirProfileB === 'buy') buckets[key].buy++; else buckets[key].sell++; } // Lee-Ready carry
                         }
                     }
                 }
@@ -3050,7 +3487,12 @@ const Sign = function () {
                     if (main.data.data.length > 200) main.data.data.length = 200;
                     // P3: chave inclui par+barsize para evitar colisão com outros indicadores
                     let lsKey = 'vamod_data_' + main.data.pair + '_' + main.data.barsize;
-                    localStorage.setItem(lsKey, JSON.stringify(main.data));
+                    try {
+                        localStorage.setItem(lsKey, JSON.stringify(main.data));
+                    } catch (e) {
+                        // Quota estourada: segue sem persistir; o tick não pode parar por isso.
+                        console.warn('[VAMOD] localStorage cheio; snapshot não persistido.', e);
+                    }
                 }
             } else {
                 if (candleData.close) {
