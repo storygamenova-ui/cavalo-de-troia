@@ -395,3 +395,44 @@ Exibir como overlay no footprint ou como coluna extra no DOM panel.
 
 *Documentação gerada automaticamente após sessão de implementação.*  
 *Consultar sempre `window._vamod_norm.volumeRelativoOK` antes de usar limiares normalizados.*
+
+---
+
+## 11. Log de Sessões
+
+### Sessão 01 — 2026-11-28
+
+**Commits:** `98cbccd` · `c51ad27` · `f74f433`
+
+#### Auditoria
+
+| # | Arquivo | Bug | Correção |
+|---|---|---|---|
+| 1 | `drawVerticalVolume` linha 912 | `ctx.fillStyle = '#fff'` sobrescrevia cor vermelha incondicionalmente | `else ctx.fillStyle = '#fff'` |
+| 2 | `indi()` profile lateral | tick rule sem Lee-Ready carry-over para preços iguais | `lastDirProfile` tracking + `else` carry em ambos os modos (exato e bucket) |
+| 3 | `drawVerticalVolume` linha 976 | `fillText` em cada nível sem verificar `rowHeight` → poluição em ativos de alta precisão | `_labelSet` adaptativo: top-10 volume + close level quando `rowHeight < 8px` |
+
+#### Fundação implementada
+
+- **`computeVamodNorm(data, candleVols)`** — ATR10 (barras fechadas, `close_anterior = data[i+1]`), tickMinRes P20, binSize escalado em inteiro, volMA20/volStd20/minVolume. Persiste em `window._vamod_norm` a cada frame.
+- **`candlesdata[i][j][4..8]`** — upTicks, downTicks, neutralTicks, deltaScore, volRelativo. Índices 0–3 inalterados (compatibilidade total).
+
+#### Detectores implementados
+
+| Detector | Pilar | Gate | Visual |
+|---|---|---|---|
+| Tail / Excess | 4 | `of_layer_on === 1` | `▼ TAIL↑` / `▲ TAIL↓` cinza-prata/verde |
+| LVN + mitigação | — | `of_layer_on === 1` | linhas tracejadas `[3,4]` verde/verm/âmbar |
+| POC Migration | — | `of_layer_on === 1` | `🔒BUY` / `↑CONF` / `↓CONF` / `CONS` |
+
+#### Toggle adicionado
+
+- **HTML:** checkbox `id="of_layer_on"` na aba Footprint, abaixo do Micro-VWAP
+- **JS:** `let of_layer_on = 0` + `handleCheckbox('of_layer_on', ...)` em `Menu()`
+- **Desacoplamento:** `all_cd_info` populado quando `details === 1 || vwap_on === 1 || of_layer_on === 1`
+
+#### Próxima sessão (agendada)
+
+1. **Tick Stall** — travamento de preço em tempo real na barra viva (`i=0`)
+2. **Delta Acumulado por Nível** — `Map<binKey, {deltaSum, totalSum}>` com reset por sessão
+
