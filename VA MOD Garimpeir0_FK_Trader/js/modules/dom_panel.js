@@ -870,6 +870,15 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
                     odList[i].tag = 'STK▼';
                 }
             }
+
+            // Pulling Rate Alert — cancelamento agressivo de ordens sem tag mais forte
+            // deltaStack <= -6 = player sumindo com posição (sinal de manipulação ou esgotamento)
+            for (let i = 0; i < odList.length; i++) {
+                const _e = odList[i];
+                if (!_e.tag && (_e.deltaStack || 0) <= -6 && (_e.totalVol || 0) >= Math.max(3, avgLvlVol * 0.5)) {
+                    _e.tag = 'PULL';
+                }
+            }
         }
 
         // Cálculo de Vácuo de Liquidez (LVN / Micro-FVG)
@@ -1193,7 +1202,7 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
             // === CONFLUENCE ENGINE — Veredito CALL / PUT / NEUTRO / ESTICADO ===
             // Cruza: TAPE 15s · CVD 60s · VA Position · Eventos Ativos (MANIP/ABS/STK/SWP)
             {
-                const cfLtp      = currentCloseLive;
+                const cfLtp      = liveClose; // usa outer-scope liveClose (evita TDZ do inner const)
                 const cfPrevHigh = (data && data[1]) ? Number(data[1].high || data[1].max || 0) : 0;
                 const cfPrevLow  = (data && data[1]) ? Number(data[1].low  || data[1].min  || 0) : 0;
                 const cfCandHigh = (data && data[0]) ? Number(data[0].high || data[0].max || 0) : 0;
@@ -1269,6 +1278,27 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
                     if (cfAbsCeil)    { cfScore -= 1; cfSigs.push({ s: 'ABS↓', c: '#f472b6' }); }
                     if (cfStkBull)    { cfScore += 2; cfSigs.push({ s: 'STK▲', c: '#2dd4bf' }); }
                     if (cfStkBear)    { cfScore -= 2; cfSigs.push({ s: 'STK▼', c: '#fb923c' }); }
+
+                    // 5b. Flip Detection — mudança rápida de controle no nível do preço atual
+                    if (!window._vamod_dom_flip) window._vamod_dom_flip = { dir: null, time: 0, active: false, flipDir: null };
+                    const cfFlip = window._vamod_dom_flip;
+                    const cfLtpEntry = odList.find(_fe => Math.abs(Number(_fe.price) - cfLtp) <= domStep * 0.52);
+                    if (cfLtpEntry) {
+                        const cfLtpD   = cfLtpEntry.delta || 0;
+                        const cfLtpDir = cfLtpD >= 2 ? 'B' : cfLtpD <= -2 ? 'S' : null;
+                        if (cfLtpDir && cfFlip.dir && cfLtpDir !== cfFlip.dir) {
+                            cfFlip.active  = true;
+                            cfFlip.time    = Date.now();
+                            cfFlip.flipDir = cfLtpDir; // direção DEPOIS do flip
+                        }
+                        if (cfLtpDir) cfFlip.dir = cfLtpDir;
+                    }
+                    if (cfFlip.active && Date.now() - cfFlip.time > 5000) cfFlip.active = false;
+                    if (cfFlip.active) {
+                        const cfFlipUp = cfFlip.flipDir === 'B';
+                        cfScore += cfFlipUp ? 1 : -1;
+                        cfSigs.push({ s: cfFlipUp ? 'FLIP↑' : 'FLIP↓', c: '#c084fc' });
+                    }
 
                     // 6. Exhaustion — preço esticado fora da VA com evento institucional segurando extremo
                     const cfExhausted =
@@ -1700,6 +1730,7 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
                                          : e.tag === 'ACUM'   ? { bg: 'rgba(56,189,248,0.28)', fg: '#38bdf8' }
                                          : e.tag === 'STK▲'   ? { bg: 'rgba(45,212,191,0.28)', fg: '#2dd4bf' }
                                          : e.tag === 'STK▼'   ? { bg: 'rgba(251,146,60,0.28)', fg: '#fb923c' }
+                                         : e.tag === 'PULL'   ? { bg: 'rgba(239,68,68,0.40)',  fg: '#ff4444' }
                                          : { bg: 'rgba(58,253,96,0.28)', fg: '#3afd60' };
                         ctx.fillStyle = badgeColor.bg;
                         ctx.beginPath();
