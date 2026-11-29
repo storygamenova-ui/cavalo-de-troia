@@ -473,6 +473,33 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
             ticks15s: tapeCount15,
             candleRange: Math.max(0, cHighNow - cLowNow)
         };
+
+        // === ORDER FLOW MOMENTUM (OFM) ===
+        // Mede a ACELERAÇÃO do delta — taxa de mudança do fluxo nos últimos 5s
+        // OFM > 0 = compradores acelerando | OFM < 0 = vendedores acelerando
+        {
+            if (!window._vamod_dom_ofm_hist) window._vamod_dom_ofm_hist = [];
+            const ofmNow  = Date.now();
+            const ofmSnap = tapeBuy15 - tapeSell15; // delta15s atual
+            if (!window._vamod_dom_last_ofm_ms || ofmNow - window._vamod_dom_last_ofm_ms >= 900) {
+                window._vamod_dom_last_ofm_ms = ofmNow;
+                window._vamod_dom_ofm_hist.push({ d: ofmSnap, t: ofmNow });
+                if (window._vamod_dom_ofm_hist.length > 15) window._vamod_dom_ofm_hist.shift();
+            }
+            // OFM = delta_now - delta_5s_atrás
+            let ofmVal = 0;
+            if (window._vamod_dom_ofm_hist.length >= 2) {
+                const oh = window._vamod_dom_ofm_hist;
+                const ofmCurrent = oh[oh.length - 1].d;
+                const target5s   = ofmNow - 5000;
+                let ofmPast = oh[0].d;
+                for (let _oi = oh.length - 1; _oi >= 0; _oi--) {
+                    if (oh[_oi].t <= target5s) { ofmPast = oh[_oi].d; break; }
+                }
+                ofmVal = ofmCurrent - ofmPast;
+            }
+            window._vamod_dom_tape.ofm = ofmVal;
+        }
         // Persiste chrono15 com direção para o Tape Scanner do rodapé
         {
             const labeled = [];
@@ -1231,6 +1258,19 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
                 ctx.fillStyle = '#38bdf8';
                 ctx.textAlign = 'right';
                 ctx.fillText(`⚡ ${tp.tapeSpeed.toFixed(1)} t/s`, panelX + PAD_X + tugBarW - 6, tapeY + 10);
+
+                // OFM — Order Flow Momentum (aceleração do delta nos últimos 5s)
+                const ofmV = tp.ofm || 0;
+                if (ofmV !== 0) {
+                    const ofmStr  = (ofmV > 0 ? '▲+' : '▼') + ofmV;
+                    const ofmCol  = ofmV >= 4 ? '#3afd60' : ofmV >= 1 ? '#86efac'
+                                  : ofmV <= -4 ? '#f54343' : '#fca5a5';
+                    const spWidth = ctx.measureText(`⚡ ${tp.tapeSpeed.toFixed(1)} t/s`).width + 8;
+                    ctx.font = 'bold 8.5px monospace';
+                    ctx.fillStyle = ofmCol;
+                    ctx.textAlign = 'right';
+                    ctx.fillText(`OFM:${ofmStr}`, panelX + PAD_X + tugBarW - spWidth - 4, tapeY + 10);
+                }
                 ctx.textAlign = 'left';
             }
 
@@ -1313,6 +1353,13 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
                     if (cfAbsCeil)    { cfScore -= 1; cfSigs.push({ s: 'ABS↓', c: '#f472b6' }); }
                     if (cfStkBull)    { cfScore += 2; cfSigs.push({ s: 'STK▲', c: '#2dd4bf' }); }
                     if (cfStkBear)    { cfScore -= 2; cfSigs.push({ s: 'STK▼', c: '#fb923c' }); }
+
+                    // 5c. Order Flow Momentum — aceleração do delta (OFM)
+                    const cfOfm = (window._vamod_dom_tape && window._vamod_dom_tape.ofm) || 0;
+                    if      (cfOfm >= 4)  { cfScore += 2; cfSigs.push({ s: 'OFM▲▲', c: '#3afd60' }); }
+                    else if (cfOfm >= 1)  { cfScore += 1; cfSigs.push({ s: 'OFM▲',  c: '#86efac' }); }
+                    else if (cfOfm <= -4) { cfScore -= 2; cfSigs.push({ s: 'OFM▼▼', c: '#f54343' }); }
+                    else if (cfOfm <= -1) { cfScore -= 1; cfSigs.push({ s: 'OFM▼',  c: '#fca5a5' }); }
 
                     // 5b. Flip Detection — mudança rápida de controle no nível do preço atual
                     if (!window._vamod_dom_flip) window._vamod_dom_flip = { dir: null, time: 0, active: false, flipDir: null };
