@@ -403,6 +403,14 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
         const snap = window._vamod_dom_current_snapshot;
 
         if (candleKey && candleKey !== window._vamod_dom_last_candle_key) {
+            // Captura delta da vela que está fechando (Multi-TF Delta context)
+            if (!window._vamod_dom_candle_deltas) window._vamod_dom_candle_deltas = [];
+            if (window._vamod_dom_last_candle_key) {
+                let closingDelta = 0;
+                for (const [, _acc] of window._vamod_dom_accum) closingDelta += (_acc.delta || 0);
+                window._vamod_dom_candle_deltas.unshift(Math.round(closingDelta));
+                if (window._vamod_dom_candle_deltas.length > 5) window._vamod_dom_candle_deltas.pop();
+            }
             // Nova vela: aplica Rolling Decay configurado (inteiro, sem decimais quebrados)
             const decayF = (typeof domCfg.decay === 'number' && !isNaN(domCfg.decay)) ? domCfg.decay : 0.55;
             if (decayF <= 0) {
@@ -465,6 +473,17 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
             ticks15s: tapeCount15,
             candleRange: Math.max(0, cHighNow - cLowNow)
         };
+        // Persiste chrono15 com direção para o Tape Scanner do rodapé
+        {
+            const labeled = [];
+            let _d15 = chrono15.length > 1 && chrono15[1].price < chrono15[0].price ? 'S' : 'B';
+            for (let _i = 1; _i < chrono15.length; _i++) {
+                if (chrono15[_i].price > chrono15[_i - 1].price) _d15 = 'B';
+                else if (chrono15[_i].price < chrono15[_i - 1].price) _d15 = 'S';
+                labeled.push({ price: chrono15[_i].price, dir: _d15 });
+            }
+            window._vamod_dom_last_chrono15 = labeled;
+        }
 
         for (const [pKey, lvl] of liveLevelsMap) {
             const prev = snap.get(pKey) || { buyVal: 0, sellVal: 0, totalVol: 0, count: 0, lastSeen: 0, isCoincident: false };
@@ -1036,7 +1055,8 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
             const headerBottomY = sepY + COL_ROW + 2;
             const dataY0 = headerBottomY + 3;
             const sparkH = domCfg.showCvdSparkline !== false ? 18 : 0;
-            const panelH = (dataY0 + odList.length * ROW_H + 8 + sparkH) - panelY0;
+            const tapeScanH = 15; // Aggressive Tape Scanner strip
+            const panelH = (dataY0 + odList.length * ROW_H + 8 + tapeScanH + 3 + sparkH) - panelY0;
 
             // Atualiza histórico CVD rolling 60s
             const cumDeltaNow = Math.round(odList.reduce((acc, e) => acc + e.delta, 0));
@@ -1080,6 +1100,21 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
             ctx.font = 'bold 11px "Segoe UI", Arial';
             ctx.textAlign = 'left';
             ctx.fillText('JIGSAW DEPTH & SALES', panelX + PAD_X + 16, hdrY + 11);
+
+            // Multi-TF Delta — contexto dos últimos 3 candles M1 fechados
+            if (window._vamod_dom_candle_deltas && window._vamod_dom_candle_deltas.length > 0) {
+                const mtfDeltas = window._vamod_dom_candle_deltas;
+                ctx.font = 'bold 7.5px monospace';
+                let mtfX = panelX + PAD_X + 16;
+                const mtfY = hdrY + 21;
+                for (let mi = 0; mi < Math.min(3, mtfDeltas.length); mi++) {
+                    const md = mtfDeltas[mi];
+                    const mdStr = (mi + 1) + 'M:' + (md > 0 ? '▲+' : '▼') + md;
+                    ctx.fillStyle = md > 0 ? '#3afd60' : '#f54343';
+                    ctx.fillText(mdStr, mtfX, mtfY);
+                    mtfX += ctx.measureText(mdStr).width + 5;
+                }
+            }
 
             const cumDelta = Math.round(odList.reduce((acc, e) => acc + e.delta, 0));
             const trendStr = (cumDelta > 0 ? '▲ +' : '▼ ') + cumDelta;
@@ -1580,7 +1615,14 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
                 const bVal = Math.round(Math.abs(e.buyVal || 0));
                 if (domCfg.showDepthBars && bVal > 0) {
                     const bBarW = Math.min(COL_BID_W - 4, Math.max(3, Math.round((bVal / maxSideVol) * (COL_BID_W - 4))));
-                    ctx.fillStyle = e.buyImb ? 'rgba(56, 189, 248, 0.42)' : 'rgba(14, 165, 233, 0.22)';
+                    const bRatio = maxSideVol > 0 ? bVal / maxSideVol : 0;
+                    // VCI — Volume Cluster Intensity: gradiente de intensidade proporcional ao volume
+                    const bBg = bRatio >= 0.72
+                        ? (e.buyImb ? 'rgba(224,242,254,0.92)' : 'rgba(147,210,250,0.78)')
+                        : bRatio >= 0.42
+                        ? (e.buyImb ? 'rgba(56,189,248,0.62)'  : 'rgba(56,189,248,0.40)')
+                        : (e.buyImb ? 'rgba(56,189,248,0.32)'  : 'rgba(14,165,233,0.17)');
+                    ctx.fillStyle = bBg;
                     ctx.fillRect(panelX + PAD_X + COL_BID_X + COL_BID_W - bBarW - 2, rowTop + 2, bBarW, ROW_H - 4);
                 }
                 const bMem = imbMem.get(e.price);
@@ -1647,7 +1689,14 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
                 const sVal = Math.round(Math.abs(e.sellVal || 0));
                 if (domCfg.showDepthBars && sVal > 0) {
                     const sBarW = Math.min(COL_ASK_W - 4, Math.max(3, Math.round((sVal / maxSideVol) * (COL_ASK_W - 4))));
-                    ctx.fillStyle = e.sellImb ? 'rgba(239, 68, 68, 0.42)' : 'rgba(239, 68, 68, 0.22)';
+                    const sRatio = maxSideVol > 0 ? sVal / maxSideVol : 0;
+                    // VCI — Volume Cluster Intensity: gradiente vermelho proporcional
+                    const sBg = sRatio >= 0.72
+                        ? (e.sellImb ? 'rgba(254,202,202,0.92)' : 'rgba(252,165,165,0.78)')
+                        : sRatio >= 0.42
+                        ? (e.sellImb ? 'rgba(239,68,68,0.62)'   : 'rgba(239,68,68,0.40)')
+                        : (e.sellImb ? 'rgba(239,68,68,0.32)'   : 'rgba(239,68,68,0.17)');
+                    ctx.fillStyle = sBg;
                     ctx.fillRect(panelX + PAD_X + COL_ASK_X + 2, rowTop + 2, sBarW, ROW_H - 4);
                 }
                 const sMem = imbMem.get(e.price);
@@ -1756,10 +1805,43 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
                 ctx.textAlign = 'left';
             }
 
+            // Aggressive Tape Scanner — fita de prints individuais (últimos 10 ticks da janela 15s)
+            {
+                const tapeTicks = window._vamod_dom_last_chrono15 || [];
+                const scanY = dataY0 + odList.length * ROW_H + 5;
+                const scanW = PANEL_W - PAD_X * 2;
+                // Fundo da strip
+                ctx.fillStyle = 'rgba(15,23,42,0.88)';
+                ctx.beginPath();
+                ctx.roundRect(panelX + PAD_X, scanY, scanW, tapeScanH - 2, 3);
+                ctx.fill();
+                ctx.strokeStyle = 'rgba(99,179,237,0.18)';
+                ctx.lineWidth = 1;
+                ctx.stroke();
+                // Label
+                ctx.font = 'bold 7.5px monospace';
+                ctx.fillStyle = '#475569';
+                ctx.textAlign = 'left';
+                ctx.fillText('TAPE', panelX + PAD_X + 3, scanY + 10);
+                // Dots de cada tick (últimos 18, do mais antigo ao mais novo → direita = mais recente)
+                const show = tapeTicks.slice(-18);
+                const dotW = 5, dotGap = 1;
+                const totalDotsW = show.length * (dotW + dotGap);
+                let dotX = panelX + PAD_X + scanW - totalDotsW - 2;
+                for (let td = 0; td < show.length; td++) {
+                    const alpha = 0.4 + 0.6 * (td / Math.max(1, show.length - 1)); // mais vivo à direita
+                    ctx.fillStyle = show[td].dir === 'B'
+                        ? `rgba(58,253,96,${alpha.toFixed(2)})`
+                        : `rgba(245,67,67,${alpha.toFixed(2)})`;
+                    ctx.fillRect(dotX, scanY + 3, dotW, tapeScanH - 7);
+                    dotX += dotW + dotGap;
+                }
+            }
+
             // CVD (Cumulative Volume Delta) Mini Sparkline no rodapé do DOM
             if (domCfg.showCvdSparkline !== false && window._vamod_dom_cvd_history && window._vamod_dom_cvd_history.length > 2) {
                 const cvdHist = window._vamod_dom_cvd_history;
-                const spkY = dataY0 + odList.length * ROW_H + 5;
+                const spkY = dataY0 + odList.length * ROW_H + 5 + tapeScanH + 3;
                 const spkW = PANEL_W - PAD_X * 2;
                 const spkH = 14;
 
