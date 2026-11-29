@@ -1667,12 +1667,12 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
                 if (domCfg.showDepthBars && bVal > 0) {
                     const bBarW = Math.min(COL_BID_W - 4, Math.max(3, Math.round((bVal / maxSideVol) * (COL_BID_W - 4))));
                     const bRatio = maxSideVol > 0 ? bVal / maxSideVol : 0;
-                    // VCI — Volume Cluster Intensity: gradiente de intensidade proporcional ao volume
+                    // VCI — Volume Cluster Intensity: gradiente suave (não ofusca texto)
                     const bBg = bRatio >= 0.72
-                        ? (e.buyImb ? 'rgba(224,242,254,0.92)' : 'rgba(147,210,250,0.78)')
+                        ? (e.buyImb ? 'rgba(56,189,248,0.38)' : 'rgba(56,189,248,0.28)')
                         : bRatio >= 0.42
-                        ? (e.buyImb ? 'rgba(56,189,248,0.62)'  : 'rgba(56,189,248,0.40)')
-                        : (e.buyImb ? 'rgba(56,189,248,0.32)'  : 'rgba(14,165,233,0.17)');
+                        ? (e.buyImb ? 'rgba(56,189,248,0.24)' : 'rgba(56,189,248,0.16)')
+                        : (e.buyImb ? 'rgba(14,165,233,0.16)' : 'rgba(14,165,233,0.08)');
                     ctx.fillStyle = bBg;
                     ctx.fillRect(panelX + PAD_X + COL_BID_X + COL_BID_W - bBarW - 2, rowTop + 2, bBarW, ROW_H - 4);
                 }
@@ -1741,12 +1741,12 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
                 if (domCfg.showDepthBars && sVal > 0) {
                     const sBarW = Math.min(COL_ASK_W - 4, Math.max(3, Math.round((sVal / maxSideVol) * (COL_ASK_W - 4))));
                     const sRatio = maxSideVol > 0 ? sVal / maxSideVol : 0;
-                    // VCI — Volume Cluster Intensity: gradiente vermelho proporcional
+                    // VCI — Volume Cluster Intensity: gradiente suave (não ofusca texto)
                     const sBg = sRatio >= 0.72
-                        ? (e.sellImb ? 'rgba(254,202,202,0.92)' : 'rgba(252,165,165,0.78)')
+                        ? (e.sellImb ? 'rgba(239,68,68,0.38)' : 'rgba(239,68,68,0.28)')
                         : sRatio >= 0.42
-                        ? (e.sellImb ? 'rgba(239,68,68,0.62)'   : 'rgba(239,68,68,0.40)')
-                        : (e.sellImb ? 'rgba(239,68,68,0.32)'   : 'rgba(239,68,68,0.17)');
+                        ? (e.sellImb ? 'rgba(239,68,68,0.24)' : 'rgba(239,68,68,0.16)')
+                        : (e.sellImb ? 'rgba(239,68,68,0.16)' : 'rgba(239,68,68,0.08)');
                     ctx.fillStyle = sBg;
                     ctx.fillRect(panelX + PAD_X + COL_ASK_X + 2, rowTop + 2, sBarW, ROW_H - 4);
                 }
@@ -1819,7 +1819,9 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
                     // B×S Footprint — qualidade do delta (somente ±4 níveis do LTP)
                     if (fpB + fpS > 0 && Math.abs(idx - closestIdx) <= 4) {
                         ctx.font = '7px monospace';
-                        ctx.fillStyle = 'rgba(148,163,184,0.55)';
+                        ctx.fillStyle = fpB > fpS ? 'rgba(74,222,128,0.72)'
+                                      : fpS > fpB ? 'rgba(248,113,113,0.72)'
+                                      : 'rgba(148,163,184,0.50)';
                         ctx.fillText(`${fpB}×${fpS}`, deltaCellX + COL_DELTA_W / 2, textY + 6);
                     }
                 } else {
