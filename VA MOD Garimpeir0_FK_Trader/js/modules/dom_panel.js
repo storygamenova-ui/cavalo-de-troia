@@ -451,14 +451,19 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
                 chrono15.push({ price: +ticks0[i].close, ms: tMs || latestMs });
             }
             chrono15.reverse();
-            // Persiste chrono15 com direção para o Tape Scanner do rodapé (dentro do if onde chrono15 existe)
+            // Persiste chrono15 com direção e peso (runs) para o Tape Scanner do rodapé (dentro do if onde chrono15 existe)
             {
                 const labeled = [];
                 let _d15 = chrono15.length > 1 && chrono15[1].price < chrono15[0].price ? 'S' : 'B';
                 for (let _i = 1; _i < chrono15.length; _i++) {
                     if (chrono15[_i].price > chrono15[_i - 1].price) _d15 = 'B';
                     else if (chrono15[_i].price < chrono15[_i - 1].price) _d15 = 'S';
-                    labeled.push({ price: chrono15[_i].price, dir: _d15 });
+                    // Agrupa runs consecutivos na mesma direção → prints gordos
+                    if (labeled.length > 0 && labeled[labeled.length - 1].dir === _d15) {
+                        labeled[labeled.length - 1].w += 1; // peso cresce
+                    } else {
+                        labeled.push({ price: chrono15[_i].price, dir: _d15, w: 1 });
+                    }
                 }
                 window._vamod_dom_last_chrono15 = labeled;
             }
@@ -1785,10 +1790,12 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
                     ctx.fillText('·', panelX + PAD_X + COL_STACK_X + COL_STACK_W / 2, textY);
                 }
 
-                // 6. DELTA (Saldo Líquido Sempre Visível e Limpo)
+                // 6. DELTA (Saldo Líquido Sempre Visível e Limpo) + B×S Footprint Quality
                 ctx.textAlign = 'center';
                 const deltaCellX = panelX + PAD_X + COL_DELTA_X;
                 const dInt = Math.round(e.delta || 0);
+                const fpB = Math.round(Math.abs(e.buyVal || 0));
+                const fpS = Math.round(Math.abs(e.sellVal || 0));
                 if (dInt !== 0) {
                     const isBear = dInt < 0;
                     const dStr = (dInt > 0 ? '+' : '') + dInt;
@@ -1807,7 +1814,14 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
                     // Numeração sobre o valor do delta centralizada
                     ctx.fillStyle = isBear ? '#ff6b6b' : '#4ade80';
                     ctx.font = 'bold 9.5px monospace';
-                    ctx.fillText(dStr, deltaCellX + COL_DELTA_W / 2, textY);
+                    ctx.fillText(dStr, deltaCellX + COL_DELTA_W / 2, textY - 3);
+
+                    // B×S Footprint — qualidade do delta (somente ±4 níveis do LTP)
+                    if (fpB + fpS > 0 && Math.abs(idx - closestIdx) <= 4) {
+                        ctx.font = '7px monospace';
+                        ctx.fillStyle = 'rgba(148,163,184,0.55)';
+                        ctx.fillText(`${fpB}×${fpS}`, deltaCellX + COL_DELTA_W / 2, textY + 6);
+                    }
                 } else {
                     ctx.fillStyle = 'rgba(148, 163, 184, 0.25)';
                     ctx.font = DATA_FONT;
@@ -1851,7 +1865,7 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
                 ctx.textAlign = 'left';
             }
 
-            // Aggressive Tape Scanner — fita de prints individuais (últimos 10 ticks da janela 15s)
+            // Aggressive Tape Scanner — fita de prints individuais com tamanho proporcional (últimos 18 runs)
             {
                 const tapeTicks = window._vamod_dom_last_chrono15 || [];
                 const scanY = dataY0 + odList.length * ROW_H + 5;
@@ -1869,18 +1883,42 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
                 ctx.fillStyle = '#475569';
                 ctx.textAlign = 'left';
                 ctx.fillText('TAPE', panelX + PAD_X + 3, scanY + 10);
-                // Dots de cada tick (últimos 18, do mais antigo ao mais novo → direita = mais recente)
+                // Dots proporcionais — tamanho varia com o peso (runs consecutivos = prints gordos)
                 const show = tapeTicks.slice(-18);
-                const dotW = 5, dotGap = 1;
-                const totalDotsW = show.length * (dotW + dotGap);
+                let maxW = 1;
+                for (let td = 0; td < show.length; td++) { if ((show[td].w || 1) > maxW) maxW = show[td].w || 1; }
+                const dotMinR = 2, dotMaxR = 5.5; // raio mínimo e máximo dos círculos
+                const dotGap = 2;
+                // Calcular largura total para alinhar à direita
+                const dotWidths = [];
+                for (let td = 0; td < show.length; td++) {
+                    const wNorm = (show[td].w || 1) / Math.max(maxW, 2);
+                    const r = dotMinR + wNorm * (dotMaxR - dotMinR);
+                    dotWidths.push(r * 2);
+                }
+                let totalDotsW = 0;
+                for (let td = 0; td < dotWidths.length; td++) totalDotsW += dotWidths[td] + dotGap;
                 let dotX = panelX + PAD_X + scanW - totalDotsW - 2;
+                const dotCY = scanY + (tapeScanH - 2) / 2; // centro vertical
                 for (let td = 0; td < show.length; td++) {
                     const alpha = 0.4 + 0.6 * (td / Math.max(1, show.length - 1)); // mais vivo à direita
+                    const r = dotWidths[td] / 2;
+                    const cx = dotX + r;
+                    ctx.beginPath();
+                    ctx.arc(cx, dotCY, r, 0, Math.PI * 2);
                     ctx.fillStyle = show[td].dir === 'B'
                         ? `rgba(58,253,96,${alpha.toFixed(2)})`
                         : `rgba(245,67,67,${alpha.toFixed(2)})`;
-                    ctx.fillRect(dotX, scanY + 3, dotW, tapeScanH - 7);
-                    dotX += dotW + dotGap;
+                    ctx.fill();
+                    // Outline sutil para prints gordos (w >= 3)
+                    if ((show[td].w || 1) >= 3) {
+                        ctx.strokeStyle = show[td].dir === 'B'
+                            ? `rgba(58,253,96,${(alpha * 0.7).toFixed(2)})`
+                            : `rgba(245,67,67,${(alpha * 0.7).toFixed(2)})`;
+                        ctx.lineWidth = 0.8;
+                        ctx.stroke();
+                    }
+                    dotX += dotWidths[td] + dotGap;
                 }
             }
 
