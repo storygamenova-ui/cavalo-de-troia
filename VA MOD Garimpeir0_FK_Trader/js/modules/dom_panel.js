@@ -451,6 +451,17 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
                 chrono15.push({ price: +ticks0[i].close, ms: tMs || latestMs });
             }
             chrono15.reverse();
+            // Persiste chrono15 com direção para o Tape Scanner do rodapé (dentro do if onde chrono15 existe)
+            {
+                const labeled = [];
+                let _d15 = chrono15.length > 1 && chrono15[1].price < chrono15[0].price ? 'S' : 'B';
+                for (let _i = 1; _i < chrono15.length; _i++) {
+                    if (chrono15[_i].price > chrono15[_i - 1].price) _d15 = 'B';
+                    else if (chrono15[_i].price < chrono15[_i - 1].price) _d15 = 'S';
+                    labeled.push({ price: chrono15[_i].price, dir: _d15 });
+                }
+                window._vamod_dom_last_chrono15 = labeled;
+            }
             let dir15 = chrono15.length > 1 && chrono15[1].price < chrono15[0].price ? 'S' : 'B';
             for (let i = 1; i < chrono15.length; i++) {
                 if (chrono15[i].price > chrono15[i - 1].price) dir15 = 'B';
@@ -500,18 +511,6 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
             }
             window._vamod_dom_tape.ofm = ofmVal;
         }
-        // Persiste chrono15 com direção para o Tape Scanner do rodapé
-        {
-            const labeled = [];
-            let _d15 = chrono15.length > 1 && chrono15[1].price < chrono15[0].price ? 'S' : 'B';
-            for (let _i = 1; _i < chrono15.length; _i++) {
-                if (chrono15[_i].price > chrono15[_i - 1].price) _d15 = 'B';
-                else if (chrono15[_i].price < chrono15[_i - 1].price) _d15 = 'S';
-                labeled.push({ price: chrono15[_i].price, dir: _d15 });
-            }
-            window._vamod_dom_last_chrono15 = labeled;
-        }
-
         for (const [pKey, lvl] of liveLevelsMap) {
             const prev = snap.get(pKey) || { buyVal: 0, sellVal: 0, totalVol: 0, count: 0, lastSeen: 0, isCoincident: false };
             const dB = (lvl.buyVal || 0) - (prev.buyVal || 0);
