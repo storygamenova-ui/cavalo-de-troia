@@ -40,6 +40,50 @@ A IA pode criar branches auxiliares a partir dela, mas deve manter o histórico 
 9. A IA deve evitar alterações visuais antes de estabilizar o motor de dados.
 10. A IA deve manter o repositório livre de segredos, chaves, tokens e credenciais.
 
+## Regra de confirmação e resposta
+
+A IA deve sempre informar claramente o resultado de cada ação externa.
+
+Após executar uma ação, a IA deve responder com um dos seguintes status:
+
+```text
+DEU CERTO
+FALHOU
+PENDENTE DE APROVAÇÃO
+```
+
+A resposta deve incluir:
+
+- Status da ação.
+- Arquivo, commit, issue ou pull request afetado.
+- Hash do commit, quando aplicável.
+- Link direto, quando disponível.
+- Motivo da falha, quando aplicável.
+- Próximo passo.
+
+A IA não deve assumir que uma ação foi concluída apenas porque uma mensagem de confirmação apareceu.
+
+A IA deve verificar o resultado real sempre que possível.
+
+## Regra do “yes”
+
+Quando aparecer uma mensagem de confirmação de ação externa, o usuário pode responder apenas:
+
+```text
+yes
+```
+
+Isso deve ser interpretado como autorização para executar imediatamente a ação pendente.
+
+Após receber `yes`, a IA deve:
+
+1. Executar a ação exata que foi solicitada.
+2. Verificar se a ação foi concluída.
+3. Responder com `DEU CERTO`, `FALHOU` ou `PENDENTE DE APROVAÇÃO`.
+4. Informar o resultado real, incluindo commit, arquivo ou link quando disponível.
+
+A IA não deve ficar aguardando uma nova confirmação se o usuário já respondeu `yes`.
+
 ## Ações que exigem aprovação explícita
 
 Apesar da autorização geral, as seguintes ações exigem aprovação explícita do proprietário:
