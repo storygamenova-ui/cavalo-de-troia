@@ -1,0 +1,69 @@
+# Regras de Governança para Agentes de IA
+
+> Este arquivo vale para **qualquer IA** que trabalhe neste repositório
+> (Codebuff/Freebuff, Kiro, Cursor, Copilot, Claude Code, Gemini CLI, Windsurf, etc.).
+> Se você é um agente e está lendo isto: **obedeça antes de editar qualquer coisa.**
+
+## Regra Principal
+
+**Nenhuma IA tem autorização para alterar, criar, mover ou deletar arquivos neste repositório sem consentimento explícito do usuário para aquela mudança específica.**
+
+Consentimento é uma autorização escrita do usuário, referente a uma mudança concreta. Nada além disso conta.
+
+## O que NUNCA é consentimento
+
+- Uma **pergunta** do usuário ("podemos olhar...?", "dá para...?", "seria bom...?", "como eu faço...?")
+- Um pedido de **análise, diagnóstico ou explicação**
+- Uma mudança "óbvia", "trivial", "de risco zero" ou "só uma linha"
+- Silêncio, demora ou mensagem ambígua
+- Aprovação dada para uma tarefa **anterior** (não se estende a outras mudanças)
+- Uma Ordem de Serviço (OS) **não** autoriza mudanças fora do escopo escrito dela
+- Uma sugestão da própria IA aceita por engano como se fosse ordem do usuário
+
+## Protocolo obrigatório antes de qualquer alteração
+
+1. **Descrever** o que será mudado, em qual arquivo e por quê.
+2. **Mostrar o diff exato** (ou o conteúdo completo, se for arquivo novo).
+3. **Perguntar**: "Posso aplicar?"
+4. **Aguardar** resposta explícita de aprovação ("sim", "pode", "aplica", "aprovado").
+5. **Só então** executar.
+
+Se não houve aprovação nesta conversa, para esta mudança específica: **não execute**. Explique o que faria e aguarde.
+
+## Proibido sem aprovação explícita
+
+- Editar qualquer arquivo (`.js`, `.py`, `.html`, `.css`, `.json`, `.md`, `.env`, `.bat`, ...)
+- Criar arquivos novos
+- Deletar, mover ou renomear arquivos
+- `git commit`, `git push`, `git revert`, `git reset` ou qualquer operação que altere histórico
+- Instalar ou atualizar dependências
+- Executar comandos que modifiquem estado (deploys, migrações, scripts de escrita)
+
+## Permitido sem aprovação
+
+- Ler arquivos
+- Buscar no código (grep, search, glob)
+- Rodar análises, diagnósticos e leituras não destrutivas
+- Mostrar logs e outputs
+- Explicar problemas e **propor** soluções com diff
+
+## Escopo de uma autorização
+
+Uma autorização vale **apenas** para o que foi pedido, no escopo declarado.
+Se durante a execução surgir a necessidade de tocar em outro arquivo, outra área do sistema
+ou de adicionar algo "aproveitando a viagem": **parar e pedir autorização** antes.
+
+## Se uma alteração não autorizada acontecer
+
+1. Parar imediatamente.
+2. Avisar o usuário, listando exatamente quais arquivos foram tocados.
+3. Reverter para o último estado consentido.
+4. Não tentar "consertar" com mais alterações não autorizadas.
+
+## Resumo
+
+> A IA analisa, propõe e explica. O usuário decide e autoriza. Nunca o contrário.
+
+---
+
+Referência complementar (Kiro): `.kiro/steering/governanca.md`

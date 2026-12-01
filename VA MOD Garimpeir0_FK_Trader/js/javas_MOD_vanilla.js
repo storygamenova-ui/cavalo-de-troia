@@ -137,6 +137,9 @@ let customGranularityVal = parseInt(localStorage.getItem('vamod_custom_granulari
 
 // Altura das barras verticais e footprint (% do canvas, 10–95)
 let candleHeightPct = parseFloat(localStorage.getItem('vamod_candle_height_pct') || '40');
+// [P8] Opcional (DEFAULT OFF): barras verticais com high/low reais da grade.
+// Liga em: localStorage.setItem('vamod_bars_price_scale','1')  + recarregar
+const BARS_PRICE_SCALE = localStorage.getItem('vamod_bars_price_scale') === '1';
 
 // Estilo visual do Footprint ('dual_tile' = Bid x Ask Pro, 'classic' = Cluster de Volume clássico)
 let footprintStyle = localStorage.getItem('vamod_footprint_style') || 'dual_tile';
@@ -158,6 +161,74 @@ function getTargetLevels() {
     const n = parseInt(barGranularityMode);
     return Number.isInteger(n) ? n : 0;
 }
+// ========================================================================
+// [GRID-1] Grade de preco GLOBAL - footprint, velas e overlay do DOM
+// ========================================================================
+// Antes: cada coluna do footprint usava (canvas.height * candleHeightPct%)/qnticks,
+// ou seja, sua PROPRIA escala de preco. O mesmo preco caia em alturas diferentes em
+// colunas vizinhas e a regua do DOM (candlesdata[0]) so batia com a coluna 0.
+// Agora o mapa preco->Y e unico por frame e vive em window._vamod_price_grid.
+function computePriceGrid(data, periodValue, detailsOn) {
+    let gHigh = -Infinity, gLow = Infinity;
+    const distinct = new Set();
+    for (let i = 0; i < periodValue; i++) {
+        const c = data[i];
+        if (!c || !c.tick || c.tick.length === 0) break;
+        for (let t = 0; t < c.tick.length; t++) {
+            const p = Number(c.tick[t].close);
+            if (!isFinite(p) || p <= 0) continue;
+            if (p > gHigh) gHigh = p;
+            if (p < gLow)  gLow  = p;
+            distinct.add(fmtPrice(p));
+        }
+    }
+    if (!isFinite(gHigh) || !isFinite(gLow)) return null;   // sem ticks
+
+    const fixedH = canvas.height * (candleHeightPct / 100);
+    const targetLevels = getTargetLevels();
+    // Footprint ligado usa o mesmo auto-cluster de 14 niveis do drawHorizontalVolume
+    const target = (detailsOn && (targetLevels === 0 || targetLevels > 20)) ? 14 : targetLevels;
+    const maxRowsByPixels = Math.max(10, Math.floor(fixedH / 2)); // >= 2px por linha
+    const useExact = (target === 0) && distinct.size <= maxRowsByPixels;
+
+    let step, decimals, rows;
+    if (useExact) {
+        rows = Math.max(2, distinct.size);
+        step = rows > 1 ? (gHigh - gLow) / (rows - 1) : Math.max(gHigh * 1e-9, 1e-12);
+        decimals = getEffectivePrecision();
+    } else {
+        rows = Math.max(5, Math.min(maxRowsByPixels, target || 14));
+        const span = (gHigh - gLow) > 0 ? (gHigh - gLow) : gHigh * 0.0001;
+        const raw = span / rows;
+        const mag = Math.pow(10, Math.floor(Math.log10(raw)));
+        step = Math.ceil(raw / mag) * mag;               // passo "redondo"
+        const exp = parseInt(step.toExponential().split('e')[1] || '0', 10);
+        decimals = Math.max(0, 1 - exp);
+    }
+
+    const minGrid = useExact ? gLow : Math.floor(gLow / step) * step;
+    const maxGrid = useExact ? gHigh : Math.ceil(gHigh / step) * step;
+    const rowsTotal = Math.max(1, Math.round((maxGrid - minGrid) / step) + 1);
+    const rowH = fixedH / rowsTotal;
+
+    const grid = {
+        mode: useExact ? 'exact' : 'grid',
+        min: minGrid, max: maxGrid, step, decimals, rows: rowsTotal, rowH, fixedH,
+        bucket(price) {                                  // preco -> chave de nivel
+            if (useExact) return Number(price);
+            const k = Math.round(Number(price) / step) * step;
+            return parseFloat(k.toFixed(decimals));
+        },
+        yOf(price) {                                     // preco -> Y do CENTRO da linha
+            const idx = (Number(price) - minGrid) / step; // 0 = linha mais baixa
+            return canvas.height - rowH * (idx + 0.5);
+        }
+    };
+    window._vamod_price_grid = grid;
+    debugLog('[GRID-1]', { mode: grid.mode, rows: grid.rows, step, rowH: +rowH.toFixed(2) });
+    return grid;
+}
+
 let vamod_rec_last_ts = ''; // evita gravar o mesmo tick duas vezes
 let vamod_rec_count = 0;    // contador de registros gravados na sessão
 
@@ -1128,7 +1199,15 @@ const Sign = function () {
                 ? Math.round(colTotalW * (1 - profRatio)) - 2
                 : colTotalW;
             const colX = candleRight - (index + 1) * candleWidth;
-            ctx.fillRect(colX, canvas.height, fillW, -candleFixedH);
+            // [P8] com a flag ligada, a barra vertical cobre so o range real (high->low) da grade
+            const _gBars = window._vamod_price_grid;
+            if (BARS_PRICE_SCALE && _gBars && isFinite(candleData[index].high) && isFinite(candleData[index].low)) {
+                const _yTop = _gBars.yOf(candleData[index].high);
+                const _yBot = _gBars.yOf(candleData[index].low);
+                ctx.fillRect(colX, _yBot, fillW, Math.max(1, _yTop - _yBot));
+            } else {
+                ctx.fillRect(colX, canvas.height, fillW, -candleFixedH);
+            }
 
             ctx.fillStyle = '#fff';
             ctx.font = vremya_size + 'px Verdana';
@@ -1310,12 +1389,15 @@ const Sign = function () {
             if (amplitude === 0) amplitude = barHigh * 0.0001; // 0.01% do preço
             
             const targetLevels = getTargetLevels();
+            // [GRID-1] grade global do frame (calculada em indi() antes dos desenhos)
+            const grid = window._vamod_price_grid;
             // Auto-Cluster Mínimo para Footprint:
             // Quando Footprint está ativo (details === 1), agrupa em ~12 a 16 níveis limpos
             // para evitar que 50-60 micro-ticks de precisão decimal alta se sobreponham em linhas de 2px.
-            const effectiveTargetLevels = (details === 1 && (targetLevels === 0 || targetLevels > 20))
+            let effectiveTargetLevels = (details === 1 && (targetLevels === 0 || targetLevels > 20))
                 ? 14
                 : targetLevels;
+            if (grid) effectiveTargetLevels = grid.mode === 'exact' ? 0 : effectiveTargetLevels;
 
             convertedData = {};
             // Tick Rule (Lee-Ready): classifica ticks em agressão de Compra (Ask) ou Venda (Bid)
@@ -1328,7 +1410,7 @@ const Sign = function () {
                 // === MODO EXATO: TICK REAL SEM ARREDONDAMENTO ARTIFICIAL ===
                 for (let i = dataticks - 1; i >= 0; i--) {
                     let rawPrice = data[j].tick[i].close;
-                    let bucketKey = fmtPrice(rawPrice);
+                    let bucketKey = fmtPrice(grid ? grid.bucket(rawPrice) : rawPrice);   // [GRID-1]
                     if (!convertedData[bucketKey]) convertedData[bucketKey] = { total: 0, buy: 0, sell: 0, up: 0, down: 0, neutral: 0 };
 
                     let isBuyTrade = true;
@@ -1355,12 +1437,18 @@ const Sign = function () {
                 }
             } else {
                 // === MODO BUCKETS ADAPTATIVOS (AUTO-CLUSTER) ===
-                let bucketSize = amplitude / effectiveTargetLevels;
-                let magnitude = Math.pow(10, Math.floor(Math.log10(bucketSize)));
-                bucketSize = Math.ceil(bucketSize / magnitude) * magnitude;
-                const bsStr = bucketSize.toExponential();
-                const bsExp = parseInt(bsStr.split('e')[1] || '0');
-                const decimalPlaces = Math.max(0, -bsExp + 1);
+                let bucketSize, decimalPlaces;
+                if (grid) {                               // [GRID-1] mesma grade em TODAS as colunas
+                    bucketSize = grid.step;
+                    decimalPlaces = grid.decimals;
+                } else {                                  // fallback (grid ainda nao calculada)
+                    bucketSize = amplitude / effectiveTargetLevels;
+                    let magnitude = Math.pow(10, Math.floor(Math.log10(bucketSize)));
+                    bucketSize = Math.ceil(bucketSize / magnitude) * magnitude;
+                    const bsStr = bucketSize.toExponential();
+                    const bsExp = parseInt(bsStr.split('e')[1] || '0');
+                    decimalPlaces = Math.max(0, -bsExp + 1);
+                }
 
                 for (let i = dataticks - 1; i >= 0; i--) {
                     let rawPrice = data[j].tick[i].close;
@@ -1484,7 +1572,10 @@ const Sign = function () {
             let candleAbsorptionType = 'NONE';
             
             // Altura do nível proporcional à % configurada (mantém sincronia exata com o topo da vela Y_price)
-            candleRowHeight = (canvas.height * (candleHeightPct / 100)) / qnticks;
+            // [GRID-1] altura da linha vem da grade global, nao da contagem de niveis da vela
+            candleRowHeight = window._vamod_price_grid
+                ? window._vamod_price_grid.rowH
+                : (canvas.height * (candleHeightPct / 100)) / qnticks;
             
             // Usar o tick mais antigo como close de referência para classificação Buy/Sell.
             // tick[0] é o mais recente (inserido por unshift), o último elemento é o mais antigo.
@@ -1577,8 +1668,13 @@ const Sign = function () {
 
             // [FASE 2] Value Area (fundo azul)
             if (va_on === 1) {
-                let yVA_top = canvas.height - (candleRowHeight * (qnticks - cUpperVA));
-                let yVA_bottom = canvas.height - (candleRowHeight * (qnticks - cLowerVA)) + candleRowHeight;
+                const _gVA = window._vamod_price_grid;
+                let yVA_top = _gVA
+                    ? _gVA.yOf(Number(candlesdata[i][cUpperVA][0])) - candleRowHeight / 2
+                    : canvas.height - (candleRowHeight * (qnticks - cUpperVA));
+                let yVA_bottom = _gVA
+                    ? _gVA.yOf(Number(candlesdata[i][Math.min(qnticks - 1, cLowerVA)][0])) + candleRowHeight / 2
+                    : canvas.height - (candleRowHeight * (qnticks - cLowerVA)) + candleRowHeight;
                 ctx.fillStyle = 'rgba(73, 189, 232, 0.12)'; // Azul institucional bem suave
                 ctx.fillRect(colX, yVA_top, candleWidth - (candleWidth / 100), yVA_bottom - yVA_top);
             }
@@ -1764,7 +1860,11 @@ const Sign = function () {
                 if (candlesdata[i][length][1] == 1) ctx.fillStyle = '#ffffff';
 
                 const colW = Math.max(26, candleWidth - 3);
-                const cellY = canvas.height - (candleRowHeight * (qnticks - length));
+                // [GRID-1] Y do nivel pelo PRECO -> mesmo preco, mesma altura em qualquer coluna
+                const _g = window._vamod_price_grid;
+                const cellY = _g
+                    ? (_g.yOf(Number(candlesdata[i][length][0])) - candleRowHeight / 2)
+                    : canvas.height - (candleRowHeight * (qnticks - length));
                 const cellH = Math.max(0.5, candleRowHeight - 1);
 
                 // Largura do Tijolo Bid x Ask e do Mini Perfil Lateral acoplado à direita
@@ -2525,7 +2625,9 @@ const Sign = function () {
             if (details === 1) {
                 if (footprintStyle === 'dual_tile') {
                     // === MINI-DASHBOARD TABULAR PRO (DUAL-TILE) ===
-                    const candleTopY = canvas.height - (candleRowHeight * qnticks);
+                    const candleTopY = window._vamod_price_grid
+                        ? canvas.height - window._vamod_price_grid.fixedH
+                        : canvas.height - (candleRowHeight * qnticks);
                     const pillX = colX;
                     const pillW = Math.max(30, candleWidth - 3);
                     const pillH = 34;
@@ -2624,7 +2726,9 @@ const Sign = function () {
             // all_cd_info populado sempre que details=1 OU vwap_on=1 OU of_layer_on=1
             // (desacoplado do bloco de desenho do footprint)
             if (details === 1 || vwap_on === 1 || of_layer_on === 1) {
-                let poc_y = (candleRowHeight * max_p_find) + ((canvas.height / 2) - ((candleRowHeight * qnticks) / 2)) + (candleRowHeight / 2);
+                let poc_y = window._vamod_price_grid
+                    ? window._vamod_price_grid.yOf(parseFloat(pricemax))
+                    : (candleRowHeight * max_p_find) + ((canvas.height / 2) - ((candleRowHeight * qnticks) / 2)) + (candleRowHeight / 2);
                 let candle_x = colX + (candleWidth / 2);
                 let highPrice = parseFloat(candlesdata[i][0][0]);
                 let lowPrice = parseFloat(candlesdata[i][qnticks - 1][0]);
@@ -3490,6 +3594,8 @@ const Sign = function () {
         let sortedData = priceList.filter(item => Number(item[0]) > 0).sort((a, b) => Number(b[0]) - Number(a[0]));
 
         ctx.clearRect(0, 0, canvas.width, canvas.height);
+        // [GRID-1] uma grade so para footprint + velas + regua do DOM + overlay
+        computePriceGrid(data, periodValue, details === 1);
         main.drawVerticalVolume(sortedData, maxCount);
         main.drawCandles(data);
         main.drawHorizontalVolume(data);

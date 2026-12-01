@@ -9,6 +9,9 @@
  * Usa candleRowHeight e qnticks armazenados em cada cd_info
  */
 function priceToY(price, c, canvasHeight) {
+    // [GRID-1] mesma escala do footprint e da regua do DOM
+    const _g = (typeof window !== 'undefined') ? window._vamod_price_grid : null;
+    if (_g) return _g.yOf(Number(price));
     if (!c.levels || c.levels.length < 2) return c.y;
     const high = c.highPrice;
     const low  = c.lowPrice;

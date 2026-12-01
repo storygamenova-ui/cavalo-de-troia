@@ -8,7 +8,7 @@ function _getDomConfig() {
     if (window._vamod_dom_cfg) return window._vamod_dom_cfg;
     const defaults = {
         levels: 50,
-        decay: 0.55,
+        minTicks: 0,
         icebergMin: 12,
         showDepthBars: true,
         showDeltaBars: true,
@@ -27,7 +27,10 @@ function _getDomConfig() {
         priceCutDigits: 0,
         showSweepMarkers: true,
         showLvnGaps: true,
-        showEventCol: true
+        showEventCol: true,
+        showVLines: false,
+        showHLines: false,
+        gridOpacity: 'light'
     };
     try {
         const saved = JSON.parse(localStorage.getItem('vamod_dom_config') || 'null');
@@ -95,12 +98,13 @@ function _toggleDomSettingsModal(anchorX, anchorY) {
             </select>
         </div>
         <div style="margin-bottom:8px;display:flex;justify-content:space-between;align-items:center">
-            <label>Decaimento/Vela:</label>
-            <select id="vdom-cfg-decay" style="background:#0f172a;color:#e2e8f0;border:1px solid #334155;border-radius:4px;padding:2px 6px">
-                <option value="0" ${cfg.decay == 0 ? 'selected' : ''}>0.00 (Só Vela Atual)</option>
-                <option value="0.35" ${cfg.decay == 0.35 ? 'selected' : ''}>0.35 (Rápido)</option>
-                <option value="0.55" ${cfg.decay == 0.55 ? 'selected' : ''}>0.55 (Padrão)</option>
-                <option value="0.8" ${cfg.decay == 0.8 ? 'selected' : ''}>0.80 (Lento)</option>
+            <label title="Oculta níveis com ticks acumulados abaixo do mínimo (reduz ruído)">Filtro de Ruído (min ticks):</label>
+            <select id="vdom-cfg-minticks" style="background:#0f172a;color:#e2e8f0;border:1px solid #334155;border-radius:4px;padding:2px 6px">
+                <option value="0"  ${(cfg.minTicks||0) == 0  ? 'selected' : ''}>0 (Sem Filtro)</option>
+                <option value="2"  ${(cfg.minTicks||0) == 2  ? 'selected' : ''}>2 ticks</option>
+                <option value="5"  ${(cfg.minTicks||0) == 5  ? 'selected' : ''}>5 ticks</option>
+                <option value="10" ${(cfg.minTicks||0) == 10 ? 'selected' : ''}>10 ticks</option>
+                <option value="20" ${(cfg.minTicks||0) == 20 ? 'selected' : ''}>20 ticks</option>
             </select>
         </div>
         <div style="margin-bottom:10px;display:flex;justify-content:space-between;align-items:center">
@@ -164,6 +168,25 @@ function _toggleDomSettingsModal(anchorX, anchorY) {
                 <input type="checkbox" id="vdom-cfg-cvd" ${cfg.showCvdSparkline !== false ? 'checked' : ''}> CVD Sparkline (Rodapé)
             </label>
         </div>
+        <div style="border-top:1px solid rgba(56,189,248,0.15);padding-top:8px;margin-bottom:8px">
+            <div style="color:#38bdf8;font-size:10px;font-weight:bold;margin-bottom:6px;letter-spacing:0.5px">▦ GRADE DO LADDER</div>
+            <div style="display:flex;gap:8px;align-items:center;margin-bottom:6px">
+                <label style="cursor:pointer;display:flex;align-items:center;gap:5px;flex:1">
+                    <input type="checkbox" id="vdom-cfg-vlines" ${cfg.showVLines ? 'checked' : ''}> Linhas Verticais
+                </label>
+                <label style="cursor:pointer;display:flex;align-items:center;gap:5px;flex:1">
+                    <input type="checkbox" id="vdom-cfg-hlines" ${cfg.showHLines ? 'checked' : ''}> Linhas Horizontais
+                </label>
+            </div>
+            <div style="display:flex;justify-content:space-between;align-items:center">
+                <label>Opacidade:</label>
+                <select id="vdom-cfg-gridopacity" style="background:#0f172a;color:#e2e8f0;border:1px solid #334155;border-radius:4px;padding:2px 6px">
+                    <option value="light"  ${(cfg.gridOpacity||'light') === 'light'  ? 'selected' : ''}>Discreta</option>
+                    <option value="medium" ${(cfg.gridOpacity||'light') === 'medium' ? 'selected' : ''}>Média</option>
+                    <option value="strong" ${(cfg.gridOpacity||'light') === 'strong' ? 'selected' : ''}>Visível</option>
+                </select>
+            </div>
+        </div>
         <button id="vdom-cfg-reset" style="width:100%;padding:6px;background:rgba(239,68,68,0.18);border:1px solid #ef4444;color:#f87171;border-radius:4px;cursor:pointer;font-weight:bold;font-size:11px">
             🗑️ ZERAR ACUMULADO DO DOM
         </button>
@@ -173,7 +196,7 @@ function _toggleDomSettingsModal(anchorX, anchorY) {
     const sync = () => {
         const next = {
             levels: Number(document.getElementById('vdom-cfg-levels').value) || 50,
-            decay: Number(document.getElementById('vdom-cfg-decay').value),
+            minTicks: Number(document.getElementById('vdom-cfg-minticks').value) || 0,
             icebergMin: Number(document.getElementById('vdom-cfg-ice').value) || 12,
             showDepthBars: document.getElementById('vdom-cfg-bars').checked,
             showDeltaBars: document.getElementById('vdom-cfg-deltabars').checked,
@@ -192,13 +215,17 @@ function _toggleDomSettingsModal(anchorX, anchorY) {
             showInsideMarket: document.getElementById('vdom-cfg-inside').checked,
             showAlertGlow: document.getElementById('vdom-cfg-glow').checked,
             showCvdSparkline: document.getElementById('vdom-cfg-cvd').checked,
-            priceCutDigits: Number(document.getElementById('vdom-cfg-cut').value) || 0
+            priceCutDigits: Number(document.getElementById('vdom-cfg-cut').value) || 0,
+            showVLines: document.getElementById('vdom-cfg-vlines').checked,
+            showHLines: document.getElementById('vdom-cfg-hlines').checked,
+            gridOpacity: document.getElementById('vdom-cfg-gridopacity').value
         };
         _saveDomConfig(next);
     };
-    ['vdom-cfg-levels', 'vdom-cfg-decay', 'vdom-cfg-ice', 'vdom-cfg-bars', 'vdom-cfg-deltabars', 'vdom-cfg-tape', 'vdom-cfg-poc',
+    ['vdom-cfg-levels', 'vdom-cfg-minticks', 'vdom-cfg-ice', 'vdom-cfg-bars', 'vdom-cfg-deltabars', 'vdom-cfg-tape', 'vdom-cfg-poc',
      'vdom-cfg-lock', 'vdom-cfg-va', 'vdom-cfg-prints', 'vdom-cfg-imb', 'vdom-cfg-heat', 'vdom-cfg-ohl',
-     'vdom-cfg-timing', 'vdom-cfg-inside', 'vdom-cfg-glow', 'vdom-cfg-cvd', 'vdom-cfg-cut', 'vdom-cfg-sweep', 'vdom-cfg-lvn', 'vdom-cfg-eventcol'].forEach(id => {
+     'vdom-cfg-timing', 'vdom-cfg-inside', 'vdom-cfg-glow', 'vdom-cfg-cvd', 'vdom-cfg-cut', 'vdom-cfg-sweep', 'vdom-cfg-lvn', 'vdom-cfg-eventcol',
+     'vdom-cfg-vlines', 'vdom-cfg-hlines', 'vdom-cfg-gridopacity'].forEach(id => {
         document.getElementById(id).addEventListener('change', sync);
     });
     document.getElementById('vdom-cfg-close').addEventListener('click', () => modal.remove());
@@ -207,6 +234,10 @@ function _toggleDomSettingsModal(anchorX, anchorY) {
         if (window._vamod_dom_current_snapshot) window._vamod_dom_current_snapshot.clear();
         if (window._vamod_dom_session_vp) window._vamod_dom_session_vp.clear();
         if (window._vamod_dom_heatmap) window._vamod_dom_heatmap.clear();
+        if (window._vamod_dom_pres_acum) window._vamod_dom_pres_acum.clear();
+        if (window._vamod_dom_abs_count) window._vamod_dom_abs_count.clear();
+        if (window._vamod_dom_abs_prev) window._vamod_dom_abs_prev.clear();
+        if (window._vamod_dom_manip_frames) window._vamod_dom_manip_frames.clear();
         window._vamod_dom_hist = {};
         window._vamod_dom_step = null;
         window._vamod_dom_locked_center = null;
@@ -233,6 +264,10 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
                 if (window._vamod_dom_current_snapshot) window._vamod_dom_current_snapshot.clear();
                 if (window._vamod_dom_session_vp) window._vamod_dom_session_vp.clear();
                 if (window._vamod_dom_heatmap) window._vamod_dom_heatmap.clear();
+                if (window._vamod_dom_pres_acum) window._vamod_dom_pres_acum.clear();
+                if (window._vamod_dom_abs_count) window._vamod_dom_abs_count.clear();
+                if (window._vamod_dom_abs_prev) window._vamod_dom_abs_prev.clear();
+                if (window._vamod_dom_manip_frames) window._vamod_dom_manip_frames.clear();
                 window._vamod_dom_hist = {};
                 window._vamod_dom_step = null;
                 window._vamod_dom_locked_center = null;
@@ -387,7 +422,8 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
         // Acumula por preço ao longo dos candles (uma vez por vela nova) e gera
         // 50 níveis de preço centrados no preço atual, mesmo com volume 0.
         // =========================================================================
-        if (!window._vamod_dom_accum) window._vamod_dom_accum = new Map();
+        if (!window._vamod_dom_accum)    window._vamod_dom_accum    = new Map();
+        if (!window._vamod_dom_pres_acum) window._vamod_dom_pres_acum = new Map();
 
         // Identifica a vela pelo seu tempo de abertura (muda só quando a vela vira),
         // evitando dupla contagem a cada tick/frame.
@@ -403,30 +439,34 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
         const snap = window._vamod_dom_current_snapshot;
 
         if (candleKey && candleKey !== window._vamod_dom_last_candle_key) {
-            // Captura delta da vela que está fechando (Multi-TF Delta context)
+            // Captura delta incremental da vela que está fechando (Multi-TF Delta context)
+            // Usa o acumulador running da vela atual — independente do histórico de sessão.
             if (!window._vamod_dom_candle_deltas) window._vamod_dom_candle_deltas = [];
             if (window._vamod_dom_last_candle_key) {
-                let closingDelta = 0;
-                for (const [, _acc] of window._vamod_dom_accum) closingDelta += (_acc.delta || 0);
+                const closingDelta = window._vamod_dom_candle_delta_running || 0;
                 window._vamod_dom_candle_deltas.unshift(Math.round(closingDelta));
                 if (window._vamod_dom_candle_deltas.length > 5) window._vamod_dom_candle_deltas.pop();
             }
-            // Nova vela: aplica Rolling Decay configurado (inteiro, sem decimais quebrados)
-            const decayF = (typeof domCfg.decay === 'number' && !isNaN(domCfg.decay)) ? domCfg.decay : 0.55;
-            if (decayF <= 0) {
-                window._vamod_dom_accum.clear();
-            } else {
-                for (const [k, acc] of window._vamod_dom_accum) {
-                    acc.buyVal = Math.round(acc.buyVal * decayF);
-                    acc.sellVal = Math.round(acc.sellVal * decayF);
-                    acc.totalVol = Math.abs(acc.buyVal) + Math.abs(acc.sellVal);
-                    acc.delta = acc.buyVal + acc.sellVal;
-                    if (acc.totalVol < 1) {
-                        window._vamod_dom_accum.delete(k);
-                    }
-                }
-            }
+            // Reseta o acumulador de delta da nova vela
+            window._vamod_dom_candle_delta_running = 0;
+            // Acumulação pura e persistente — sem decay entre candles.
+            // Cada nível de preço mantém seus dados intactos enquanto o preço não retorna.
+            // Quando o preço volta e toca o nível, novos trades somam por cima (via incremento snap).
+            // Reset manual disponível via botão [C] ou modal ⚙️ → ZERAR ACUMULADO.
             snap.clear();
+            // Pré-semeia snap com estado atual para evitar dupla contagem no primeiro
+            // frame do candle novo (blending cross-candle + candlesdata fallback).
+            // Accum não sofre mudança neste frame — baseline incremental estabelecido.
+            for (const [pKey, lvl] of liveLevelsMap) {
+                snap.set(pKey, {
+                    buyVal: (lvl.buyVal || 0),
+                    sellVal: (lvl.sellVal || 0),
+                    totalVol: (lvl.totalVol || 0),
+                    count: (lvl.count || 1),
+                    lastSeen: (lvl.lastSeen !== undefined ? lvl.lastSeen : 0),
+                    isCoincident: !!lvl.isCoincident
+                });
+            }
             // Mantém a memória de taxas institucionais intacta entre as velas M1
             window._vamod_dom_last_candle_key = candleKey;
         }
@@ -434,8 +474,11 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
         // =========================================================================
         // TAPE REAL-TIME 15s + PRINTS 5s (Absorção)
         // =========================================================================
-        if (!window._vamod_dom_session_vp) window._vamod_dom_session_vp = new Map();
-        if (!window._vamod_dom_heatmap) window._vamod_dom_heatmap = new Map();
+        if (!window._vamod_dom_session_vp)   window._vamod_dom_session_vp   = new Map();
+        if (!window._vamod_dom_heatmap)       window._vamod_dom_heatmap       = new Map();
+        if (!window._vamod_dom_abs_count)     window._vamod_dom_abs_count     = new Map(); // ABS×N visit counter
+        if (!window._vamod_dom_abs_prev)      window._vamod_dom_abs_prev      = new Map(); // estado ABS frame anterior
+        if (!window._vamod_dom_manip_frames)  window._vamod_dom_manip_frames  = new Map(); // MANIP persistence
 
         let tapeBuy15 = 0, tapeSell15 = 0, tapeCount15 = 0;
         const recent5sTicks = [];
@@ -535,6 +578,12 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
                 acc.isCoincident = acc.isCoincident || !!lvl.isCoincident;
                 window._vamod_dom_accum.set(pKey, acc);
 
+                // Acumula delta incremental da vela atual para Multi-TF Delta
+                if (dB !== 0 || dS !== 0) {
+                    if (!window._vamod_dom_candle_delta_running) window._vamod_dom_candle_delta_running = 0;
+                    window._vamod_dom_candle_delta_running += (dB + dS);
+                }
+
                 if (dT > 0) {
                     const prevVp = window._vamod_dom_session_vp.get(pKey) || 0;
                     window._vamod_dom_session_vp.set(pKey, prevVp + dT);
@@ -561,21 +610,7 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
         if (currentCloseLive > 0) window._vamod_dom_last_close = currentCloseLive;
         else if (window._vamod_dom_last_close) currentCloseLive = window._vamod_dom_last_close;
 
-        // Poda entradas muito distantes do preço atual (mantém mapa enxuto)
-        if (currentCloseLive > 0 && window._vamod_dom_accum.size > 0) {
-            let stepGuess = currentCloseLive * 0.0001;
-            if (candlesdata && candlesdata[0] && candlesdata[0].length > 1) {
-                const ps = candlesdata[0].map(r => +r[0]).sort((a, b) => a - b);
-                const ds = [];
-                for (let i = 1; i < ps.length; i++) if (ps[i] - ps[i - 1] > 0) ds.push(ps[i] - ps[i - 1]);
-                ds.sort((a, b) => a - b);
-                if (ds.length) stepGuess = ds[Math.floor(ds.length / 2)] || stepGuess;
-            }
-            const maxDist = Math.max(stepGuess * 250, currentCloseLive * 0.05);
-            for (const [k] of window._vamod_dom_accum) {
-                if (Math.abs(+k - currentCloseLive) > maxDist) window._vamod_dom_accum.delete(k);
-            }
-        }
+        // Sem poda automática — acumulação pura de sessão. Reset apenas via botão [C].
 
         // Passo de preço estável (evita pisca-pisca de mudança de escala a cada tick)
         let rawStep = currentCloseLive > 0 ? currentCloseLive * 0.0001 : 1;
@@ -684,6 +719,18 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
             }
         }
 
+        // Filtro de Ruído: oculta níveis com ticks acumulados abaixo do mínimo configurado.
+        // Protege o nível mais próximo do preço atual para não desaparecer do ladder.
+        const minTicksFilter = domCfg.minTicks || 0;
+        if (minTicksFilter > 0) {
+            const currentCloseTmp = (data && data[0] && data[0].tick && data[0].tick[0]) ? +data[0].tick[0].close : 0;
+            const safeRadius = currentCloseTmp > 0 ? currentCloseTmp * 0.0003 : 0;
+            odList = odList.filter(e => {
+                if (currentCloseTmp > 0 && Math.abs(Number(e.price) - currentCloseTmp) <= safeRadius) return true;
+                return (e.totalVol || 0) >= minTicksFilter;
+            });
+        }
+
         // Mantém ordenação por preço (maior -> menor) para render/auto-centering
         odList.sort((a, b) => Number(b.price) - Number(a.price));
 
@@ -695,18 +742,20 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
             if (prev !== undefined) {
                 const diffVol = Math.round(e.totalVol - prev.vol);
                 if (Math.abs(diffVol) >= 2) {
+                    // Nova mudança significativa — atualiza CHG e acumula em Pres Acum
                     e.deltaStack = diffVol;
-                    window._vamod_dom_hist[e.price] = { vol: e.totalVol, time: nowStackMs, holdVal: diffVol, holdUntil: nowStackMs + 2000 };
-                } else if (prev.holdUntil && nowStackMs < prev.holdUntil) {
+                    window._vamod_dom_hist[e.price] = { vol: e.totalVol, time: nowStackMs, holdVal: diffVol };
+                    // Pres Acum: soma acumulada de todas as mudanças (signed)
+                    const prevPres = window._vamod_dom_pres_acum.get(e.price) || 0;
+                    window._vamod_dom_pres_acum.set(e.price, prevPres + diffVol);
+                } else {
+                    // Sem nova mudança — CHG mantém último valor visível (sem timeout)
                     e.deltaStack = prev.holdVal || 0;
                     window._vamod_dom_hist[e.price].vol = e.totalVol;
-                } else {
-                    e.deltaStack = 0;
-                    window._vamod_dom_hist[e.price] = { vol: e.totalVol, time: nowStackMs, holdVal: 0, holdUntil: 0 };
                 }
             } else {
                 e.deltaStack = 0;
-                window._vamod_dom_hist[e.price] = { vol: e.totalVol, time: nowStackMs, holdVal: 0, holdUntil: 0 };
+                window._vamod_dom_hist[e.price] = { vol: e.totalVol, time: nowStackMs, holdVal: 0 };
             }
         }
 
@@ -716,6 +765,7 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
         let maxSideVol = 1;
         let maxTotalVol = 1;
         let maxDeltaVol = 1;
+        let maxStackVol = 1; // máximo |deltaStack| da sessão — base para normalizar a barra CHG
         let pocDomPrice = null;
         let pocDomMaxVol = 0;
         for (let e of odList) {
@@ -724,6 +774,7 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
             maxSideVol = Math.max(maxSideVol, Math.abs(e.buyVal || 0), Math.abs(e.sellVal || 0));
             maxTotalVol = Math.max(maxTotalVol, e.totalVol || 0);
             maxDeltaVol = Math.max(maxDeltaVol, Math.abs(e.delta || 0));
+            maxStackVol = Math.max(maxStackVol, Math.abs(e.deltaStack || 0));
             if (e.totalVol > pocDomMaxVol) {
                 pocDomMaxVol = e.totalVol;
                 pocDomPrice = e.price;
@@ -833,13 +884,59 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
                     e.tag = (e.buyVal >= e.sellVal) ? 'MANIP▲' : 'MANIP▼';
                 }
             } else if (e.isAbs) {
-                e.tag = 'ABS';
-            } else if (tv >= Math.max(8, avgLvlVol * 1.5) && ratio < 0.35) {
-                e.tag = 'ACUM';
-            } else if (tv >= Math.max(6, avgLvlVol * 0.8) && ratio >= 0.6) {
-                e.tag = 'PROT';
+                // ABS Visit Counter — conta eventos únicos de absorção por nível
+                const wasAbs = window._vamod_dom_abs_prev.get(e.price) || false;
+                if (!wasAbs) {
+                    // transição false→true: nova absorção detectada → incrementa
+                    const prevCnt = window._vamod_dom_abs_count.get(e.price) || 0;
+                    window._vamod_dom_abs_count.set(e.price, prevCnt + 1);
+                }
+                window._vamod_dom_abs_prev.set(e.price, true);
+                const absN = window._vamod_dom_abs_count.get(e.price) || 1;
+                e.tag = absN >= 2 ? `ABS×${absN}` : 'ABS';
             } else {
-                e.tag = null;
+                // ABS terminou neste nível — reset do estado para detectar próxima transição
+                window._vamod_dom_abs_prev.set(e.price, false);
+
+                if (tv >= Math.max(8, avgLvlVol * 1.5) && ratio < 0.35) {
+                    e.tag = 'ACUM';
+                } else if (tv >= Math.max(6, avgLvlVol * 0.8) && ratio >= 0.6) {
+                    e.tag = 'PROT';
+                } else {
+                    // UNI▲▼ — pressão unilateral: um lado ≥ 3× o outro com volume relevante
+                    const accEntry = window._vamod_dom_accum.get(e.price);
+                    if (accEntry && accEntry.totalVol >= Math.max(15, avgLvlVol * 1.2)) {
+                        const bv = Math.abs(accEntry.buyVal || 0);
+                        const sv = Math.abs(accEntry.sellVal || 0);
+                        if      (bv >= sv * 3 && sv > 0) e.tag = 'UNI▲';
+                        else if (sv >= bv * 3 && bv > 0) e.tag = 'UNI▼';
+                        else e.tag = null;
+                    } else {
+                        e.tag = null;
+                    }
+                }
+            }
+
+            // MANIP Persistence — conta frames consecutivos com mesmo MANIP tag
+            // Usa baseTag (MANIP▲ ou MANIP▼) para comparação, independente do scaling.
+            if (e.isIceberg) {
+                const baseTag = e.tag; // e.tag é sempre MANIP▲ ou MANIP▼ aqui (antes do scaling)
+                const prev = window._vamod_dom_manip_frames.get(e.price);
+                const sameDir = prev && prev.baseTag === baseTag;
+                const frames = sameDir ? prev.frames + 1 : 1;
+                window._vamod_dom_manip_frames.set(e.price, { baseTag, frames });
+                // Escala o tag visível: ▲ → ▲▲ (15+ frames) → ▲▲▲ (40+ frames)
+                if (baseTag === 'MANIP▲') {
+                    if      (frames >= 40) e.tag = 'MANIP▲▲▲';
+                    else if (frames >= 15) e.tag = 'MANIP▲▲';
+                } else if (baseTag === 'MANIP▼') {
+                    if      (frames >= 40) e.tag = 'MANIP▼▼▼';
+                    else if (frames >= 15) e.tag = 'MANIP▼▼';
+                }
+                e.manipFrames = frames;
+            } else {
+                window._vamod_dom_manip_frames.delete(e.price);
+                e.manipFrames = 0;
             }
         }
 
@@ -969,12 +1066,26 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
 
         // Destaque de linhas no footprint (odinak_highlight_line)
         if (window.odinak_highlight_line === 1 && candlesdata[0] && candlesdata[0].length > 0) {
-            const c0RowH = (canvas.height * (candleHeightPct / 100)) / candlesdata[0].length;
+            const c0RowH = (canvas.height * (candleHeightPct / 100)) / candlesdata[0].length; // fallback legado
+            // [GRID-1] regua pela grade global: alinha com TODAS as colunas, nao so a 0
+            const _pg = window._vamod_price_grid;
             for (let e of odList) {
                 if (Math.abs(e.delta) < 3) continue;
+                if (_pg) {
+                    const _gy = _pg.yOf(Number(e.price));
+                    ctx.beginPath();
+                    ctx.strokeStyle = e.delta < 0 ? 'rgba(245,67,67,0.45)' : 'rgba(58,253,96,0.45)';
+                    ctx.lineWidth = 1;
+                    ctx.setLineDash([3, 4]);
+                    ctx.moveTo(0, _gy);
+                    ctx.lineTo(panelX - 4, _gy);
+                    ctx.stroke();
+                    ctx.setLineDash([]);
+                    continue;
+                }
                 for (let lv = 0; lv < candlesdata[0].length; lv++) {
                     if (candlesdata[0][lv][0] === e.price) {
-                        let lineY = canvas.height - (c0RowH * (candlesdata[0].length - lv));
+                        let lineY = canvas.height - (c0RowH * (candlesdata[0].length - lv)) + c0RowH / 2;
                         ctx.beginPath();
                         ctx.strokeStyle = e.delta < 0 ? 'rgba(245,67,67,0.45)' : 'rgba(58,253,96,0.45)';
                         ctx.lineWidth = 1;
@@ -1024,12 +1135,12 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
                 return (domCut > 0 && s.length > domCut) ? s.slice(domCut) : s;
             };
 
-            const ROW_H     = 16;
-            const COL_ROW   = 18;
-            const TUG_BAR_H = 14;
+            const ROW_H     = 18;
+            const COL_ROW   = 20;
+            const TUG_BAR_H = 16;
             const PAD_X     = 12;
             const PAD_TOP   = 8;
-            const HEADER    = 22;
+            const HEADER    = 25;
             const DATA_FONT = '11px monospace';
 
             let domTotalBuy = 0;
@@ -1056,8 +1167,9 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
             const COL_BID_W   = 54;
             const COL_PRICE_W = Math.max(maxPriceW + 24, 58);
             const COL_ASK_W   = 54;
-            const COL_STACK_W = 38;
+            const COL_STACK_W = 68;
             const COL_DELTA_W = 44;
+            const COL_PRES_W  = 54; // Pressão Acumulada por Nível
             const hasEventCol = domCfg.showEventCol !== false;
             const COL_EVENT_W = hasEventCol ? 48 : 0;
 
@@ -1067,9 +1179,10 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
             const COL_ASK_X   = COL_PRICE_X + COL_PRICE_W + GAP;
             const COL_STACK_X = COL_ASK_X + COL_ASK_W + GAP;
             const COL_DELTA_X = COL_STACK_X + COL_STACK_W + GAP;
-            const COL_EVENT_X = COL_DELTA_X + COL_DELTA_W + (hasEventCol ? GAP : 0);
+            const COL_PRES_X  = COL_DELTA_X + COL_DELTA_W + GAP;
+            const COL_EVENT_X = COL_PRES_X + COL_PRES_W + (hasEventCol ? GAP : 0);
 
-            const PANEL_W = PAD_X * 2 + (hasEventCol ? (COL_EVENT_X + COL_EVENT_W) : (COL_DELTA_X + COL_DELTA_W));
+            const PANEL_W = PAD_X * 2 + (hasEventCol ? (COL_EVENT_X + COL_EVENT_W) : (COL_PRES_X + COL_PRES_W));
             const panelX  = Math.max(8, canvas.width - PANEL_W - 14);
             window._vamod_dom_panel_x = panelX;
             const panelY0 = 46;
@@ -1128,16 +1241,16 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
             ctx.fill();
 
             ctx.fillStyle = '#e2e8f0';
-            ctx.font = 'bold 11px "Segoe UI", Arial';
+            ctx.font = 'bold 13px "Segoe UI", Arial';
             ctx.textAlign = 'left';
-            ctx.fillText('JIGSAW DEPTH & SALES', panelX + PAD_X + 16, hdrY + 11);
+            ctx.fillText('JIGSAW DEPTH & SALES', panelX + PAD_X + 16, hdrY + 13);
 
             // Multi-TF Delta — contexto dos últimos 3 candles M1 fechados
             if (window._vamod_dom_candle_deltas && window._vamod_dom_candle_deltas.length > 0) {
                 const mtfDeltas = window._vamod_dom_candle_deltas;
-                ctx.font = 'bold 7.5px monospace';
+                ctx.font = 'bold 9px monospace';
                 let mtfX = panelX + PAD_X + 16;
-                const mtfY = hdrY + 21;
+                const mtfY = hdrY + 24;
                 for (let mi = 0; mi < Math.min(3, mtfDeltas.length); mi++) {
                     const md = mtfDeltas[mi];
                     const mdStr = (mi + 1) + 'M:' + (md > 0 ? '▲+' : '▼') + md;
@@ -1191,32 +1304,60 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
             ctx.fillStyle = '#f87171';
             ctx.fillText('C', clrX + 9, hdrY + 11);
 
-            ctx.font = 'bold 10px monospace';
+            ctx.font = 'bold 11px monospace';
             ctx.fillStyle = trendColor;
             ctx.textAlign = 'right';
-            ctx.fillText(trendStr, clrX - 8, hdrY + 11);
+            ctx.fillText(trendStr, clrX - 8, hdrY + 13);
 
             // Indicador Thin Book Shield + Spread
             let metaHeaderX = clrX - ctx.measureText(trendStr).width - 14;
             if (spreadLabel && domCfg.showInsideMarket !== false) {
                 const spdVal = parseFloat(spreadLabel.replace(/[^0-9.]/g, '')) || 0;
-                ctx.font = 'bold 8.5px monospace';
+                ctx.font = 'bold 10px monospace';
                 ctx.fillStyle = spdVal > 2.5 ? '#f87171' : '#38bdf8';
                 ctx.textAlign = 'right';
-                ctx.fillText(spreadLabel, metaHeaderX, hdrY + 11);
+                ctx.fillText(spreadLabel, metaHeaderX, hdrY + 13);
                 metaHeaderX -= ctx.measureText(spreadLabel).width + 8;
             }
             if (isThinBook) {
-                ctx.font = 'bold 8.5px "Segoe UI", Arial';
+                ctx.font = 'bold 10px "Segoe UI", Arial';
                 ctx.fillStyle = '#f59e0b';
                 ctx.textAlign = 'right';
-                ctx.fillText(`💧 ${Math.round(totalDomVol)}`, metaHeaderX, hdrY + 11);
+                ctx.fillText(`💧 ${Math.round(totalDomVol)}`, metaHeaderX, hdrY + 13);
             }
             ctx.textAlign = 'left';
 
             const tugBarW = PANEL_W - PAD_X * 2;
             const tugBuyW = Math.round((tugBarW * buyPct) / 100);
             const tugSellW = tugBarW - tugBuyW;
+
+            // ── Dominant Side Indicator ──────────────────────────────────────
+            // Agrega Pres Acum de toda a sessão para determinar qual lado
+            // tem mais pressão institucional acumulada (BUY vs SELL).
+            if (window._vamod_dom_pres_acum && window._vamod_dom_pres_acum.size > 0) {
+                let _domBuyPres = 0, _domSellPres = 0;
+                for (const [, v] of window._vamod_dom_pres_acum) {
+                    if (v > 0) _domBuyPres  += v;
+                    else       _domSellPres += Math.abs(v);
+                }
+                const _domTotal = _domBuyPres + _domSellPres;
+                if (_domTotal > 0) {
+                    const _domBull     = _domBuyPres >= _domSellPres;
+                    const _domConf     = Math.round(Math.max(_domBuyPres, _domSellPres) / _domTotal * 100);
+                    const _domStr      = _domBull ? `🔵 BUY ${_domConf}%` : `🔴 SELL ${_domConf}%`;
+                    const _domCol      = _domBull ? '#38bdf8' : '#f87171';
+                    const _domBg       = _domBull ? 'rgba(56,189,248,0.12)' : 'rgba(245,67,67,0.12)';
+                    const _domStrW     = ctx.measureText(_domStr).width;
+                    // posiciona no centro do header, linha 2 (hdrY + 24)
+                    ctx.font = 'bold 9px monospace';
+                    const _domX = panelX + PAD_X + tugBarW / 2 - _domStrW / 2;
+                    ctx.fillStyle = _domBg;
+                    ctx.fillRect(_domX - 4, hdrY + 15, _domStrW + 8, 11);
+                    ctx.fillStyle = _domCol;
+                    ctx.textAlign = 'left';
+                    ctx.fillText(_domStr, _domX, hdrY + 24);
+                }
+            }
 
             ctx.fillStyle = 'rgba(255,255,255,0.06)';
             ctx.beginPath();
@@ -1232,13 +1373,13 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
                 ctx.fillRect(panelX + PAD_X + tugBuyW, tugY, tugSellW, TUG_BAR_H);
             }
 
-            ctx.font = 'bold 10px "Segoe UI", Arial';
+            ctx.font = 'bold 12px "Segoe UI", Arial';
             ctx.fillStyle = '#ffffff';
             ctx.textAlign = 'left';
-            ctx.fillText(`${buyPct}% COMPRA`, panelX + PAD_X + 6, tugY + TUG_BAR_H - 3);
+            ctx.fillText(`${buyPct}% COMPRA`, panelX + PAD_X + 6, tugY + TUG_BAR_H - 2);
             const sellText = `${sellPct}% VENDA`;
             ctx.textAlign = 'right';
-            ctx.fillText(sellText, panelX + PAD_X + tugBarW - 6, tugY + TUG_BAR_H - 3);
+            ctx.fillText(sellText, panelX + PAD_X + tugBarW - 6, tugY + TUG_BAR_H - 2);
             ctx.textAlign = 'left';
 
             // Barra TAPE 15s (Velocidade da Fita + Delta Recente)
@@ -1253,15 +1394,15 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
                 ctx.lineWidth = 1;
                 ctx.stroke();
 
-                ctx.font = 'bold 9px monospace';
+                ctx.font = 'bold 10.5px monospace';
                 ctx.fillStyle = tpBull ? '#3afd60' : '#f54343';
                 ctx.textAlign = 'left';
                 const d15Str = (tp.delta15s > 0 ? '+' : '') + tp.delta15s;
-                ctx.fillText(`TAPE 15s: ${tp.buyPct15s}% (${d15Str})`, panelX + PAD_X + 6, tapeY + 10);
+                ctx.fillText(`TAPE 15s: ${tp.buyPct15s}% (${d15Str})`, panelX + PAD_X + 6, tapeY + 11);
 
                 ctx.fillStyle = '#38bdf8';
                 ctx.textAlign = 'right';
-                ctx.fillText(`⚡ ${tp.tapeSpeed.toFixed(1)} t/s`, panelX + PAD_X + tugBarW - 6, tapeY + 10);
+                ctx.fillText(`⚡ ${tp.tapeSpeed.toFixed(1)} t/s`, panelX + PAD_X + tugBarW - 6, tapeY + 11);
 
                 // OFM — Order Flow Momentum (aceleração do delta nos últimos 5s)
                 const ofmV = tp.ofm || 0;
@@ -1270,10 +1411,10 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
                     const ofmCol  = ofmV >= 4 ? '#3afd60' : ofmV >= 1 ? '#86efac'
                                   : ofmV <= -4 ? '#f54343' : '#fca5a5';
                     const spWidth = ctx.measureText(`⚡ ${tp.tapeSpeed.toFixed(1)} t/s`).width + 8;
-                    ctx.font = 'bold 8.5px monospace';
+                    ctx.font = 'bold 10px monospace';
                     ctx.fillStyle = ofmCol;
                     ctx.textAlign = 'right';
-                    ctx.fillText(`OFM:${ofmStr}`, panelX + PAD_X + tugBarW - spWidth - 4, tapeY + 10);
+                    ctx.fillText(`OFM:${ofmStr}`, panelX + PAD_X + tugBarW - spWidth - 4, tapeY + 11);
                 }
                 ctx.textAlign = 'left';
             }
@@ -1300,10 +1441,11 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
                         else if (cfTp.buyPct15s <= 45) { cfScore -= 1; cfSigs.push({ s: 'tape↓', c: '#fca5a5' }); }
                     }
 
-                    // 2. CVD 60s — tendência acumulada recente (últimos 5 pontos)
+                    // 2. CVD 60s — tendência acumulada recente (últimos 15 pontos)
+                    // Janela de 15s elimina spikes momentâneos que distorciam o sinal.
                     const cfCvdH = window._vamod_dom_cvd_history;
-                    if (cfCvdH && cfCvdH.length >= 6) {
-                        const cfCvdDelta = cfCvdH[cfCvdH.length - 1] - cfCvdH[cfCvdH.length - 6];
+                    if (cfCvdH && cfCvdH.length >= 16) {
+                        const cfCvdDelta = cfCvdH[cfCvdH.length - 1] - cfCvdH[cfCvdH.length - 16];
                         if      (cfCvdDelta >  3) { cfScore += 1; cfSigs.push({ s: 'CVD↑', c: '#3afd60' }); }
                         else if (cfCvdDelta < -3) { cfScore -= 1; cfSigs.push({ s: 'CVD↓', c: '#f54343' }); }
                     }
@@ -1340,10 +1482,12 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
                     let cfManipFloor = false, cfManipCeil = false;
                     let cfAbsFloor   = false, cfAbsCeil   = false;
                     let cfStkBull    = false, cfStkBear   = false;
+                    // Raio reduzido para 2.5 domStep: evita capturar eventos distantes
+                    // que não têm relevância imediata para a entrada atual.
                     for (let _i = 0; _i < odList.length; _i++) {
                         const _e = odList[_i];
                         const _pN = Number(_e.price);
-                        if (Math.abs(_pN - cfLtp) > domStep * 4.5) continue;
+                        if (Math.abs(_pN - cfLtp) > domStep * 2.5) continue;
                         if (_e.tag === 'MANIP▲')                       cfManipFloor = true;
                         if (_e.tag === 'MANIP▼')                       cfManipCeil  = true;
                         if (_e.tag === 'ABS' && _pN < cfLtp)           cfAbsFloor   = true;
@@ -1392,13 +1536,23 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
                         (cfIsBelowVal && cfLevBelowVal >= 5 && (cfManipFloor || cfAbsFloor));
 
                     // Veredito final
+                    // Gate 1: âncora institucional obrigatória — CALL/PUT exigem ao menos
+                    // um evento ativo (MANIP/ABS/STK) próximo ao preço. Sem isso, o sinal
+                    // é só momentum sem memória de liquidez — falso positivo clássico.
+                    const cfHasInstitutional = cfManipFloor || cfManipCeil || cfAbsFloor || cfAbsCeil || cfStkBull || cfStkBear;
+                    // Gate 2: timing — CALL/PUT só emitem na janela de entrada (:50s-:00s).
+                    // Fora da janela, o veredito é AGUARDA independente do score.
+                    const cfNowSec    = new Date().getSeconds();
+                    const cfInWindow  = (cfNowSec >= 50 || cfNowSec <= 2);
                     let cfVerdict, cfVColor, cfVBg;
                     if (cfExhausted) {
                         cfVerdict = 'ESTICADO'; cfVColor = '#f59e0b'; cfVBg = 'rgba(245,158,11,0.20)';
-                    } else if (cfScore >= 4) {
+                    } else if (cfScore >= 4 && cfHasInstitutional && cfInWindow) {
                         cfVerdict = 'CALL';     cfVColor = '#3afd60'; cfVBg = 'rgba(58,253,96,0.16)';
-                    } else if (cfScore <= -4) {
+                    } else if (cfScore <= -4 && cfHasInstitutional && cfInWindow) {
                         cfVerdict = 'PUT';      cfVColor = '#f54343'; cfVBg = 'rgba(245,67,67,0.16)';
+                    } else if ((cfScore >= 4 || cfScore <= -4) && !cfInWindow) {
+                        cfVerdict = 'AGUARDA';  cfVColor = '#94a3b8'; cfVBg = 'rgba(148,163,184,0.10)';
                     } else {
                         cfVerdict = 'NEUTRO';   cfVColor = '#facc15'; cfVBg = 'rgba(250,204,21,0.10)';
                     }
@@ -1424,15 +1578,15 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
                     ctx.fillRect(panelX + PAD_X, timingY, progW, 12);
                 }
 
-                ctx.font = 'bold 8.5px monospace';
+                ctx.font = 'bold 10px monospace';
                 ctx.textAlign = 'center';
                 if (inEntry) {
                     ctx.fillStyle = '#facc15';
-                    ctx.fillText(`⚡ JANELA DE OURO :55s (${nowSec}s) • EXPIRAÇÃO`, panelX + PAD_X + tugBarW / 2, timingY + 9);
+                    ctx.fillText(`⚡ JANELA DE OURO :55s (${nowSec}s) • EXPIRAÇÃO`, panelX + PAD_X + tugBarW / 2, timingY + 10);
                 } else {
                     ctx.fillStyle = '#94a3b8';
                     const leftSec = nowSec < 50 ? 50 - nowSec : 60 - nowSec + 50;
-                    ctx.fillText(`⏱️ TEMPO: :${nowSec < 10 ? '0' : ''}${nowSec}s (Entrada em ${leftSec}s)`, panelX + PAD_X + tugBarW / 2, timingY + 9);
+                    ctx.fillText(`⏱️ TEMPO: :${nowSec < 10 ? '0' : ''}${nowSec}s (Entrada em ${leftSec}s)`, panelX + PAD_X + tugBarW / 2, timingY + 10);
                 }
                 ctx.textAlign = 'left';
             }
@@ -1451,21 +1605,21 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
                 // Ícone + veredito principal
                 const cfIcon = cf.verdict === 'CALL' ? '🟢' : cf.verdict === 'PUT' ? '🔴'
                              : cf.verdict === 'ESTICADO' ? '🟠' : '🟡';
-                ctx.font = 'bold 10px "Segoe UI", Arial';
+                ctx.font = 'bold 11.5px "Segoe UI", Arial';
                 ctx.fillStyle = cf.color;
                 ctx.textAlign = 'left';
-                ctx.fillText(`${cfIcon} ${cf.verdict}`, panelX + PAD_X + 5, confluenceY + 13);
+                ctx.fillText(`${cfIcon} ${cf.verdict}`, panelX + PAD_X + 5, confluenceY + 14);
 
                 // Score numérico
                 const cfScoreStr = (cf.score > 0 ? '+' : '') + cf.score;
-                ctx.font = 'bold 9px monospace';
+                ctx.font = 'bold 10.5px monospace';
                 ctx.fillStyle = cf.color;
                 ctx.textAlign = 'left';
-                ctx.fillText(cfScoreStr, panelX + PAD_X + 70, confluenceY + 13);
+                ctx.fillText(cfScoreStr, panelX + PAD_X + 78, confluenceY + 14);
 
                 // Sinais individuais à direita (do mais importante ao menos)
                 let cfSigX = panelX + PAD_X + tugBarW - 4;
-                ctx.font = 'bold 7.5px monospace';
+                ctx.font = 'bold 9px monospace';
                 for (let si = cf.signals.length - 1; si >= 0; si--) {
                     const sw = ctx.measureText(cf.signals[si].s).width;
                     if (cfSigX - sw < panelX + PAD_X + 95) break;
@@ -1488,15 +1642,16 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
             ctx.fillRect(panelX + 2, sepY + 1, PANEL_W - 4, COL_ROW);
 
             ctx.fillStyle = 'rgba(148,163,184,0.90)';
-            ctx.font = 'bold 8.5px "Segoe UI", Arial';
+            ctx.font = 'bold 10px "Segoe UI", Arial';
             const colLabelY = sepY + COL_ROW - 4;
             ctx.textAlign = 'center';
             ctx.fillText('VOL',   panelX + PAD_X + COL_VOL_X + COL_VOL_W / 2, colLabelY);
             ctx.fillText('BID',   panelX + PAD_X + COL_BID_X + COL_BID_W / 2, colLabelY);
             ctx.fillText('PREÇO', panelX + PAD_X + COL_PRICE_X + COL_PRICE_W / 2, colLabelY);
             ctx.fillText('ASK',   panelX + PAD_X + COL_ASK_X + COL_ASK_W / 2, colLabelY);
-            ctx.fillText('+ / -', panelX + PAD_X + COL_STACK_X + COL_STACK_W / 2, colLabelY);
-            ctx.fillText('DELTA', panelX + PAD_X + COL_DELTA_X + COL_DELTA_W / 2, colLabelY);
+            ctx.fillText('CHG', panelX + PAD_X + COL_STACK_X + COL_STACK_W / 2, colLabelY);
+            ctx.fillText('DELTA',    panelX + PAD_X + COL_DELTA_X + COL_DELTA_W / 2, colLabelY);
+            ctx.fillText('Pres Acum', panelX + PAD_X + COL_PRES_X + COL_PRES_W / 2, colLabelY);
             if (hasEventCol) {
                 ctx.fillText('EVENT', panelX + PAD_X + COL_EVENT_X + COL_EVENT_W / 2, colLabelY);
             }
@@ -1530,12 +1685,54 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
             const prevHighPrice   = (data && data[1]) ? Number(data[1].high || data[1].max || 0) : 0;
             const prevLowPrice    = (data && data[1]) ? Number(data[1].low || data[1].min || 0) : 0;
 
+            // Opacidade da grade (pré-calculada uma vez)
+            const _gridAlpha = domCfg.gridOpacity === 'strong' ? 0.22 : domCfg.gridOpacity === 'medium' ? 0.13 : 0.07;
+
+            // presMax pré-computado fora do loop de render (performance: evita 50 spreads por frame)
+            let _presMaxGlobal = 10;
+            if (window._vamod_dom_pres_acum && window._vamod_dom_pres_acum.size > 0) {
+                for (const v of window._vamod_dom_pres_acum.values()) {
+                    const av = Math.abs(v);
+                    if (av > _presMaxGlobal) _presMaxGlobal = av;
+                }
+            }
+            // Posições das linhas verticais (bordas direitas de cada coluna)
+            const _vLinePositions = [
+                COL_BID_X + COL_BID_W,
+                COL_PRICE_X + COL_PRICE_W,
+                COL_ASK_X + COL_ASK_W,
+                COL_STACK_X + COL_STACK_W,
+                COL_DELTA_X + COL_DELTA_W,
+                COL_PRES_X + COL_PRES_W,
+                ...(hasEventCol ? [COL_EVENT_X + COL_EVENT_W] : [])
+            ];
+
             for (let idx = 0; idx < odList.length; idx++) {
                 const e  = odList[idx];
                 const rowTop = dataY0 + idx * ROW_H;
                 const textY  = rowTop + ROW_H - 5;
                 const isCurrentLevel = (idx === closestIdx);
                 const pNum = Number(e.price);
+
+                // Grade — linhas horizontais e verticais discretas
+                if (domCfg.showHLines) {
+                    ctx.strokeStyle = `rgba(99,179,237,${_gridAlpha})`;
+                    ctx.lineWidth = 0.5;
+                    ctx.beginPath();
+                    ctx.moveTo(panelX + 2, rowTop);
+                    ctx.lineTo(panelX + PANEL_W - 2, rowTop);
+                    ctx.stroke();
+                }
+                if (domCfg.showVLines) {
+                    ctx.strokeStyle = `rgba(99,179,237,${_gridAlpha})`;
+                    ctx.lineWidth = 0.5;
+                    for (const vx of _vLinePositions) {
+                        ctx.beginPath();
+                        ctx.moveTo(panelX + PAD_X + vx, rowTop + 1);
+                        ctx.lineTo(panelX + PAD_X + vx, rowTop + ROW_H - 1);
+                        ctx.stroke();
+                    }
+                }
 
                 if (idx % 2 === 0 && !isCurrentLevel && !e.isIceberg) {
                     ctx.fillStyle = 'rgba(255,255,255,0.02)';
@@ -1766,28 +1963,78 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
                     ctx.fillText('-', panelX + PAD_X + COL_ASK_X + COL_ASK_W / 2, textY);
                 }
 
-                // 5. +/- (Stacking & Pulling Dinâmico Jigsaw + Prints Recentes 5s)
-                ctx.textAlign = 'center';
-                const stVal = Math.round(e.deltaStack || 0);
-                const has5s = (e.recent5Buy > 0 || e.recent5Sell > 0);
+                // 5. CHG — cluster bar + número (esquerda) | BxS prints 5s (direita)
+                const stVal  = Math.round(e.deltaStack || 0);
+                const has5s  = (e.recent5Buy > 0 || e.recent5Sell > 0) && domCfg.showRecentPrints !== false;
+                const chgCellX = panelX + PAD_X + COL_STACK_X;
+                const chgHalfW = COL_STACK_W / 2;   // 34px cada lado
+                const chgDivX  = chgCellX + chgHalfW;
+
+                // --- Lado esquerdo: cluster bar proporcional + número ---
                 if (stVal !== 0) {
-                    const isPlus = stVal > 0;
-                    const stStr = (isPlus ? '+' : '') + stVal;
-                    ctx.fillStyle = isPlus ? 'rgba(56, 189, 248, 0.22)' : 'rgba(251, 146, 60, 0.22)';
-                    ctx.beginPath();
-                    ctx.roundRect(panelX + PAD_X + COL_STACK_X + 2, rowTop + 2, COL_STACK_W - 4, ROW_H - 4, 2);
-                    ctx.fill();
-                    ctx.fillStyle = isPlus ? '#38bdf8' : '#fb923c';
-                    ctx.font = 'bold 9.5px monospace';
-                    ctx.fillText(stStr, panelX + PAD_X + COL_STACK_X + COL_STACK_W / 2, textY);
-                } else if (has5s && domCfg.showRecentPrints !== false) {
-                    ctx.fillStyle = e.recent5Buy >= e.recent5Sell ? '#38bdf8' : '#f87171';
-                    ctx.font = 'bold 8.5px monospace';
-                    ctx.fillText(`${e.recent5Buy}x${e.recent5Sell}`, panelX + PAD_X + COL_STACK_X + COL_STACK_W / 2, textY);
+                    const isPlus   = stVal > 0;
+                    const absVal   = Math.abs(stVal);
+                    // ratio 0..1 normalizado pelo máximo da sessão (mínimo 4 para não ficar 100% sempre)
+                    const ratio    = Math.min(1, absVal / Math.max(maxStackVol, 4));
+                    // Intensidade de cor: escala de 0.25 (fraco) a 1.0 (máximo)
+                    const intensity = 0.25 + ratio * 0.75;
+                    // Largura da barra cluster: ocupa a metade esquerda proporcional
+                    const barW     = Math.max(3, Math.round((chgHalfW - 4) * ratio));
+
+                    // Barra cluster (cresce da esquerda para dentro)
+                    const r = isPlus ? 56  : 251;
+                    const g = isPlus ? 189 : 146;
+                    const b = isPlus ? 248 : 60;
+                    ctx.fillStyle = `rgba(${r},${g},${b},${(0.15 + ratio * 0.35).toFixed(2)})`;
+                    ctx.fillRect(chgCellX + 2, rowTop + 2, barW, ROW_H - 4);
+
+                    // Borda da barra (viva conforme intensidade)
+                    ctx.strokeStyle = `rgba(${r},${g},${b},${intensity.toFixed(2)})`;
+                    ctx.lineWidth = 1;
+                    ctx.strokeRect(chgCellX + 2, rowTop + 2, barW, ROW_H - 4);
+
+                    // Número — cor mais viva quanto maior o valor
+                    const textCol = isPlus
+                        ? `rgba(56,${Math.round(140 + ratio * 115)},248,1)`   // azul: 56,140→255,248
+                        : `rgba(251,${Math.round(80 + ratio * 90)},${Math.round(10 + ratio * 50)},1)`; // laranja→vermelho
+                    ctx.textAlign = 'center';
+                    ctx.fillStyle = textCol;
+                    ctx.font = `bold 10.5px monospace`;
+                    ctx.fillText((isPlus ? '+' : '') + stVal, chgCellX + chgHalfW / 2, textY);
                 } else {
-                    ctx.fillStyle = 'rgba(148, 163, 184, 0.2)';
+                    ctx.textAlign = 'center';
+                    ctx.fillStyle = 'rgba(148, 163, 184, 0.18)';
                     ctx.font = '9px monospace';
-                    ctx.fillText('·', panelX + PAD_X + COL_STACK_X + COL_STACK_W / 2, textY);
+                    ctx.fillText('·', chgCellX + chgHalfW / 2, textY);
+                }
+
+                // Divisor vertical central (só quando ambos os lados têm dado)
+                if (stVal !== 0 && has5s) {
+                    ctx.strokeStyle = 'rgba(99, 179, 237, 0.22)';
+                    ctx.lineWidth = 1;
+                    ctx.beginPath();
+                    ctx.moveTo(chgDivX, rowTop + 3);
+                    ctx.lineTo(chgDivX, rowTop + ROW_H - 3);
+                    ctx.stroke();
+                }
+
+                // --- Lado direito: BxS prints 5s ---
+                if (has5s) {
+                    const bsTotal  = e.recent5Buy + e.recent5Sell;
+                    const bsRatio  = bsTotal > 0 ? Math.max(e.recent5Buy, e.recent5Sell) / bsTotal : 0.5;
+                    const bsBull   = e.recent5Buy >= e.recent5Sell;
+                    // Cor mais viva quanto mais desequilibrado o BxS
+                    const bsAlpha  = (0.5 + bsRatio * 0.5).toFixed(2);
+                    const bsCol    = bsBull ? `rgba(56,189,248,${bsAlpha})` : `rgba(248,113,113,${bsAlpha})`;
+                    ctx.textAlign  = 'center';
+                    ctx.fillStyle  = bsCol;
+                    ctx.font       = 'bold 10px monospace';
+                    ctx.fillText(`${e.recent5Buy}×${e.recent5Sell}`, chgDivX + chgHalfW / 2, textY);
+                } else {
+                    ctx.textAlign = 'center';
+                    ctx.fillStyle = 'rgba(148, 163, 184, 0.18)';
+                    ctx.font = '9px monospace';
+                    ctx.fillText('·', chgDivX + chgHalfW / 2, textY);
                 }
 
                 // 6. DELTA (Saldo Líquido Sempre Visível e Limpo) + B×S Footprint Quality
@@ -1830,25 +2077,74 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
                     ctx.fillText('-', deltaCellX + COL_DELTA_W / 2, textY);
                 }
 
-                // 7. EVENT (Coluna Dedicada para Alertas e Ações Institucionais)
+                // 7. PRES ACUM — Pressão Acumulada por Nível (soma signed de todas as mudanças)
+                {
+                    const presVal  = window._vamod_dom_pres_acum.get(e.price) || 0;
+                    const presCellX = panelX + PAD_X + COL_PRES_X;
+                    if (presVal !== 0) {
+                        const presAbs   = Math.abs(presVal);
+                        const presPlus  = presVal > 0;
+                        // Normaliza pelo máximo da sessão (mínimo 10 para evitar 100% prematuramente)
+                        const presMax   = _presMaxGlobal;
+                        const presRatio = Math.min(1, presAbs / presMax);
+                        // Barra horizontal proporcional
+                        const presBarW  = Math.max(3, Math.round((COL_PRES_W - 4) * presRatio));
+                        const pr = presPlus ? 34  : 239;
+                        const pg = presPlus ? 197 : 68;
+                        const pb = presPlus ? 94  : 68;
+                        ctx.fillStyle = `rgba(${pr},${pg},${pb},${(0.12 + presRatio * 0.38).toFixed(2)})`;
+                        ctx.fillRect(presCellX + 2, rowTop + 2, presBarW, ROW_H - 4);
+                        ctx.strokeStyle = `rgba(${pr},${pg},${pb},${(0.3 + presRatio * 0.7).toFixed(2)})`;
+                        ctx.lineWidth = 1;
+                        ctx.strokeRect(presCellX + 2, rowTop + 2, presBarW, ROW_H - 4);
+                        // Número — verde para positivo, vermelho para negativo, mais vivo quanto maior
+                        const presTextAlpha = (0.5 + presRatio * 0.5).toFixed(2);
+                        ctx.fillStyle = presPlus
+                            ? `rgba(74,222,128,${presTextAlpha})`
+                            : `rgba(248,113,113,${presTextAlpha})`;
+                        ctx.textAlign = 'center';
+                        ctx.font = `bold 10px monospace`;
+                        ctx.fillText((presPlus ? '+' : '') + presVal, presCellX + COL_PRES_W / 2, textY);
+                    } else {
+                        ctx.textAlign = 'center';
+                        ctx.fillStyle = 'rgba(148,163,184,0.15)';
+                        ctx.font = '9px monospace';
+                        ctx.fillText('·', presCellX + COL_PRES_W / 2, textY);
+                    }
+                }
+
+                // 8. EVENT (Coluna Dedicada para Alertas e Ações Institucionais)
                 if (hasEventCol) {
                     const eventCellX = panelX + PAD_X + COL_EVENT_X;
                     if (e.tag) {
-                        const badgeColor = e.tag === 'MANIP▲' ? { bg: 'rgba(34,197,94,0.28)', fg: '#4ade80' }
-                                         : e.tag === 'MANIP▼' ? { bg: 'rgba(239,68,68,0.28)', fg: '#f87171' }
+                        // Detecta família do tag para coloração (MANIP▲▲▲, ABS×N, etc.)
+                        const _tg = e.tag || '';
+                        const _isManipBull  = _tg.startsWith('MANIP▲');
+                        const _isManipBear  = _tg.startsWith('MANIP▼');
+                        // MANIP persistence: intensidade cresce com nível ▲▲▲
+                        const _manipLevel   = (_tg.match(/▲/g) || _tg.match(/▼/g) || []).length;
+                        const _manipAlpha   = Math.min(0.65, 0.28 + _manipLevel * 0.12);
+                        // ABS×N: intensidade cresce com N
+                        const _isAbsMulti   = _tg.startsWith('ABS');
+                        const _absN         = _isAbsMulti ? (parseInt(_tg.replace('ABS×','')) || 1) : 1;
+                        const _absAlpha     = Math.min(0.70, 0.32 + (_absN - 1) * 0.08);
+                        const badgeColor = _isManipBull  ? { bg: `rgba(34,197,94,${_manipAlpha})`,  fg: _manipLevel >= 3 ? '#ffffff' : _manipLevel >= 2 ? '#86efac' : '#4ade80' }
+                                         : _isManipBear  ? { bg: `rgba(239,68,68,${_manipAlpha})`,  fg: _manipLevel >= 3 ? '#ffffff' : _manipLevel >= 2 ? '#fca5a5' : '#f87171' }
                                          : e.tag === 'MANIP'  ? { bg: 'rgba(249,115,22,0.28)', fg: '#fb923c' }
-                                         : e.tag === 'ABS'    ? { bg: 'rgba(236,72,153,0.32)', fg: '#f472b6' }
-                                         : e.tag === 'ACUM'   ? { bg: 'rgba(56,189,248,0.28)', fg: '#38bdf8' }
-                                         : e.tag === 'STK▲'   ? { bg: 'rgba(45,212,191,0.28)', fg: '#2dd4bf' }
-                                         : e.tag === 'STK▼'   ? { bg: 'rgba(251,146,60,0.28)', fg: '#fb923c' }
-                                         : e.tag === 'PULL'   ? { bg: 'rgba(239,68,68,0.40)',  fg: '#ff4444' }
+                                         : _isAbsMulti   ? { bg: `rgba(236,72,153,${_absAlpha})`,   fg: _absN >= 5 ? '#ffffff' : _absN >= 3 ? '#f9a8d4' : '#f472b6' }
+                                         : e.tag === 'ACUM'   ? { bg: 'rgba(56,189,248,0.28)',  fg: '#38bdf8' }
+                                         : e.tag === 'STK▲'   ? { bg: 'rgba(45,212,191,0.28)',  fg: '#2dd4bf' }
+                                         : e.tag === 'STK▼'   ? { bg: 'rgba(251,146,60,0.28)',  fg: '#fb923c' }
+                                         : e.tag === 'PULL'   ? { bg: 'rgba(239,68,68,0.40)',   fg: '#ff4444' }
+                                         : e.tag === 'UNI▲'   ? { bg: 'rgba(56,189,248,0.38)',  fg: '#38bdf8' }
+                                         : e.tag === 'UNI▼'   ? { bg: 'rgba(192,38,211,0.38)', fg: '#e879f9' }
                                          : { bg: 'rgba(58,253,96,0.28)', fg: '#3afd60' };
                         ctx.fillStyle = badgeColor.bg;
                         ctx.beginPath();
                         ctx.roundRect(eventCellX + 2, rowTop + 2, COL_EVENT_W - 4, ROW_H - 4, 3);
                         ctx.fill();
                         ctx.fillStyle = badgeColor.fg;
-                        ctx.font = 'bold 8px "Segoe UI", Arial';
+                        ctx.font = 'bold 9.5px "Segoe UI", Arial';
                         ctx.fillText(e.tag, eventCellX + COL_EVENT_W / 2, textY);
                     } else if (e.isIceberg) {
                         ctx.fillStyle = 'rgba(245,158,11,0.28)';
@@ -1856,7 +2152,7 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
                         ctx.roundRect(eventCellX + 2, rowTop + 2, COL_EVENT_W - 4, ROW_H - 4, 3);
                         ctx.fill();
                         ctx.fillStyle = '#fbbf24';
-                        ctx.font = 'bold 8px "Segoe UI", Arial';
+                        ctx.font = 'bold 9.5px "Segoe UI", Arial';
                         ctx.fillText('⚡ICE', eventCellX + COL_EVENT_W / 2, textY);
                     } else {
                         ctx.fillStyle = 'rgba(148, 163, 184, 0.2)';
@@ -1962,7 +2258,7 @@ function renderDOMPanel(ctx, canvas, tickszero, zeroticksell, candlesdata, data,
                 }
                 ctx.stroke();
 
-                ctx.font = 'bold 8px monospace';
+                ctx.font = 'bold 9.5px monospace';
                 ctx.fillStyle = isCvdUp ? '#3afd60' : '#f54343';
                 ctx.textAlign = 'left';
                 ctx.fillText('CVD 60s', panelX + PAD_X + 4, spkY + 10);

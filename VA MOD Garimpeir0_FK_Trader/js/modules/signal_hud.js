@@ -1822,6 +1822,14 @@ function renderSignalHUD(ctx, canvas, data, candlesdata, odList, all_cd_info, do
         let hasStackBuy = false;
         let hasStackSell = false;
 
+        let hasManipBuy   = false; // MANIP▲ abaixo do preço (suporte oculto)
+        let hasManipSell  = false; // MANIP▼ acima do preço (resistência oculta)
+        let hasAbsBuy     = false; // ABS abaixo do preço (absorção compradora)
+        let hasAbsSell    = false; // ABS acima do preço (absorção vendedora)
+        let hasStackedBuyTag  = false; // STK▲ — stacked imbalance comprador
+        let hasStackedSellTag = false; // STK▼ — stacked imbalance vendedor
+        let hasPullNearPrice  = false; // PULL — cancelamento agressivo próximo ao preço
+
         if (odList && odList.length > 0) {
             for (const item of odList) {
                 const b = Math.abs(item.buyVal || 0);
@@ -1837,6 +1845,26 @@ function renderSignalHUD(ctx, canvas, data, candlesdata, odList, all_cd_info, do
                 if (item.deltaStack && item.deltaStack !== 0) {
                     if (item.deltaStack > 0 && lvPrice <= currentClose) hasStackBuy = true;
                     if (item.deltaStack < 0 && lvPrice >= currentClose) hasStackSell = true;
+                }
+
+                // === DOM EVENT TAGS — integração direta com o score ===
+                // MANIP usa startsWith para capturar MANIP▲▲ e MANIP▲▲▲ (persistence scaling)
+                const _itg = item.tag || '';
+                if (_itg.startsWith('MANIP▲') && lvPrice <= currentClose) hasManipBuy   = true;
+                if (_itg.startsWith('MANIP▼') && lvPrice >= currentClose) hasManipSell  = true;
+                if (item.isAbs && lvPrice <  currentClose)                 hasAbsBuy     = true;
+                if (item.isAbs && lvPrice >  currentClose)                 hasAbsSell    = true;
+                if ((_itg === 'STK▲' || item.stackedBuy))                  hasStackedBuyTag  = true;
+                if ((_itg === 'STK▼' || item.stackedSell))                 hasStackedSellTag = true;
+                // UNI▲▼ — pressão unilateral: reforça o lado dominante
+                if (_itg === 'UNI▲' && lvPrice <= currentClose) hasManipBuy  = true;
+                if (_itg === 'UNI▼' && lvPrice >= currentClose) hasManipSell = true;
+                if (item.tag === 'PULL') {
+                    const _domStepRef = (window._vamod_dom_step > 0) ? window._vamod_dom_step : (currentClose * 0.0001);
+                    const dist = typeof currentClose === 'number' ? Math.abs(lvPrice - currentClose) : Infinity;
+                    if (dist <= _domStepRef * 3) {
+                        hasPullNearPrice = true;
+                    }
                 }
             }
         }
@@ -2163,6 +2191,81 @@ function renderSignalHUD(ctx, canvas, data, candlesdata, odList, all_cd_info, do
         if (hasStackSell && candleDelta < -5) {
             putScore += 10;
             putReasons.unshift('🚀 Combo Stack+Delta');
+        }
+
+        // =====================================================
+        // DOM EVENT TAGS — Score direto dos gatilhos do DOM
+        // Integração: MANIP, ABS, STK, PULL, TAPE 15s, OFM, CVD, Confluence Verdict
+        // =====================================================
+
+        // MANIP▲ (suporte oculto abaixo) → forte viés comprador
+        if (hasManipBuy) {
+            callScore += 15;
+            callReasons.unshift('🧱 MANIP▲ Suporte Oculto');
+        }
+        // MANIP▼ (resistência oculta acima) → forte viés vendedor
+        if (hasManipSell) {
+            putScore += 15;
+            putReasons.unshift('🧱 MANIP▼ Resistência Oculta');
+        }
+
+        // ABS — absorção ativa no nível (passivo engolindo agressão)
+        if (hasAbsBuy)  { callScore += 10; callReasons.push('🔵 ABS Compradora'); }
+        if (hasAbsSell) { putScore  += 10; putReasons.push('🔴 ABS Vendedora'); }
+
+        // STK▲▼ — stacked imbalance (3+ níveis empilhados)
+        if (hasStackedBuyTag && !hasStackBuy) {
+            callScore += 15;
+            callReasons.push('⚡ STK▲ Stacked Comprador');
+        }
+        if (hasStackedSellTag && !hasStackSell) {
+            putScore += 15;
+            putReasons.push('⚡ STK▼ Stacked Vendedor');
+        }
+
+        // PULL próximo ao preço — player saindo, nível pode romper
+        if (hasPullNearPrice) {
+            callScore = Math.max(0, callScore - 8);
+            putScore  = Math.max(0, putScore  - 8);
+        }
+
+        // TAPE 15s — pressão direcional dos últimos 15 segundos
+        const _hudTape = window._vamod_dom_tape;
+        if (_hudTape) {
+            const _bp = _hudTape.buyPct15s || 50;
+            if      (_bp >= 68) { callScore += 10; callReasons.push(`📈 TAPE↑ ${_bp}%`); }
+            else if (_bp >= 55) { callScore +=  5; callReasons.push(`📈 tape↑ ${_bp}%`); }
+            else if (_bp <= 32) { putScore  += 10; putReasons.push(`📉 TAPE↓ ${_bp}%`); }
+            else if (_bp <= 45) { putScore  +=  5; putReasons.push(`📉 tape↓ ${_bp}%`); }
+
+            // OFM — aceleração do fluxo nos últimos 5s
+            const _ofm = _hudTape.ofm || 0;
+            if      (_ofm >= 4)  { callScore += 8; callReasons.push(`🚀 OFM▲▲ +${_ofm}`); }
+            else if (_ofm >= 1)  { callScore += 4; callReasons.push(`🚀 OFM▲ +${_ofm}`); }
+            else if (_ofm <= -4) { putScore  += 8; putReasons.push(`🚀 OFM▼▼ ${_ofm}`); }
+            else if (_ofm <= -1) { putScore  += 4; putReasons.push(`🚀 OFM▼ ${_ofm}`); }
+        }
+
+        // CVD 15s — tendência acumulada do delta (janela de 15 pontos)
+        const _hudCvdH = window._vamod_dom_cvd_history;
+        if (_hudCvdH && _hudCvdH.length >= 16) {
+            const _cvdDelta = _hudCvdH[_hudCvdH.length - 1] - _hudCvdH[_hudCvdH.length - 16];
+            if      (_cvdDelta >  3) { callScore += 5; callReasons.push('📊 CVD↑'); }
+            else if (_cvdDelta < -3) { putScore  += 5; putReasons.push('📊 CVD↓'); }
+        }
+
+        // DOM Confluence Verdict — reforço cruzado do engine de confluência do DOM
+        const _domCf = window._vamod_confluence;
+        if (_domCf) {
+            if      (_domCf.verdict === 'CALL')     { callScore += 10; callReasons.push('✅ DOM CALL'); }
+            else if (_domCf.verdict === 'PUT')      { putScore  += 10; putReasons.push('✅ DOM PUT'); }
+            else if (_domCf.verdict === 'ESTICADO') {
+                // Exaustão detectada — penaliza o lado que estava dominando
+                callScore = Math.max(0, callScore - 15);
+                putScore  = Math.max(0, putScore  - 15);
+                callReasons.push('🟠 DOM ESTICADO');
+                putReasons.push('🟠 DOM ESTICADO');
+            }
         }
 
         // Penalidade Thin Book Shield: se o livro tiver < 15 contratos totais, reduz pontuação por risco de slippage
