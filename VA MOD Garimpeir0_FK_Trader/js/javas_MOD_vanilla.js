@@ -3090,6 +3090,11 @@ const Sign = function () {
     // - js/modules/orderflow_analytics.js (priceToY, renderOrderFlowAnalytics)
     // - js/modules/central_indicators.js (ArrowDraw, renderCentralIndicators)
 
+    // [SYNTHETIC FLOW DOM] Instanciação única do motor de fluxo sintético
+    window.syntheticFlowTickEngine = (window.SyntheticFlowDOM && window.SyntheticFlowDOM.TickEngine)
+        ? window.SyntheticFlowDOM.TickEngine()
+        : null;
+
     this.connectWebSocket = function (pairName = 'EURUSD', barSize = 60) {
         if (!VAMOD_WS_SECRET) {
             // Secret ainda não foi obtido via PIN — aguardar login
@@ -3460,6 +3465,17 @@ const Sign = function () {
                 newCandle = { "servertime": 1234567890 };
             } else if (arrayprice.data[0].assets) {
                 arrayprice = arrayprice.data[0].assets[0];
+
+                // [SYNTHETIC FLOW DOM] Ingestão do tick para o motor de fluxo sintético
+                if (window.syntheticFlowTickEngine) {
+                    window.syntheticFlowTickEngine.ingest({
+                        close: arrayprice.rate,
+                        provider_time: arrayprice.provider_time,
+                        created_at: arrayprice.created_at,
+                        repeat: arrayprice.repeat,
+                        direction: arrayprice.direction
+                    });
+                }
 
                 if (okrugl_on === 1) {
                     let num = arrayprice.rate;
