@@ -21,7 +21,7 @@ let timer_glob_sec_temp = 0;
 let kotirovka = 0;
 let onetiksec_on = 0;
 let gorizontal_on = 0;
-const VAMOD_PROXY_WS = 'ws://localhost:8889/ws';
+const VAMOD_PROXY_WS = 'ws://localhost:17433/ws';
 // Segredo de sessão — obtido via POST /api/login (nunca hardcoded aqui).
 // Preenchido pela tela de PIN antes de qualquer conexão WebSocket.
 let VAMOD_WS_SECRET = '';

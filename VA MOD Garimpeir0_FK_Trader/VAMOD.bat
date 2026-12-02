@@ -14,7 +14,7 @@ timeout /t 2 /nobreak >nul
 
 :: Abre o Garimpeiro no navegador padrao
 echo Abrindo Garimpeiro...
-start http://localhost:8888/Vamod_Garimpeiro_FK_trader.html
+start http://localhost:17432/Vamod_Garimpeiro_FK_trader.html
 
 echo.
 echo Servidor rodando em segundo plano.

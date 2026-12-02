@@ -1,6 +1,6 @@
 # TODO VAMOD
 
-Atualizado em: 2026-11-24 (Sessão #22 -- Ordem de Serviço #005B: Timing Engine Audit (Shadow Mode) -- CONCLUÍDA)
+Atualizado em: 2026-12-01 (Sessão #23 -- Integração Synthetic Flow DOM + Setup do Ambiente Local)
 
 ## Status atual
 
@@ -16,6 +16,34 @@ v0.0.9.2 (Timing Engine Shadow Audit OS #005B) — Telemetria Científica em Mod
    - `window.exportTimingAudit()`: exportador estruturado completo.
 3. Calibração Operacional OS #005A mantida (Tug-of-War 30/45, Stacking 40, Trap+Delta 10, Combos +10).
 Sintaxe validada com `node -c`.
+
+---
+
+## Sessão #23 (2026-12-01) — Integração Synthetic Flow DOM + Setup do Ambiente Local
+
+### O que foi feito
+
+- [x] **Integração do módulo `tick_engine.js` (Synthetic Flow DOM)**:
+  - Adicionada tag `<script src="js/modules/synthetic_flow/tick_engine.js">` em `Vamod_Garimpeiro_FK_trader.html`, antes de `floating_chart.js`.
+  - Instanciado `window.syntheticFlowTickEngine` em `javas_MOD_vanilla.js` antes de `this.connectWebSocket`.
+  - Adicionado bloco de ingestão `window.syntheticFlowTickEngine.ingest({...})` no ramo Binomo de `preprocessData`, logo após `arrayprice = arrayprice.data[0].assets[0]`.
+  - Commit `e6b9550` na branch `feat/synthetic-flow-dom` (push confirmado no remote).
+
+- [x] **Criação do ambiente virtual Python (`vamod/`)**:
+  - Virtualenv criado com `python -m venv vamod`.
+  - Dependências instaladas: `python-dotenv>=1.0.0` e `websockets>=15.0`.
+
+- [x] **Criação do `.env`**:
+  - `BINOMO_AUTH_TOKEN`, `BINOMO_DEVICE_ID`, `BINOMO_WS_URL` preenchidos.
+  - Porta alterada de `8888` para `17432` (`VAMOD_PORT=17432`) para evitar conflito.
+  - `VAMOD_WS_SECRET=vamod2026local` fixado para estabilizar o handshake JS↔proxy.
+
+- [x] **Correção da porta do WebSocket no JS**:
+  - `VAMOD_PROXY_WS` estava hardcoded em `ws://localhost:8889/ws`.
+  - Corrigido para `ws://localhost:17433/ws` (porta real do WS server).
+
+- [x] **Atualização do `VAMOD.bat`**:
+  - URL do browser atualizada para `http://localhost:17432/Vamod_Garimpeiro_FK_trader.html`.
 
 ---
 
